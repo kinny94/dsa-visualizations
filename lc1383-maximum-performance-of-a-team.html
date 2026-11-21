@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 1383 — Maximum Performance of a Team</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1a1a2e;
+    color: #eee;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+  }
+  header {
+    padding: 10px 18px;
+    background: #16213e;
+    border-bottom: 1px solid #0f3460;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  h1 { font-size: 16px; color: #e94560; }
+  .subtitle { font-size: 11px; color: #aaa; margin-top: 2px; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 420px 1fr 320px;
+    gap: 8px;
+    padding: 8px;
+    overflow: hidden;
+  }
+  .panel {
+    background: #16213e;
+    border-radius: 6px;
+    border: 1px solid #0f3460;
+    padding: 10px;
+    overflow: auto;
+  }
+  .panel-title {
+    font-size: 11px;
+    color: #e94560;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+  pre.code {
+    font-family: 'Monaco', 'Menlo', monospace;
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .code-line {
+    display: block;
+    padding: 1px 6px;
+    border-left: 2px solid transparent;
+    white-space: pre;
+    color: #bbb;
+    transition: background 0.15s;
+  }
+  .code-line.active {
+    background: rgba(233, 69, 96, 0.22);
+    border-left-color: #e94560;
+    color: #fff;
+  }
+  .stage { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 999px;
+    font-family: 'Monaco', monospace;
+    font-size: 11px;
+  }
+  .pill .pill-k { color: #888; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .pill .pill-v { font-weight: bold; color: #ffa500; }
+  .pill.eff .pill-v { color: #9ad4ff; }
+  .pill.spd .pill-v { color: #d8b4ff; }
+  .pill.sum .pill-v { color: #ffd87a; }
+  .pill.cand .pill-v { color: #ffb347; }
+  .pill.best .pill-v { color: #4de88c; }
+
+  .viz-wrap {
+    overflow: hidden;
+    background: #0f1529;
+    border-radius: 4px;
+    padding: 10px;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  svg.viz {
+    display: block;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 300px;
+  }
+
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #8a93a6;
+    font-family: 'Monaco', monospace;
+  }
+
+  /* Engineer cards */
+  .eng-card rect {
+    fill: #1a2e4a;
+    stroke: #2a4a7a;
+    stroke-width: 1.5;
+    rx: 4;
+    transition: all 0.4s;
+  }
+  .eng-card text.eff { fill: #9ad4ff; font-family: 'Monaco', monospace; font-size: 11px; font-weight: bold; }
+  .eng-card text.spd { fill: #d8b4ff; font-family: 'Monaco', monospace; font-size: 11px; }
+  .eng-card.pending rect { fill: #0a1222; stroke: #1a2a40; stroke-dasharray: 3 3; }
+  .eng-card.pending text { opacity: 0.35; }
+  .eng-card.current rect { fill: #4a2810; stroke: #ffb347; stroke-width: 2.5; animation: pulse 0.5s ease-out; }
+  .eng-card.current text.eff { fill: #ffb347; }
+  .eng-card.current text.spd { fill: #ffd87a; }
+  .eng-card.in-heap rect { fill: #0f3a1f; stroke: #4de88c; stroke-dasharray: 2 2; }
+  .eng-card.in-heap text.eff { fill: #4de88c; }
+  .eng-card.in-heap text.spd { fill: #4de88c; }
+  .eng-card.popped rect { fill: #4a1020; stroke: #e94560; stroke-dasharray: 4 3; }
+  .eng-card.popped text { opacity: 0.4; text-decoration: line-through; }
+  .eng-card .label {
+    fill: #666;
+    font-family: 'Monaco', monospace;
+    font-size: 9px;
+    text-anchor: middle;
+  }
+
+  /* Heap slots */
+  .heap-slot rect {
+    fill: #1a2e4a;
+    stroke: #2a4a7a;
+    stroke-width: 1.5;
+    rx: 4;
+    transition: all 0.4s;
+  }
+  .heap-slot text {
+    fill: #d8b4ff;
+    font-family: 'Monaco', monospace;
+    font-size: 14px;
+    font-weight: bold;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .heap-slot.top rect { fill: #0f3460; stroke: #9ad4ff; stroke-width: 2.5; }
+  .heap-slot.top text { fill: #9ad4ff; }
+  .heap-slot.fresh rect { animation: pulse 0.5s ease-out; stroke: #ffd87a; }
+  .heap-slot.fresh text { fill: #ffd87a; }
+  .heap-slot.popped rect { fill: #4a1020; stroke: #e94560; stroke-dasharray: 4 3; animation: shake 0.4s; }
+  .heap-slot.popped text { fill: #ff8ca0; text-decoration: line-through; }
+
+  .top-tag {
+    fill: #9ad4ff;
+    font-family: 'Monaco', monospace;
+    font-size: 9px;
+    text-anchor: middle;
+    font-weight: bold;
+  }
+
+  @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+
+  .action-card {
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 4px;
+    padding: 10px;
+    font-size: 12px;
+    line-height: 1.55;
+    min-height: 68px;
+  }
+  .action-card .kind {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+    font-weight: bold;
+  }
+  .kind-init   { background: #ffa500; color: #1a1a2e; }
+  .kind-sort   { background: #ffd87a; color: #1a1a2e; }
+  .kind-push   { background: #ffd87a; color: #1a1a2e; }
+  .kind-pop    { background: #ff8ca0; color: #1a1a2e; }
+  .kind-eval   { background: #ffb347; color: #1a1a2e; }
+  .kind-win    { background: #4de88c; color: #1a1a2e; }
+  .kind-end    { background: #4de88c; color: #1a1a2e; }
+
+  .controls {
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: center;
+    background: #16213e;
+    border-top: 1px solid #0f3460;
+  }
+  button {
+    background: #e94560;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  button:hover { background: #ff5577; }
+  button:disabled { background: #444; cursor: not-allowed; }
+  .step-info {
+    font-size: 11px;
+    color: #aaa;
+    min-width: 100px;
+    text-align: center;
+    font-family: 'Monaco', monospace;
+  }
+  code { color: #ffd87a; background: #0a1a30; padding: 1px 4px; border-radius: 3px; font-family: 'Monaco', monospace; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LC 1383 — Maximum Performance of a Team</h1>
+    <div class="subtitle">Sort engineers by efficiency DESC. Walk the sorted list; current engineer's eff = team's min-eff. Maintain a min-heap of size k of speeds — the running sum is the top-k speeds. Score = sum × eff.</div>
+  </div>
+  <div class="step-info" id="stepInfo">step 0</div>
+</header>
+<main>
+  <div class="panel">
+    <div class="panel-title">Code</div>
+    <pre class="code" id="code"></pre>
+  </div>
+  <div class="panel stage">
+    <div class="pills">
+      <span class="pill eff"><span class="pill-k">cur eff</span><span class="pill-v" id="effV">—</span></span>
+      <span class="pill spd"><span class="pill-k">cur spd</span><span class="pill-v" id="spdV">—</span></span>
+      <span class="pill sum"><span class="pill-k">sum</span><span class="pill-v" id="sumV">0</span></span>
+      <span class="pill cand"><span class="pill-k">sum × eff</span><span class="pill-v" id="candV">—</span></span>
+      <span class="pill best"><span class="pill-k">best</span><span class="pill-v" id="bestV">0</span></span>
+    </div>
+
+    <div class="viz-wrap">
+      <svg class="viz" id="svg" viewBox="0 0 700 300" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+
+    <div class="action-card" id="action">
+      <div class="kind kind-init" id="actionKind">start</div>
+      <div id="actionBody">Click Play or Next to begin.</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Algorithm</div>
+    <div style="font-size: 11px; color: #ccc; line-height: 1.6; font-family: 'Monaco', monospace;">
+      <div>pair = [(eff, spd), ...]</div>
+      <div>sort pair by eff DESC</div>
+      <div>heap = min-heap of speeds</div>
+      <div>sum = 0, best = 0</div>
+      <div>for (eff, spd) in pair:</div>
+      <div style="padding-left:12px;">
+        <div>heap.offer(spd)</div>
+        <div>sum += spd</div>
+        <div>if heap.size &gt; k:</div>
+        <div style="padding-left:12px;">sum -= heap.poll()</div>
+        <div>cand = sum × eff</div>
+        <div>best = max(best, cand)</div>
+      </div>
+      <div>return best mod 1e9+7</div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Why sort by efficiency DESC</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        Walking left-to-right, the current engineer always has the LOWEST eff seen so far. So if they're in the team, they ARE the min. Everyone before them is a valid teammate — their eff is ≥ current. The sorted walk guarantees the correct min-eff anchor at each step.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Why min-heap of size k</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        Classic "keep K largest" pattern — we want the top-k speeds. Min-heap of size k holds the current top-k; smallest sits on top as the eviction victim. When heap size exceeds k, pop that smallest.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Long vs int</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <code>sum</code> can reach ~10¹⁰ and <code>sum × eff</code> up to ~10¹⁸. Fits in <code>long</code> (~9.2×10¹⁸), overflows <code>int</code>. Apply mod only at the final return — modding mid-loop breaks the max() comparison.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Family placement</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>Heap §3.1 K-selection + §3.9 Sort-by-one-key-heap-by-another</strong>. Same template: <strong>LC 1642 Furthest Building</strong> (walk sorted index, min-heap of size L for top-L climbs), <strong>LC 857 Min Cost to Hire K Workers</strong> (sort by wage ratio, max-heap of quality). Decouples the two keys: outer walk gives you ONE guarantee (min-eff is fixed to current), heap gives the OTHER (top-k speeds).
+      </div>
+    </div>
+  </div>
+</main>
+<div class="controls">
+  <button id="prev">◀ Prev</button>
+  <button id="play">▶ Play</button>
+  <button id="next">Next ▶</button>
+  <button id="reset">⟲ Reset</button>
+  <span class="step-info" id="stepLabel"></span>
+</div>
+<script>
+  // ---------- CODE PANEL ----------
+  const codeText = [
+    "public int maxPerformance(int n, int[] speed,",
+    "                          int[] efficiency, int k) {",
+    "    final int MOD = 1_000_000_007;",
+    "    int[][] eng = new int[n][2];",
+    "    for (int i = 0; i < n; i++) {",
+    "        eng[i][0] = efficiency[i];",
+    "        eng[i][1] = speed[i];",
+    "    }",
+    "    Arrays.sort(eng, (a,b) -> b[0] - a[0]);",
+    "    PriorityQueue<Integer> heap = new PriorityQueue<>();",
+    "    long sum = 0, best = 0;",
+    "    for (int[] e : eng) {",
+    "        int eff = e[0], spd = e[1];",
+    "        heap.offer(spd);",
+    "        sum += spd;",
+    "        if (heap.size() > k) {",
+    "            sum -= heap.poll();",
+    "        }",
+    "        long cand = sum * (long) eff;",
+    "        if (cand > best) best = cand;",
+    "    }",
+    "    return (int) (best % MOD);",
+    "}"
+  ];
+  const codeEl = document.getElementById('code');
+  codeText.forEach((ln, i) => {
+    const span = document.createElement('span');
+    span.className = 'code-line';
+    span.dataset.line = i + 1;
+    span.textContent = (i + 1).toString().padStart(2, ' ') + '  ' + (ln || ' ');
+    codeEl.appendChild(span);
+  });
+
+  // ---------- INPUT ----------
+  // n=6, k=2
+  // speed      = [2,10,3,1,5,8]
+  // efficiency = [5,4,3,9,7,2]
+  // Pairs sorted by eff DESC: (9,1),(7,5),(5,2),(4,10),(3,3),(2,8)
+  //   where (eff, spd, originalIdx)
+  const K = 2;
+  const ENGINEERS = [
+    { eff: 9, spd: 1, origIdx: 3 },
+    { eff: 7, spd: 5, origIdx: 4 },
+    { eff: 5, spd: 2, origIdx: 0 },
+    { eff: 4, spd: 10, origIdx: 1 },
+    { eff: 3, spd: 3, origIdx: 2 },
+    { eff: 2, spd: 8, origIdx: 5 }
+  ];
+
+  // ---------- SVG CONSTANTS ----------
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById('svg');
+
+  // Layout: engineers row at top, heap row below
+  const ENG_ROW_Y = 30, ENG_H = 70;
+  const HEAP_ROW_Y = 180, HEAP_H = 60;
+
+  const ENG_W = 90, ENG_GAP = 10;
+  const totalEngW = ENGINEERS.length * ENG_W + (ENGINEERS.length - 1) * ENG_GAP;
+  const ENG_X0 = (700 - totalEngW) / 2;
+  function engX(i) { return ENG_X0 + i * (ENG_W + ENG_GAP); }
+
+  const HEAP_W = 70, HEAP_GAP = 8;
+
+  function drawStaticLabels() {
+    const lbls = [
+      { x: 30, y: 15, text: '(eff, spd) sorted by efficiency DESC →' },
+      { x: 30, y: 160, text: 'min-heap of speeds (top-k survivors):' }
+    ];
+    for (const l of lbls) {
+      const t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', l.x);
+      t.setAttribute('y', l.y);
+      t.setAttribute('class', 'section-label');
+      t.style.fill = '#8a93a6';
+      t.textContent = l.text;
+      svg.appendChild(t);
+    }
+  }
+  drawStaticLabels();
+
+  const dyn = document.createElementNS(SVGNS, 'g');
+  svg.appendChild(dyn);
+
+  function drawEngineers(state) {
+    // state.engStatus[i] ∈ 'pending'|'current'|'in-heap'|'popped'
+    for (let i = 0; i < ENGINEERS.length; i++) {
+      const e = ENGINEERS[i];
+      const st = state.engStatus[i] || 'pending';
+      const g = document.createElementNS(SVGNS, 'g');
+      g.setAttribute('class', 'eng-card ' + st);
+
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', engX(i));
+      r.setAttribute('y', ENG_ROW_Y);
+      r.setAttribute('width', ENG_W);
+      r.setAttribute('height', ENG_H);
+      g.appendChild(r);
+
+      const te = document.createElementNS(SVGNS, 'text');
+      te.setAttribute('class', 'eff');
+      te.setAttribute('x', engX(i) + ENG_W / 2);
+      te.setAttribute('y', ENG_ROW_Y + 22);
+      te.setAttribute('text-anchor', 'middle');
+      te.textContent = 'eff=' + e.eff;
+      g.appendChild(te);
+
+      const ts = document.createElementNS(SVGNS, 'text');
+      ts.setAttribute('class', 'spd');
+      ts.setAttribute('x', engX(i) + ENG_W / 2);
+      ts.setAttribute('y', ENG_ROW_Y + 44);
+      ts.setAttribute('text-anchor', 'middle');
+      ts.textContent = 'spd=' + e.spd;
+      g.appendChild(ts);
+
+      const lb = document.createElementNS(SVGNS, 'text');
+      lb.setAttribute('class', 'label');
+      lb.setAttribute('x', engX(i) + ENG_W / 2);
+      lb.setAttribute('y', ENG_ROW_Y + 62);
+      lb.textContent = 'orig idx ' + e.origIdx;
+      g.appendChild(lb);
+
+      dyn.appendChild(g);
+    }
+  }
+
+  function drawHeap(heap, highlight) {
+    // heap contains speed values; sort ascending for display
+    const items = heap.slice().sort((a, b) => a - b);
+    const extras = [];
+    if (highlight && highlight.popped !== undefined) {
+      extras.push({ v: highlight.popped, kind: 'popped' });
+    }
+    const all = items.map(v => ({ v, kind: 'normal' })).concat(extras);
+
+    if (all.length === 0) {
+      const t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', 350);
+      t.setAttribute('y', HEAP_ROW_Y + HEAP_H / 2);
+      t.setAttribute('class', 'section-label');
+      t.setAttribute('text-anchor', 'middle');
+      t.style.fill = '#555';
+      t.style.fontSize = '12px';
+      t.textContent = '(heap empty)';
+      dyn.appendChild(t);
+      return;
+    }
+
+    const count = all.length;
+    const totalW = count * HEAP_W + (count - 1) * HEAP_GAP;
+    const x0 = (700 - totalW) / 2;
+
+    all.forEach((it, idx) => {
+      const g = document.createElementNS(SVGNS, 'g');
+      let cls = 'heap-slot ';
+      if (it.kind === 'popped') {
+        cls += 'popped';
+      } else if (idx === 0) {
+        cls += 'top';
+      } else if (highlight && highlight.freshVal !== undefined && it.v === highlight.freshVal && idx === items.findIndex(x => x === highlight.freshVal)) {
+        cls += 'fresh';
+      }
+
+      g.setAttribute('class', cls.trim());
+
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', x0 + idx * (HEAP_W + HEAP_GAP));
+      r.setAttribute('y', HEAP_ROW_Y);
+      r.setAttribute('width', HEAP_W);
+      r.setAttribute('height', HEAP_H);
+      g.appendChild(r);
+
+      const t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', x0 + idx * (HEAP_W + HEAP_GAP) + HEAP_W / 2);
+      t.setAttribute('y', HEAP_ROW_Y + HEAP_H / 2);
+      t.textContent = it.v;
+      g.appendChild(t);
+
+      if (idx === 0 && it.kind !== 'popped') {
+        const lb = document.createElementNS(SVGNS, 'text');
+        lb.setAttribute('class', 'top-tag');
+        lb.setAttribute('x', x0 + idx * (HEAP_W + HEAP_GAP) + HEAP_W / 2);
+        lb.setAttribute('y', HEAP_ROW_Y - 4);
+        lb.textContent = 'top (min)';
+        dyn.appendChild(lb);
+      }
+
+      dyn.appendChild(g);
+    });
+  }
+
+  function renderState(state) {
+    dyn.innerHTML = '';
+    drawEngineers(state);
+    drawHeap(state.heap, state.highlight);
+  }
+
+  // ---------- STEP DATA ----------
+  function engStatus(curIdx, inHeap, popped) {
+    const s = {};
+    for (let i = 0; i < ENGINEERS.length; i++) {
+      if (popped && popped.includes(i)) s[i] = 'popped';
+      else if (inHeap && inHeap.includes(i)) s[i] = 'in-heap';
+      else if (i === curIdx) s[i] = 'current';
+      else s[i] = 'pending';
+    }
+    return s;
+  }
+
+  const steps = [];
+
+  steps.push({
+    line: [1, 2, 3, 4, 5, 6, 7], kind: 'init',
+    pills: { eff: '—', spd: '—', sum: 0, cand: '—', best: 0 },
+    engStatus: engStatus(-1, [], []),
+    heap: [], highlight: null,
+    action: "Input: n=6, k=2, speed=[2,10,3,1,5,8], efficiency=[5,4,3,9,7,2]. Pair as (eff, spd)."
+  });
+
+  steps.push({
+    line: [9], kind: 'sort',
+    pills: { eff: '—', spd: '—', sum: 0, cand: '—', best: 0 },
+    engStatus: engStatus(-1, [], []),
+    heap: [], highlight: null,
+    action: "Sort pairs by efficiency DESC: (9,1), (7,5), (5,2), (4,10), (3,3), (2,8). Original indices are shuffled."
+  });
+
+  // Walk — index into sorted ENGINEERS
+  // [0] (9,1)
+  steps.push({
+    line: [12, 13, 14, 15], kind: 'push',
+    pills: { eff: 9, spd: 1, sum: 1, cand: '—', best: 0 },
+    engStatus: engStatus(0, [], []),
+    heap: [1], highlight: { freshVal: 1 },
+    action: "Step 1: (eff=9, spd=1). Push 1. sum = 0 + 1 = 1. Size 1 ≤ k=2, no pop."
+  });
+  steps.push({
+    line: [20, 21], kind: 'eval',
+    pills: { eff: 9, spd: 1, sum: 1, cand: 9, best: 9 },
+    engStatus: engStatus(-1, [0], []),
+    heap: [1], highlight: null,
+    action: "cand = sum × eff = 1 × 9 = 9. best = 9. Team so far: just the eff=9 engineer."
+  });
+
+  // [1] (7,5)
+  steps.push({
+    line: [12, 13, 14, 15], kind: 'push',
+    pills: { eff: 7, spd: 5, sum: 6, cand: 9, best: 9 },
+    engStatus: engStatus(1, [0], []),
+    heap: [1, 5], highlight: { freshVal: 5 },
+    action: "Step 2: (eff=7, spd=5). Push 5. sum = 1 + 5 = 6. Size 2 ≤ k=2, no pop."
+  });
+  steps.push({
+    line: [20, 21], kind: 'eval',
+    pills: { eff: 7, spd: 5, sum: 6, cand: 42, best: 42 },
+    engStatus: engStatus(-1, [0, 1], []),
+    heap: [1, 5], highlight: null,
+    action: "cand = 6 × 7 = 42. best = 42. Team: {(9,1), (7,5)} with min-eff = 7."
+  });
+
+  // [2] (5,2)
+  steps.push({
+    line: [12, 13, 14, 15], kind: 'push',
+    pills: { eff: 5, spd: 2, sum: 8, cand: 42, best: 42 },
+    engStatus: engStatus(2, [0, 1], []),
+    heap: [1, 2, 5], highlight: { freshVal: 2 },
+    action: "Step 3: (eff=5, spd=2). Push 2. sum = 6 + 2 = 8. Size 3 > k=2 — must pop smallest."
+  });
+  steps.push({
+    line: [16, 17, 18], kind: 'pop',
+    pills: { eff: 5, spd: 2, sum: 7, cand: 42, best: 42 },
+    engStatus: engStatus(2, [1, 2], [0]),
+    heap: [2, 5], highlight: { popped: 1 },
+    action: "Pop top (min) = 1 → sum = 8 − 1 = 7. Engineer (9,1) is dropped from the team (its speed was too low)."
+  });
+  steps.push({
+    line: [20, 21], kind: 'eval',
+    pills: { eff: 5, spd: 2, sum: 7, cand: 35, best: 42 },
+    engStatus: engStatus(-1, [1, 2], [0]),
+    heap: [2, 5], highlight: null,
+    action: "cand = 7 × 5 = 35. best stays 42. Lower min-eff hurt us — including this engineer wasn't worth it."
+  });
+
+  // [3] (4,10)  ← WINNER
+  steps.push({
+    line: [12, 13, 14, 15], kind: 'push',
+    pills: { eff: 4, spd: 10, sum: 17, cand: 35, best: 42 },
+    engStatus: engStatus(3, [1, 2], [0]),
+    heap: [2, 5, 10], highlight: { freshVal: 10 },
+    action: "Step 4: (eff=4, spd=10). Push 10. sum = 7 + 10 = 17. Size 3 > k=2 — must pop."
+  });
+  steps.push({
+    line: [16, 17, 18], kind: 'pop',
+    pills: { eff: 4, spd: 10, sum: 15, cand: 35, best: 42 },
+    engStatus: engStatus(3, [1, 3], [0, 2]),
+    heap: [5, 10], highlight: { popped: 2 },
+    action: "Pop min = 2 → sum = 17 − 2 = 15. The (5,2) engineer is evicted — bigger speed beats smaller speed."
+  });
+  steps.push({
+    line: [20, 21], kind: 'win',
+    pills: { eff: 4, spd: 10, sum: 15, cand: 60, best: 60 },
+    engStatus: engStatus(-1, [1, 3], [0, 2]),
+    heap: [5, 10], highlight: null,
+    action: "cand = 15 × 4 = 60 ★ NEW BEST. Team: {(7,5), (4,10)} — this is the final answer."
+  });
+
+  // [4] (3,3)
+  steps.push({
+    line: [12, 13, 14, 15], kind: 'push',
+    pills: { eff: 3, spd: 3, sum: 18, cand: 60, best: 60 },
+    engStatus: engStatus(4, [1, 3], [0, 2]),
+    heap: [3, 5, 10], highlight: { freshVal: 3 },
+    action: "Step 5: (eff=3, spd=3). Push 3. sum = 15 + 3 = 18. Size 3 > k=2 — must pop."
+  });
+  steps.push({
+    line: [16, 17, 18], kind: 'pop',
+    pills: { eff: 3, spd: 3, sum: 15, cand: 60, best: 60 },
+    engStatus: engStatus(4, [1, 3], [0, 2, 4]),
+    heap: [5, 10], highlight: { popped: 3 },
+    action: "Pop min = 3 → sum = 18 − 3 = 15. The current engineer evicts itself — its speed was the smallest."
+  });
+  steps.push({
+    line: [20, 21], kind: 'eval',
+    pills: { eff: 3, spd: 3, sum: 15, cand: 45, best: 60 },
+    engStatus: engStatus(-1, [1, 3], [0, 2, 4]),
+    heap: [5, 10], highlight: null,
+    action: "cand = 15 × 3 = 45. Lower min-eff beats the unchanged sum. best stays 60."
+  });
+
+  // [5] (2,8)
+  steps.push({
+    line: [12, 13, 14, 15], kind: 'push',
+    pills: { eff: 2, spd: 8, sum: 23, cand: 45, best: 60 },
+    engStatus: engStatus(5, [1, 3], [0, 2, 4]),
+    heap: [5, 8, 10], highlight: { freshVal: 8 },
+    action: "Step 6: (eff=2, spd=8). Push 8. sum = 15 + 8 = 23. Size 3 > k=2 — must pop."
+  });
+  steps.push({
+    line: [16, 17, 18], kind: 'pop',
+    pills: { eff: 2, spd: 8, sum: 18, cand: 45, best: 60 },
+    engStatus: engStatus(5, [3, 5], [0, 1, 2, 4]),
+    heap: [8, 10], highlight: { popped: 5 },
+    action: "Pop min = 5 → sum = 23 − 5 = 18. Dropped (7,5)."
+  });
+  steps.push({
+    line: [20, 21], kind: 'eval',
+    pills: { eff: 2, spd: 8, sum: 18, cand: 36, best: 60 },
+    engStatus: engStatus(-1, [3, 5], [0, 1, 2, 4]),
+    heap: [8, 10], highlight: null,
+    action: "cand = 18 × 2 = 36. Min-eff dropped to 2 — way too low. best stays 60."
+  });
+
+  steps.push({
+    line: [23], kind: 'end',
+    pills: { eff: '—', spd: '—', sum: 18, cand: '—', best: 60 },
+    engStatus: engStatus(-1, [3, 5], [0, 1, 2, 4]),
+    heap: [8, 10], highlight: null,
+    action: "Return best % 1e9+7 = 60. Winning team was the step-4 snapshot: {(7,5), (4,10)} = 15 × 4 = 60."
+  });
+
+  // ---------- RENDER ----------
+  function clearActiveLines() {
+    document.querySelectorAll('.code-line.active').forEach(el => el.classList.remove('active'));
+  }
+  function activateLines(lines) {
+    clearActiveLines();
+    for (const ln of lines) {
+      const el = codeEl.querySelector(`.code-line[data-line="${ln}"]`);
+      if (el) el.classList.add('active');
+    }
+  }
+  function setPill(id, value) {
+    const el = document.getElementById(id);
+    el.textContent = value === null || value === undefined ? '—' : value;
+  }
+
+  function render(stepIdx) {
+    const s = steps[stepIdx];
+    activateLines(s.line);
+
+    document.getElementById('stepInfo').textContent = `step ${stepIdx} / ${steps.length - 1}`;
+    document.getElementById('stepLabel').textContent = `step ${stepIdx} / ${steps.length - 1} — ${s.kind}`;
+
+    setPill('effV',  s.pills.eff);
+    setPill('spdV',  s.pills.spd);
+    setPill('sumV',  s.pills.sum);
+    setPill('candV', s.pills.cand);
+    setPill('bestV', s.pills.best);
+
+    const ak = document.getElementById('actionKind');
+    ak.className = 'kind kind-' + s.kind;
+    ak.textContent = s.kind;
+    document.getElementById('actionBody').textContent = s.action;
+
+    renderState({
+      engStatus: s.engStatus,
+      heap: s.heap,
+      highlight: s.highlight
+    });
+  }
+
+  // ---------- CONTROLS ----------
+  let cur = 0;
+  let playing = false;
+  let timer = null;
+
+  function go(delta) {
+    cur = Math.max(0, Math.min(steps.length - 1, cur + delta));
+    render(cur);
+    updateButtons();
+  }
+  function reset() {
+    stopPlay();
+    cur = 0;
+    render(cur);
+    updateButtons();
+  }
+  function updateButtons() {
+    document.getElementById('prev').disabled = cur === 0;
+    document.getElementById('next').disabled = cur === steps.length - 1;
+  }
+  function startPlay() {
+    if (cur === steps.length - 1) { cur = 0; render(cur); }
+    playing = true;
+    document.getElementById('play').textContent = '❚❚ Pause';
+    timer = setInterval(() => {
+      if (cur >= steps.length - 1) { stopPlay(); return; }
+      go(1);
+    }, 1300);
+  }
+  function stopPlay() {
+    playing = false;
+    document.getElementById('play').textContent = '▶ Play';
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+  document.getElementById('prev').onclick  = () => { stopPlay(); go(-1); };
+  document.getElementById('next').onclick  = () => { stopPlay(); go(1); };
+  document.getElementById('reset').onclick = reset;
+  document.getElementById('play').onclick  = () => playing ? stopPlay() : startPlay();
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft')  { stopPlay(); go(-1); }
+    if (e.key === 'ArrowRight') { stopPlay(); go(1); }
+    if (e.key === ' ')          { e.preventDefault(); playing ? stopPlay() : startPlay(); }
+    if (e.key === 'r' || e.key === 'R') reset();
+  });
+
+  render(0);
+  updateButtons();
+</script>
+</body>
+</html>
