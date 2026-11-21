@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 1882 — Process Tasks Using Servers</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1a1a2e;
+    color: #eee;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+  }
+  header {
+    padding: 10px 18px;
+    background: #16213e;
+    border-bottom: 1px solid #0f3460;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  h1 { font-size: 16px; color: #e94560; }
+  .subtitle { font-size: 11px; color: #aaa; margin-top: 2px; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 420px 1fr 320px;
+    gap: 8px;
+    padding: 8px;
+    overflow: hidden;
+  }
+  .panel {
+    background: #16213e;
+    border-radius: 6px;
+    border: 1px solid #0f3460;
+    padding: 10px;
+    overflow: auto;
+  }
+  .panel-title {
+    font-size: 11px;
+    color: #e94560;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+  pre.code {
+    font-family: 'Monaco', 'Menlo', monospace;
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .code-line {
+    display: block;
+    padding: 1px 6px;
+    border-left: 2px solid transparent;
+    white-space: pre;
+    color: #bbb;
+    transition: background 0.15s;
+  }
+  .code-line.active {
+    background: rgba(233, 69, 96, 0.22);
+    border-left-color: #e94560;
+    color: #fff;
+  }
+  .stage { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 999px;
+    font-family: 'Monaco', monospace;
+    font-size: 11px;
+  }
+  .pill .pill-k { color: #888; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .pill .pill-v { font-weight: bold; color: #ffa500; }
+  .pill.j .pill-v { color: #ffd87a; }
+  .pill.time .pill-v { color: #ffb347; }
+  .pill.free .pill-v { color: #4de88c; }
+  .pill.busy .pill-v { color: #ff8ca0; }
+
+  .viz-wrap {
+    overflow: hidden;
+    background: #0f1529;
+    border-radius: 4px;
+    padding: 10px;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  svg.viz {
+    display: block;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 340px;
+  }
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #8a93a6;
+    font-family: 'Monaco', monospace;
+  }
+
+  /* Task chips */
+  .task-chip rect {
+    fill: #1a2e4a;
+    stroke: #2a4a7a;
+    stroke-width: 1.5;
+    rx: 4;
+    transition: all 0.4s;
+  }
+  .task-chip text.lbl { fill: #bbb; font-family: 'Monaco', monospace; font-size: 10px; }
+  .task-chip text.val { fill: #ffd87a; font-family: 'Monaco', monospace; font-size: 11px; font-weight: bold; }
+  .task-chip.pending rect { fill: #0a1222; stroke: #1a2a40; stroke-dasharray: 3 3; }
+  .task-chip.pending text.lbl, .task-chip.pending text.val { opacity: 0.35; }
+  .task-chip.current rect { fill: #4a2810; stroke: #ffb347; stroke-width: 2.5; animation: pulse 0.5s ease-out; }
+  .task-chip.current text.val { fill: #ffb347; }
+  .task-chip.done rect { fill: #0f3a1f; stroke: #4de88c; stroke-dasharray: 2 2; }
+  .task-chip.done text.val { fill: #4de88c; }
+
+  /* Server color-coding — unique per server id */
+  .server { transition: all 0.4s; }
+  .server rect {
+    stroke-width: 2;
+    rx: 4;
+    transition: all 0.4s;
+  }
+  .server.s0 rect { fill: #4a1020; stroke: #ff6b6b; }
+  .server.s1 rect { fill: #0f3a1f; stroke: #4de88c; }
+  .server.s2 rect { fill: #0f3460; stroke: #9ad4ff; }
+
+  .server text.weight {
+    font-family: 'Monaco', monospace;
+    font-size: 10px;
+    fill: #aaa;
+  }
+  .server text.idx {
+    font-family: 'Monaco', monospace;
+    font-size: 11px;
+    font-weight: bold;
+  }
+  .server.s0 text.idx { fill: #ff8a8a; }
+  .server.s1 text.idx { fill: #4de88c; }
+  .server.s2 text.idx { fill: #9ad4ff; }
+  .server text.ft {
+    font-family: 'Monaco', monospace;
+    font-size: 10px;
+    fill: #ffb347;
+  }
+
+  .server.top rect { stroke-width: 3; animation: pulse 0.5s ease-out; }
+  .server.fresh rect { animation: pulse 0.5s ease-out; }
+  .server.popped rect { stroke-dasharray: 4 3; animation: shake 0.4s; }
+  .server.popped text { opacity: 0.4; text-decoration: line-through; }
+
+  .top-tag {
+    fill: #9ad4ff;
+    font-family: 'Monaco', monospace;
+    font-size: 9px;
+    text-anchor: middle;
+    font-weight: bold;
+  }
+
+  /* Ans row */
+  .ans-slot rect {
+    fill: #0a1222;
+    stroke: #1a2a40;
+    stroke-dasharray: 3 3;
+    stroke-width: 1.2;
+    rx: 3;
+    transition: all 0.4s;
+  }
+  .ans-slot text {
+    fill: #333;
+    font-family: 'Monaco', monospace;
+    font-size: 13px;
+    font-weight: bold;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .ans-slot.filled.s0 rect { fill: #4a1020; stroke: #ff6b6b; stroke-width: 2; stroke-dasharray: none; }
+  .ans-slot.filled.s0 text { fill: #ff8a8a; }
+  .ans-slot.filled.s1 rect { fill: #0f3a1f; stroke: #4de88c; stroke-width: 2; stroke-dasharray: none; }
+  .ans-slot.filled.s1 text { fill: #4de88c; }
+  .ans-slot.filled.s2 rect { fill: #0f3460; stroke: #9ad4ff; stroke-width: 2; stroke-dasharray: none; }
+  .ans-slot.filled.s2 text { fill: #9ad4ff; }
+  .ans-slot.just-filled rect { animation: pulse 0.5s ease-out; }
+
+  @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+
+  .action-card {
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 4px;
+    padding: 10px;
+    font-size: 12px;
+    line-height: 1.55;
+    min-height: 68px;
+  }
+  .action-card .kind {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+    font-weight: bold;
+  }
+  .kind-init   { background: #ffa500; color: #1a1a2e; }
+  .kind-arrive { background: #ffd87a; color: #1a1a2e; }
+  .kind-drain  { background: #ffd87a; color: #1a1a2e; }
+  .kind-ff     { background: #ffa500; color: #1a1a2e; }
+  .kind-assign { background: #9ad4ff; color: #1a1a2e; }
+  .kind-end    { background: #4de88c; color: #1a1a2e; }
+
+  .controls {
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: center;
+    background: #16213e;
+    border-top: 1px solid #0f3460;
+  }
+  button {
+    background: #e94560;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  button:hover { background: #ff5577; }
+  button:disabled { background: #444; cursor: not-allowed; }
+  .step-info {
+    font-size: 11px;
+    color: #aaa;
+    min-width: 100px;
+    text-align: center;
+    font-family: 'Monaco', monospace;
+  }
+  code { color: #ffd87a; background: #0a1a30; padding: 1px 4px; border-radius: 3px; font-family: 'Monaco', monospace; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LC 1882 — Process Tasks Using Servers</h1>
+    <div class="subtitle">Two-heap scheduling. <strong>Free</strong> = min-heap of available servers by (weight, idx). <strong>Busy</strong> = min-heap of in-use servers by freeTime. Drain busy→free per iteration; fast-forward if free is empty.</div>
+  </div>
+  <div class="step-info" id="stepInfo">step 0</div>
+</header>
+<main>
+  <div class="panel">
+    <div class="panel-title">Code</div>
+    <pre class="code" id="code"></pre>
+  </div>
+  <div class="panel stage">
+    <div class="pills">
+      <span class="pill j"><span class="pill-k">j (task)</span><span class="pill-v" id="jV">—</span></span>
+      <span class="pill time"><span class="pill-k">time</span><span class="pill-v" id="timeV">0</span></span>
+      <span class="pill free"><span class="pill-k">free</span><span class="pill-v" id="freeV">0</span></span>
+      <span class="pill busy"><span class="pill-k">busy</span><span class="pill-v" id="busyV">0</span></span>
+    </div>
+
+    <div class="viz-wrap">
+      <svg class="viz" id="svg" viewBox="0 0 700 360" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+
+    <div class="action-card" id="action">
+      <div class="kind kind-init" id="actionKind">start</div>
+      <div id="actionBody">Click Play or Next to begin.</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Algorithm</div>
+    <div style="font-size: 11px; color: #ccc; line-height: 1.6; font-family: 'Monaco', monospace;">
+      <div>for j = 0 .. m-1:</div>
+      <div style="padding-left:12px;">
+        <div>t = j</div>
+        <div>if free.empty:</div>
+        <div style="padding-left:12px;">t = busy.peek().freeTime</div>
+        <div>while busy and busy.peek().ft ≤ t:</div>
+        <div style="padding-left:12px;">free.offer(busy.pop())</div>
+        <div>s = free.pop()</div>
+        <div>ans[j] = s.idx</div>
+        <div>busy.offer((t+tasks[j], s))</div>
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Why the order matters</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>(1)</strong> Set <code>t = j</code>.<br>
+        <strong>(2)</strong> If <code>free</code> is empty, fast-forward <code>t</code> to the earliest finish time (CPU idle).<br>
+        <strong>(3)</strong> Drain all busy ≤ <code>t</code> into free.<br>
+        <strong>(4)</strong> Pop one from free; assign.<br>
+        If you drained first, <code>free</code> might still be empty after draining up to <code>j</code>, needing a second drain. This ordering avoids that.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">The two-heap template</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        Classic "resource pool" split — <strong>free set</strong> ordered by priority, <strong>busy set</strong> ordered by release time. Moving entries between the two heaps is the entire algorithm.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Family placement</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>Heap §3.5 Scheduling + two-heap pattern</strong>. Same shape: <strong>LC 2402 Meeting Rooms III</strong> (available/booked rooms), <strong>LC 1942 Smallest Unoccupied Chair</strong> (same free/busy mechanic), <strong>LC 253 Meeting Rooms II</strong> (simpler cousin — only one heap because rooms are fungible).
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Complexity</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>Time:</strong> O((n + m) log n) — each server enters/leaves the heaps at most O(m) times total, O(log n) each.<br>
+        <strong>Space:</strong> O(n).<br>
+        <strong>Long:</strong> finish times can reach ~4·10¹⁰ — use <code>long</code>.
+      </div>
+    </div>
+  </div>
+</main>
+<div class="controls">
+  <button id="prev">◀ Prev</button>
+  <button id="play">▶ Play</button>
+  <button id="next">Next ▶</button>
+  <button id="reset">⟲ Reset</button>
+  <span class="step-info" id="stepLabel"></span>
+</div>
+<script>
+  // ---------- CODE PANEL ----------
+  const codeText = [
+    "public int[] assignTasks(int[] servers, int[] tasks) {",
+    "    PriorityQueue<int[]> free = new PriorityQueue<>((a,b) ->",
+    "        a[0] != b[0] ? a[0] - b[0] : a[1] - b[1]);",
+    "    PriorityQueue<long[]> busy = new PriorityQueue<>((a,b) ->",
+    "        Long.compare(a[0], b[0]));",
+    "    for (int i = 0; i < servers.length; i++) {",
+    "        free.offer(new int[]{servers[i], i});",
+    "    }",
+    "    int[] ans = new int[tasks.length];",
+    "    for (int j = 0; j < tasks.length; j++) {",
+    "        long t = j;",
+    "        if (free.isEmpty()) {",
+    "            t = busy.peek()[0];",
+    "        }",
+    "        while (!busy.isEmpty() && busy.peek()[0] <= t) {",
+    "            long[] d = busy.poll();",
+    "            free.offer(new int[]{(int)d[1], (int)d[2]});",
+    "        }",
+    "        int[] s = free.poll();",
+    "        ans[j] = s[1];",
+    "        busy.offer(new long[]{t + tasks[j], s[0], s[1]});",
+    "    }",
+    "    return ans;",
+    "}"
+  ];
+  const codeEl = document.getElementById('code');
+  codeText.forEach((ln, i) => {
+    const span = document.createElement('span');
+    span.className = 'code-line';
+    span.dataset.line = i + 1;
+    span.textContent = (i + 1).toString().padStart(2, ' ') + '  ' + (ln || ' ');
+    codeEl.appendChild(span);
+  });
+
+  // ---------- INPUT ----------
+  const SERVERS = [3, 3, 2];
+  const TASKS   = [1, 2, 3, 2, 1, 2];
+
+  // ---------- SVG CONSTANTS ----------
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById('svg');
+
+  // Layout
+  const TASK_ROW_Y = 15, TASK_H = 48;
+  const FREE_ROW_Y = 95, FREE_H = 60;
+  const BUSY_ROW_Y = 190, BUSY_H = 60;
+  const ANS_ROW_Y = 290, ANS_H = 40;
+
+  const TASK_W = 85, TASK_GAP = 10;
+  function taskX(i) {
+    const totalW = TASKS.length * TASK_W + (TASKS.length - 1) * TASK_GAP;
+    return (700 - totalW) / 2 + i * (TASK_W + TASK_GAP);
+  }
+
+  const SERVER_W = 90, SERVER_H_W = 110;  // free slot, busy slot widths
+  const SERVER_GAP = 14;
+
+  const ANS_W = 50, ANS_GAP = 15;
+  function ansX(i) {
+    const totalW = TASKS.length * ANS_W + (TASKS.length - 1) * ANS_GAP;
+    return (700 - totalW) / 2 + i * (ANS_W + ANS_GAP);
+  }
+
+  // Static section labels
+  function drawStaticLabels() {
+    const lbls = [
+      { x: 20, y: TASK_ROW_Y + 12, text: 'tasks (proc)' },
+      { x: 20, y: FREE_ROW_Y + 12, text: 'free heap' },
+      { x: 20, y: BUSY_ROW_Y + 12, text: 'busy heap' },
+      { x: 20, y: ANS_ROW_Y + 12, text: 'ans[]' }
+    ];
+    for (const l of lbls) {
+      const t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', l.x);
+      t.setAttribute('y', l.y);
+      t.setAttribute('class', 'section-label');
+      t.style.fill = '#8a93a6';
+      t.textContent = l.text;
+      svg.appendChild(t);
+    }
+  }
+  drawStaticLabels();
+
+  const dyn = document.createElementNS(SVGNS, 'g');
+  svg.appendChild(dyn);
+
+  // ---------- DRAW TASK CHIPS ----------
+  function drawTasks(state) {
+    // state.taskStatus[j] ∈ 'pending' | 'current' | 'done'
+    for (let i = 0; i < TASKS.length; i++) {
+      const st = state.taskStatus[i] || 'pending';
+      const g = document.createElementNS(SVGNS, 'g');
+      g.setAttribute('class', 'task-chip ' + st);
+
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', taskX(i));
+      r.setAttribute('y', TASK_ROW_Y);
+      r.setAttribute('width', TASK_W);
+      r.setAttribute('height', TASK_H);
+      g.appendChild(r);
+
+      const idxL = document.createElementNS(SVGNS, 'text');
+      idxL.setAttribute('class', 'lbl');
+      idxL.setAttribute('x', taskX(i) + 8);
+      idxL.setAttribute('y', TASK_ROW_Y + 15);
+      idxL.textContent = 'j=' + i;
+      g.appendChild(idxL);
+
+      const valL = document.createElementNS(SVGNS, 'text');
+      valL.setAttribute('class', 'val');
+      valL.setAttribute('x', taskX(i) + TASK_W / 2);
+      valL.setAttribute('y', TASK_ROW_Y + 36);
+      valL.setAttribute('text-anchor', 'middle');
+      valL.textContent = 'proc=' + TASKS[i];
+      g.appendChild(valL);
+
+      dyn.appendChild(g);
+    }
+  }
+
+  // ---------- DRAW HEAPS ----------
+  function drawFree(free, highlight) {
+    // Sort ascending by (weight, idx)
+    const items = free.slice().sort((a, b) => a.w !== b.w ? a.w - b.w : a.i - b.i);
+    const extras = [];
+    if (highlight && highlight.popFree) {
+      extras.push({ ...highlight.popFree, kind: 'popped' });
+    }
+    const all = items.map(x => ({ ...x, kind: 'normal' })).concat(extras);
+
+    if (all.length === 0 && (!highlight || !highlight.popFree)) {
+      const t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', 350);
+      t.setAttribute('y', FREE_ROW_Y + FREE_H / 2);
+      t.setAttribute('class', 'section-label');
+      t.setAttribute('text-anchor', 'middle');
+      t.style.fill = '#555';
+      t.style.fontSize = '12px';
+      t.textContent = '(free empty)';
+      dyn.appendChild(t);
+      return;
+    }
+
+    const count = all.length;
+    const totalW = count * SERVER_W + (count - 1) * SERVER_GAP;
+    const x0 = (700 - totalW) / 2;
+
+    all.forEach((it, idx) => {
+      const g = document.createElementNS(SVGNS, 'g');
+      let cls = 'server s' + it.i;
+      if (it.kind === 'popped') cls += ' popped';
+      else if (idx === 0) cls += ' top';
+      else if (highlight && highlight.freshFree && highlight.freshFree.includes(it.i)) cls += ' fresh';
+      g.setAttribute('class', cls);
+
+      const x = x0 + idx * (SERVER_W + SERVER_GAP);
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', x);
+      r.setAttribute('y', FREE_ROW_Y);
+      r.setAttribute('width', SERVER_W);
+      r.setAttribute('height', FREE_H);
+      g.appendChild(r);
+
+      const tw = document.createElementNS(SVGNS, 'text');
+      tw.setAttribute('class', 'weight');
+      tw.setAttribute('x', x + SERVER_W / 2);
+      tw.setAttribute('y', FREE_ROW_Y + 18);
+      tw.setAttribute('text-anchor', 'middle');
+      tw.textContent = 'weight=' + it.w;
+      g.appendChild(tw);
+
+      const ti = document.createElementNS(SVGNS, 'text');
+      ti.setAttribute('class', 'idx');
+      ti.setAttribute('x', x + SERVER_W / 2);
+      ti.setAttribute('y', FREE_ROW_Y + 42);
+      ti.setAttribute('text-anchor', 'middle');
+      ti.textContent = 'idx=' + it.i;
+      g.appendChild(ti);
+
+      if (idx === 0 && it.kind !== 'popped') {
+        const lb = document.createElementNS(SVGNS, 'text');
+        lb.setAttribute('class', 'top-tag');
+        lb.setAttribute('x', x + SERVER_W / 2);
+        lb.setAttribute('y', FREE_ROW_Y - 4);
+        lb.textContent = 'top (min w,idx)';
+        dyn.appendChild(lb);
+      }
+
+      dyn.appendChild(g);
+    });
+  }
+
+  function drawBusy(busy, highlight) {
+    // Sort ascending by freeTime
+    const items = busy.slice().sort((a, b) => a.ft - b.ft);
+    const extras = [];
+    if (highlight && highlight.popBusy) {
+      for (const p of highlight.popBusy) {
+        extras.push({ ...p, kind: 'popped' });
+      }
+    }
+    const all = items.map(x => ({ ...x, kind: 'normal' })).concat(extras);
+
+    if (all.length === 0 && (!highlight || !highlight.popBusy)) {
+      const t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', 350);
+      t.setAttribute('y', BUSY_ROW_Y + BUSY_H / 2);
+      t.setAttribute('class', 'section-label');
+      t.setAttribute('text-anchor', 'middle');
+      t.style.fill = '#555';
+      t.style.fontSize = '12px';
+      t.textContent = '(busy empty)';
+      dyn.appendChild(t);
+      return;
+    }
+
+    const count = all.length;
+    const totalW = count * SERVER_H_W + (count - 1) * SERVER_GAP;
+    const x0 = (700 - totalW) / 2;
+
+    all.forEach((it, idx) => {
+      const g = document.createElementNS(SVGNS, 'g');
+      let cls = 'server s' + it.i;
+      if (it.kind === 'popped') cls += ' popped';
+      else if (idx === 0) cls += ' top';
+      else if (highlight && highlight.freshBusy && highlight.freshBusy.includes(it.i)) cls += ' fresh';
+      g.setAttribute('class', cls);
+
+      const x = x0 + idx * (SERVER_H_W + SERVER_GAP);
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', x);
+      r.setAttribute('y', BUSY_ROW_Y);
+      r.setAttribute('width', SERVER_H_W);
+      r.setAttribute('height', BUSY_H);
+      g.appendChild(r);
+
+      const tft = document.createElementNS(SVGNS, 'text');
+      tft.setAttribute('class', 'ft');
+      tft.setAttribute('x', x + SERVER_H_W / 2);
+      tft.setAttribute('y', BUSY_ROW_Y + 15);
+      tft.setAttribute('text-anchor', 'middle');
+      tft.textContent = 'ft=' + it.ft;
+      g.appendChild(tft);
+
+      const tw = document.createElementNS(SVGNS, 'text');
+      tw.setAttribute('class', 'weight');
+      tw.setAttribute('x', x + SERVER_H_W / 2);
+      tw.setAttribute('y', BUSY_ROW_Y + 32);
+      tw.setAttribute('text-anchor', 'middle');
+      tw.textContent = 'w=' + it.w;
+      g.appendChild(tw);
+
+      const ti = document.createElementNS(SVGNS, 'text');
+      ti.setAttribute('class', 'idx');
+      ti.setAttribute('x', x + SERVER_H_W / 2);
+      ti.setAttribute('y', BUSY_ROW_Y + 50);
+      ti.setAttribute('text-anchor', 'middle');
+      ti.textContent = 'idx=' + it.i;
+      g.appendChild(ti);
+
+      if (idx === 0 && it.kind !== 'popped') {
+        const lb = document.createElementNS(SVGNS, 'text');
+        lb.setAttribute('class', 'top-tag');
+        lb.setAttribute('x', x + SERVER_H_W / 2);
+        lb.setAttribute('y', BUSY_ROW_Y - 4);
+        lb.textContent = 'top (min ft)';
+        dyn.appendChild(lb);
+      }
+
+      dyn.appendChild(g);
+    });
+  }
+
+  function drawAns(ans, justFilledIdx) {
+    for (let j = 0; j < TASKS.length; j++) {
+      const g = document.createElementNS(SVGNS, 'g');
+      const serverId = j < ans.length ? ans[j] : null;
+      let cls = 'ans-slot';
+      if (serverId !== null) {
+        cls += ' filled s' + serverId;
+        if (j === justFilledIdx) cls += ' just-filled';
+      }
+      g.setAttribute('class', cls);
+
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', ansX(j));
+      r.setAttribute('y', ANS_ROW_Y);
+      r.setAttribute('width', ANS_W);
+      r.setAttribute('height', ANS_H);
+      g.appendChild(r);
+
+      const t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', ansX(j) + ANS_W / 2);
+      t.setAttribute('y', ANS_ROW_Y + ANS_H / 2);
+      t.textContent = serverId !== null ? serverId : '?';
+      g.appendChild(t);
+
+      dyn.appendChild(g);
+    }
+  }
+
+  function renderState(state) {
+    dyn.innerHTML = '';
+    drawTasks(state);
+    drawFree(state.free, state.highlight);
+    drawBusy(state.busy, state.highlight);
+    drawAns(state.ans, state.justFilledIdx);
+  }
+
+  // ---------- STEP DATA ----------
+  // servers=[3,3,2], tasks=[1,2,3,2,1,2]  →  [2,2,0,2,1,2]
+
+  function taskStatus(curJ, doneCount) {
+    const s = {};
+    for (let j = 0; j < TASKS.length; j++) {
+      if (j < doneCount) s[j] = 'done';
+      else if (j === curJ) s[j] = 'current';
+      else s[j] = 'pending';
+    }
+    return s;
+  }
+
+  const steps = [];
+
+  steps.push({
+    line: [6, 7], kind: 'init',
+    pills: { j: '—', time: 0, free: 3, busy: 0 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }, { w: 2, i: 2 }],
+    busy: [],
+    taskStatus: taskStatus(-1, 0),
+    ans: [], highlight: null, justFilledIdx: null,
+    action: "Init: push all 3 servers into FREE heap. Top = (w=2, idx=2). BUSY empty. No tasks processed yet."
+  });
+
+  // ============ j=0 ============
+  steps.push({
+    line: [10, 11], kind: 'arrive',
+    pills: { j: 0, time: 0, free: 3, busy: 0 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }, { w: 2, i: 2 }],
+    busy: [],
+    taskStatus: taskStatus(0, 0),
+    ans: [], highlight: null, justFilledIdx: null,
+    action: "j=0: task 0 arrives at t=0. FREE non-empty — no fast-forward. BUSY empty — no drain."
+  });
+  steps.push({
+    line: [19, 20, 21], kind: 'assign',
+    pills: { j: 0, time: 0, free: 2, busy: 1 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }],
+    busy: [{ ft: 1, w: 2, i: 2 }],
+    taskStatus: taskStatus(-1, 1),
+    ans: [2], highlight: { popFree: { w: 2, i: 2 }, freshBusy: [2] }, justFilledIdx: 0,
+    action: "Pop FREE top = (w=2, idx=2). ans[0] = 2. Push (ft=0+1=1, w=2, idx=2) into BUSY."
+  });
+
+  // ============ j=1 ============
+  steps.push({
+    line: [10, 11], kind: 'arrive',
+    pills: { j: 1, time: 1, free: 2, busy: 1 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }],
+    busy: [{ ft: 1, w: 2, i: 2 }],
+    taskStatus: taskStatus(1, 1),
+    ans: [2], highlight: null, justFilledIdx: null,
+    action: "j=1: task 1 arrives at t=1. FREE non-empty — no fast-forward."
+  });
+  steps.push({
+    line: [14, 15, 16], kind: 'drain',
+    pills: { j: 1, time: 1, free: 3, busy: 0 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }, { w: 2, i: 2 }],
+    busy: [],
+    taskStatus: taskStatus(1, 1),
+    ans: [2], highlight: { freshFree: [2] }, justFilledIdx: null,
+    action: "Drain: BUSY top (ft=1) ≤ t=1 → move server 2 back to FREE. FREE top = (w=2, idx=2) again."
+  });
+  steps.push({
+    line: [19, 20, 21], kind: 'assign',
+    pills: { j: 1, time: 1, free: 2, busy: 1 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }],
+    busy: [{ ft: 3, w: 2, i: 2 }],
+    taskStatus: taskStatus(-1, 2),
+    ans: [2, 2], highlight: { popFree: { w: 2, i: 2 }, freshBusy: [2] }, justFilledIdx: 1,
+    action: "Pop (w=2, idx=2). ans[1] = 2. Push (ft=1+2=3, w=2, idx=2)."
+  });
+
+  // ============ j=2 ============
+  steps.push({
+    line: [10, 11], kind: 'arrive',
+    pills: { j: 2, time: 2, free: 2, busy: 1 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }],
+    busy: [{ ft: 3, w: 2, i: 2 }],
+    taskStatus: taskStatus(2, 2),
+    ans: [2, 2], highlight: null, justFilledIdx: null,
+    action: "j=2: task 2 arrives at t=2. FREE non-empty. BUSY top ft=3 > t=2 — no drain."
+  });
+  steps.push({
+    line: [19, 20, 21], kind: 'assign',
+    pills: { j: 2, time: 2, free: 1, busy: 2 },
+    free: [{ w: 3, i: 1 }],
+    busy: [{ ft: 3, w: 2, i: 2 }, { ft: 5, w: 3, i: 0 }],
+    taskStatus: taskStatus(-1, 3),
+    ans: [2, 2, 0], highlight: { popFree: { w: 3, i: 0 }, freshBusy: [0] }, justFilledIdx: 2,
+    action: "Pop (w=3, idx=0) — smallest idx among ties. ans[2] = 0. Push (ft=2+3=5, w=3, idx=0)."
+  });
+
+  // ============ j=3 ============
+  steps.push({
+    line: [10, 11], kind: 'arrive',
+    pills: { j: 3, time: 3, free: 1, busy: 2 },
+    free: [{ w: 3, i: 1 }],
+    busy: [{ ft: 3, w: 2, i: 2 }, { ft: 5, w: 3, i: 0 }],
+    taskStatus: taskStatus(3, 3),
+    ans: [2, 2, 0], highlight: null, justFilledIdx: null,
+    action: "j=3: task 3 arrives at t=3. FREE non-empty."
+  });
+  steps.push({
+    line: [14, 15, 16], kind: 'drain',
+    pills: { j: 3, time: 3, free: 2, busy: 1 },
+    free: [{ w: 3, i: 1 }, { w: 2, i: 2 }],
+    busy: [{ ft: 5, w: 3, i: 0 }],
+    taskStatus: taskStatus(3, 3),
+    ans: [2, 2, 0], highlight: { freshFree: [2] }, justFilledIdx: null,
+    action: "Drain: BUSY top (ft=3) ≤ t=3 → server 2 returns to FREE. FREE top flips to (w=2, idx=2)."
+  });
+  steps.push({
+    line: [19, 20, 21], kind: 'assign',
+    pills: { j: 3, time: 3, free: 1, busy: 2 },
+    free: [{ w: 3, i: 1 }],
+    busy: [{ ft: 5, w: 2, i: 2 }, { ft: 5, w: 3, i: 0 }],
+    taskStatus: taskStatus(-1, 4),
+    ans: [2, 2, 0, 2], highlight: { popFree: { w: 2, i: 2 }, freshBusy: [2] }, justFilledIdx: 3,
+    action: "Pop (w=2, idx=2). ans[3] = 2. Push (ft=3+2=5, w=2, idx=2)."
+  });
+
+  // ============ j=4 ============
+  steps.push({
+    line: [10, 11], kind: 'arrive',
+    pills: { j: 4, time: 4, free: 1, busy: 2 },
+    free: [{ w: 3, i: 1 }],
+    busy: [{ ft: 5, w: 2, i: 2 }, { ft: 5, w: 3, i: 0 }],
+    taskStatus: taskStatus(4, 4),
+    ans: [2, 2, 0, 2], highlight: null, justFilledIdx: null,
+    action: "j=4: task 4 arrives at t=4. FREE non-empty. BUSY top ft=5 > t=4 — no drain."
+  });
+  steps.push({
+    line: [19, 20, 21], kind: 'assign',
+    pills: { j: 4, time: 4, free: 0, busy: 3 },
+    free: [],
+    busy: [{ ft: 5, w: 2, i: 2 }, { ft: 5, w: 3, i: 0 }, { ft: 5, w: 3, i: 1 }],
+    taskStatus: taskStatus(-1, 5),
+    ans: [2, 2, 0, 2, 1], highlight: { popFree: { w: 3, i: 1 }, freshBusy: [1] }, justFilledIdx: 4,
+    action: "Pop (w=3, idx=1) — the only one left. ans[4] = 1. Push (ft=4+1=5, w=3, idx=1). FREE now empty!"
+  });
+
+  // ============ j=5 — fast-forward! ============
+  steps.push({
+    line: [10, 11, 12, 13], kind: 'ff',
+    pills: { j: 5, time: 5, free: 0, busy: 3 },
+    free: [],
+    busy: [{ ft: 5, w: 2, i: 2 }, { ft: 5, w: 3, i: 0 }, { ft: 5, w: 3, i: 1 }],
+    taskStatus: taskStatus(5, 5),
+    ans: [2, 2, 0, 2, 1], highlight: null, justFilledIdx: null,
+    action: "j=5: task 5 arrives at t=5. FREE is EMPTY → fast-forward: t = BUSY.peek().ft = 5. (No change here since 5==5, but the branch runs.)"
+  });
+  steps.push({
+    line: [14, 15, 16], kind: 'drain',
+    pills: { j: 5, time: 5, free: 3, busy: 0 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }, { w: 2, i: 2 }],
+    busy: [],
+    taskStatus: taskStatus(5, 5),
+    ans: [2, 2, 0, 2, 1], highlight: { freshFree: [0, 1, 2] }, justFilledIdx: null,
+    action: "Drain: all three busy servers have ft=5 ≤ t=5. All three return to FREE. Top = (w=2, idx=2)."
+  });
+  steps.push({
+    line: [19, 20, 21], kind: 'assign',
+    pills: { j: 5, time: 5, free: 2, busy: 1 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }],
+    busy: [{ ft: 7, w: 2, i: 2 }],
+    taskStatus: taskStatus(-1, 6),
+    ans: [2, 2, 0, 2, 1, 2], highlight: { popFree: { w: 2, i: 2 }, freshBusy: [2] }, justFilledIdx: 5,
+    action: "Pop (w=2, idx=2). ans[5] = 2. Push (ft=5+2=7, w=2, idx=2)."
+  });
+
+  // Terminate
+  steps.push({
+    line: [23], kind: 'end',
+    pills: { j: 5, time: 5, free: 2, busy: 1 },
+    free: [{ w: 3, i: 0 }, { w: 3, i: 1 }],
+    busy: [{ ft: 7, w: 2, i: 2 }],
+    taskStatus: taskStatus(-1, 6),
+    ans: [2, 2, 0, 2, 1, 2], highlight: null, justFilledIdx: null,
+    action: "All tasks assigned. Return ans = [2, 2, 0, 2, 1, 2]. Server 2 handled 4 tasks (highest-priority due to lowest weight)."
+  });
+
+  // ---------- RENDER ----------
+  function clearActiveLines() {
+    document.querySelectorAll('.code-line.active').forEach(el => el.classList.remove('active'));
+  }
+  function activateLines(lines) {
+    clearActiveLines();
+    for (const ln of lines) {
+      const el = codeEl.querySelector(`.code-line[data-line="${ln}"]`);
+      if (el) el.classList.add('active');
+    }
+  }
+  function setPill(id, value) {
+    const el = document.getElementById(id);
+    el.textContent = value === null || value === undefined ? '—' : value;
+  }
+
+  function render(stepIdx) {
+    const s = steps[stepIdx];
+    activateLines(s.line);
+
+    document.getElementById('stepInfo').textContent = `step ${stepIdx} / ${steps.length - 1}`;
+    document.getElementById('stepLabel').textContent = `step ${stepIdx} / ${steps.length - 1} — ${s.kind}`;
+
+    setPill('jV',    s.pills.j);
+    setPill('timeV', s.pills.time);
+    setPill('freeV', s.pills.free);
+    setPill('busyV', s.pills.busy);
+
+    const ak = document.getElementById('actionKind');
+    ak.className = 'kind kind-' + s.kind;
+    ak.textContent = s.kind;
+    document.getElementById('actionBody').textContent = s.action;
+
+    renderState({
+      taskStatus: s.taskStatus,
+      free: s.free,
+      busy: s.busy,
+      ans: s.ans,
+      highlight: s.highlight,
+      justFilledIdx: s.justFilledIdx
+    });
+  }
+
+  // ---------- CONTROLS ----------
+  let cur = 0;
+  let playing = false;
+  let timer = null;
+
+  function go(delta) {
+    cur = Math.max(0, Math.min(steps.length - 1, cur + delta));
+    render(cur);
+    updateButtons();
+  }
+  function reset() {
+    stopPlay();
+    cur = 0;
+    render(cur);
+    updateButtons();
+  }
+  function updateButtons() {
+    document.getElementById('prev').disabled = cur === 0;
+    document.getElementById('next').disabled = cur === steps.length - 1;
+  }
+  function startPlay() {
+    if (cur === steps.length - 1) { cur = 0; render(cur); }
+    playing = true;
+    document.getElementById('play').textContent = '❚❚ Pause';
+    timer = setInterval(() => {
+      if (cur >= steps.length - 1) { stopPlay(); return; }
+      go(1);
+    }, 1400);
+  }
+  function stopPlay() {
+    playing = false;
+    document.getElementById('play').textContent = '▶ Play';
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+  document.getElementById('prev').onclick  = () => { stopPlay(); go(-1); };
+  document.getElementById('next').onclick  = () => { stopPlay(); go(1); };
+  document.getElementById('reset').onclick = reset;
+  document.getElementById('play').onclick  = () => playing ? stopPlay() : startPlay();
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft')  { stopPlay(); go(-1); }
+    if (e.key === 'ArrowRight') { stopPlay(); go(1); }
+    if (e.key === ' ')          { e.preventDefault(); playing ? stopPlay() : startPlay(); }
+    if (e.key === 'r' || e.key === 'R') reset();
+  });
+
+  render(0);
+  updateButtons();
+</script>
+</body>
+</html>
