@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 1167 — Minimum Cost to Connect Sticks</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1a1a2e;
+    color: #eee;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+  }
+  header {
+    padding: 10px 18px;
+    background: #16213e;
+    border-bottom: 1px solid #0f3460;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  h1 { font-size: 16px; color: #e94560; }
+  .subtitle { font-size: 11px; color: #aaa; margin-top: 2px; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 420px 1fr 320px;
+    gap: 8px;
+    padding: 8px;
+    overflow: hidden;
+  }
+  .panel {
+    background: #16213e;
+    border-radius: 6px;
+    border: 1px solid #0f3460;
+    padding: 10px;
+    overflow: auto;
+  }
+  .panel-title {
+    font-size: 11px;
+    color: #e94560;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+  pre.code {
+    font-family: 'Monaco', 'Menlo', monospace;
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .code-line {
+    display: block;
+    padding: 1px 6px;
+    border-left: 2px solid transparent;
+    white-space: pre;
+    color: #bbb;
+    transition: background 0.15s;
+  }
+  .code-line.active {
+    background: rgba(233, 69, 96, 0.22);
+    border-left-color: #e94560;
+    color: #fff;
+  }
+  .stage { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 999px;
+    font-family: 'Monaco', monospace;
+    font-size: 11px;
+  }
+  .pill .pill-k { color: #888; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .pill .pill-v { font-weight: bold; color: #ffa500; }
+  .pill.size .pill-v { color: #d8b4ff; }
+  .pill.a .pill-v    { color: #9ad4ff; }   /* blue — first poll */
+  .pill.b .pill-v    { color: #ffb347; }   /* orange — second poll */
+  .pill.merged .pill-v { color: #4de88c; } /* green — pushed */
+  .pill.cost .pill-v { color: #ffd87a; }
+
+  .viz-wrap {
+    overflow: hidden;
+    background: #0f1529;
+    border-radius: 4px;
+    padding: 10px;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  svg.viz {
+    display: block;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 260px;
+  }
+  svg.arr {
+    display: block;
+    width: 100%;
+    min-height: 60px;
+    max-height: 72px;
+  }
+
+  /* Tree edges */
+  .tree-edge {
+    stroke: #3a3a4a;
+    stroke-width: 1.5;
+    transition: stroke 0.3s, stroke-width 0.3s;
+  }
+  .tree-edge.fade { opacity: 0.2; }
+
+  /* Tree nodes */
+  .heap-node circle {
+    fill: #1a2e4a;
+    stroke: #2a4a7a;
+    stroke-width: 2;
+    transition: all 0.4s;
+  }
+  .heap-node text {
+    fill: #bbb;
+    font-family: 'Monaco', monospace;
+    font-size: 14px;
+    font-weight: bold;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    transition: fill 0.3s;
+  }
+  .heap-node.root circle { fill: #0f3460; stroke: #9ad4ff; stroke-width: 2.5; }
+  .heap-node.root text { fill: #9ad4ff; }
+  .heap-node.poll-a circle { fill: #0f3460; stroke: #9ad4ff; stroke-width: 3; animation: pulse 0.5s ease-out; }
+  .heap-node.poll-a text { fill: #9ad4ff; }
+  .heap-node.poll-b circle { fill: #4a2810; stroke: #ffb347; stroke-width: 3; animation: pulse 0.5s ease-out; }
+  .heap-node.poll-b text { fill: #ffb347; }
+  .heap-node.merged circle { fill: #0f3a1f; stroke: #4de88c; stroke-width: 3; animation: pulse 0.6s ease-out; }
+  .heap-node.merged text { fill: #4de88c; }
+
+  /* Array slots */
+  .arr-slot rect {
+    fill: #1a2e4a;
+    stroke: #2a4a7a;
+    stroke-width: 1.5;
+    rx: 3;
+    transition: all 0.4s;
+  }
+  .arr-slot text.val {
+    fill: #bbb;
+    font-family: 'Monaco', monospace;
+    font-size: 13px;
+    font-weight: bold;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .arr-slot text.idx {
+    fill: #666;
+    font-family: 'Monaco', monospace;
+    font-size: 10px;
+    text-anchor: middle;
+  }
+  .arr-slot.root rect { fill: #0f3460; stroke: #9ad4ff; stroke-width: 2.5; }
+  .arr-slot.root text.val { fill: #9ad4ff; }
+  .arr-slot.poll-a rect { fill: #0f3460; stroke: #9ad4ff; stroke-width: 2.5; }
+  .arr-slot.poll-a text.val { fill: #9ad4ff; }
+  .arr-slot.poll-b rect { fill: #4a2810; stroke: #ffb347; stroke-width: 2.5; }
+  .arr-slot.poll-b text.val { fill: #ffb347; }
+  .arr-slot.merged rect { fill: #0f3a1f; stroke: #4de88c; stroke-width: 2.5; }
+  .arr-slot.merged text.val { fill: #4de88c; }
+  .arr-slot.empty rect { fill: #0a1222; stroke: #1a2a40; stroke-dasharray: 3 3; }
+  .arr-slot.empty text.val { fill: #333; }
+
+  @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #8a93a6;
+    margin: 4px 0 2px 0;
+    font-family: 'Monaco', monospace;
+  }
+
+  .action-card {
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 4px;
+    padding: 10px;
+    font-size: 12px;
+    line-height: 1.55;
+    min-height: 68px;
+  }
+  .action-card .kind {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+    font-weight: bold;
+  }
+  .kind-init    { background: #ffa500; color: #1a1a2e; }
+  .kind-build   { background: #ffd87a; color: #1a1a2e; }
+  .kind-poll    { background: #9ad4ff; color: #1a1a2e; }
+  .kind-merge   { background: #4de88c; color: #1a1a2e; }
+  .kind-end     { background: #4de88c; color: #1a1a2e; }
+
+  .controls {
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: center;
+    background: #16213e;
+    border-top: 1px solid #0f3460;
+  }
+  button {
+    background: #e94560;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  button:hover { background: #ff5577; }
+  button:disabled { background: #444; cursor: not-allowed; }
+  .step-info {
+    font-size: 11px;
+    color: #aaa;
+    min-width: 100px;
+    text-align: center;
+    font-family: 'Monaco', monospace;
+  }
+  code { color: #ffd87a; background: #0a1a30; padding: 1px 4px; border-radius: 3px; font-family: 'Monaco', monospace; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LC 1167 — Minimum Cost to Connect Sticks</h1>
+    <div class="subtitle">Min-heap (Huffman-style). Each round: poll two smallest sticks, add their sum to cost, push the sum back as a new stick. Repeat until one remains.</div>
+  </div>
+  <div class="step-info" id="stepInfo">step 0</div>
+</header>
+<main>
+  <div class="panel">
+    <div class="panel-title">Code</div>
+    <pre class="code" id="code"></pre>
+  </div>
+  <div class="panel stage">
+    <div class="pills">
+      <span class="pill size"><span class="pill-k">heap size</span><span class="pill-v" id="sizeV">—</span></span>
+      <span class="pill a"><span class="pill-k">a (poll)</span><span class="pill-v" id="aV">—</span></span>
+      <span class="pill b"><span class="pill-k">b (poll)</span><span class="pill-v" id="bV">—</span></span>
+      <span class="pill merged"><span class="pill-k">merged (push)</span><span class="pill-v" id="mergedV">—</span></span>
+      <span class="pill cost"><span class="pill-k">totalCost</span><span class="pill-v" id="costV">0</span></span>
+    </div>
+
+    <div class="viz-wrap">
+      <div class="section-label">Min-heap (tree view) — root is always the smallest stick</div>
+      <svg class="viz" id="tree" viewBox="0 0 700 300" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="section-label" style="margin-top: 8px;">Array storage (same heap, level-order)</div>
+      <svg class="arr" id="arr" viewBox="0 0 700 70" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+
+    <div class="action-card" id="action">
+      <div class="kind kind-init" id="actionKind">start</div>
+      <div id="actionBody">Click Play or Next to begin.</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Algorithm</div>
+    <div style="font-size: 11px; color: #ccc; line-height: 1.6; font-family: 'Monaco', monospace;">
+      <div>1. heap ← min-heap of sticks</div>
+      <div>2. while heap.size &gt; 1:</div>
+      <div style="padding-left:12px;">
+        <div>a = heap.poll()</div>
+        <div>b = heap.poll()</div>
+        <div>merged = a + b</div>
+        <div>cost += merged</div>
+        <div>heap.offer(merged)</div>
+      </div>
+      <div>3. return cost</div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Why combine smallest first?</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        Every stick's value gets added to the total cost <strong>once per merge it participates in</strong> — including all later re-merges of its parent. Small sticks should participate in many merges (so their small contribution adds up cheaply); large sticks should participate in few (so they don't blow the cost). Combining smallest first = this. <em>This is Huffman coding.</em>
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Why not just sort once?</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        After the first merge, the new stick needs to compete with the remaining originals for the next pick. Without re-sorting, you pick wrong pairs. Re-sorting per merge is O(n² log n). A heap handles the re-insert in O(log n) → O(n log n) total.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Family placement</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>Heap §3.2 — Repeated extremes with mutation</strong> (poll top k, transform, push back). Sibling: <strong>LC 1046 Last Stone Weight</strong> (same shape, max-heap + difference). Isomorphic to <strong>Huffman coding</strong> (merge two smallest freq nodes into a parent). Also related: <strong>LC 1942 Dinner Plate Stacks</strong>, <strong>LC 1753 Max Score From Removing Stones</strong>.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Complexity</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>Time:</strong> O(n log n) — n−1 merges × O(log n) each. Build loop is O(n log n); drop to O(n) with constructor heapify.<br>
+        <strong>Space:</strong> O(n).
+      </div>
+    </div>
+  </div>
+</main>
+<div class="controls">
+  <button id="prev">◀ Prev</button>
+  <button id="play">▶ Play</button>
+  <button id="next">Next ▶</button>
+  <button id="reset">⟲ Reset</button>
+  <span class="step-info" id="stepLabel"></span>
+</div>
+<script>
+  // ---------- CODE PANEL ----------
+  const codeText = [
+    "public int connectSticks(int[] sticks) {",
+    "    PriorityQueue<Integer> heap = new PriorityQueue<>();",
+    "    for (int s : sticks) {",
+    "        heap.offer(s);",
+    "    }",
+    "",
+    "    int totalCost = 0;",
+    "    while (heap.size() > 1) {",
+    "        int a = heap.poll();",
+    "        int b = heap.poll();",
+    "        int merged = a + b;",
+    "        totalCost += merged;",
+    "        heap.offer(merged);",
+    "    }",
+    "    return totalCost;",
+    "}"
+  ];
+  const codeEl = document.getElementById('code');
+  codeText.forEach((ln, i) => {
+    const span = document.createElement('span');
+    span.className = 'code-line';
+    span.dataset.line = i + 1;
+    span.textContent = (i + 1).toString().padStart(2, ' ') + '  ' + (ln || ' ');
+    codeEl.appendChild(span);
+  });
+
+  // ---------- SVG CONSTANTS ----------
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const treeSvg = document.getElementById('tree');
+  const arrSvg  = document.getElementById('arr');
+
+  // Tree positions for up to 7 nodes (3 levels). We use 4 here; room to spare.
+  const TREE_POS = [
+    [350, 45],   // 0 — root
+    [200, 140],  // 1
+    [500, 140],  // 2
+    [120, 240],  // 3
+    [280, 240],  // 4
+    [420, 240],  // 5
+    [580, 240]   // 6
+  ];
+  const NODE_R = 24;
+
+  function drawEdges() {
+    for (let i = 0; i <= 2; i++) {
+      for (const c of [2*i + 1, 2*i + 2]) {
+        if (c >= TREE_POS.length) continue;
+        const [px, py] = TREE_POS[i];
+        const [cx, cy] = TREE_POS[c];
+        const line = document.createElementNS(SVGNS, 'line');
+        line.setAttribute('x1', px);
+        line.setAttribute('y1', py + NODE_R - 2);
+        line.setAttribute('x2', cx);
+        line.setAttribute('y2', cy - NODE_R + 2);
+        line.setAttribute('class', 'tree-edge');
+        line.dataset.parent = i;
+        line.dataset.child = c;
+        treeSvg.appendChild(line);
+      }
+    }
+  }
+  drawEdges();
+
+  const nodeLayer = document.createElementNS(SVGNS, 'g');
+  treeSvg.appendChild(nodeLayer);
+
+  // Array slots
+  const ARR_Y = 18, ARR_H = 36;
+  const SLOT_W = 70, SLOT_GAP = 6;
+  const MAX_SLOTS = 7;
+  const ARR_X0 = (700 - MAX_SLOTS * SLOT_W - (MAX_SLOTS - 1) * SLOT_GAP) / 2;
+  function slotX(i) { return ARR_X0 + i * (SLOT_W + SLOT_GAP); }
+
+  function drawArray(heap, highlight) {
+    arrSvg.innerHTML = '';
+    for (let i = 0; i < MAX_SLOTS; i++) {
+      const g = document.createElementNS(SVGNS, 'g');
+      const present = i < heap.length;
+      let cls = 'arr-slot ' + (present ? '' : 'empty');
+      if (present && highlight) {
+        if (highlight.pollAIdx === i) cls += ' poll-a';
+        else if (highlight.pollBIdx === i) cls += ' poll-b';
+        else if (highlight.mergedIdx === i) cls += ' merged';
+        else if (i === 0) cls += ' root';
+      } else if (present && i === 0) {
+        cls += ' root';
+      }
+      g.setAttribute('class', cls.trim());
+
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', slotX(i));
+      r.setAttribute('y', ARR_Y);
+      r.setAttribute('width', SLOT_W);
+      r.setAttribute('height', ARR_H);
+      g.appendChild(r);
+
+      const val = document.createElementNS(SVGNS, 'text');
+      val.setAttribute('class', 'val');
+      val.setAttribute('x', slotX(i) + SLOT_W / 2);
+      val.setAttribute('y', ARR_Y + ARR_H / 2);
+      val.textContent = present ? heap[i] : '—';
+      g.appendChild(val);
+
+      const idxL = document.createElementNS(SVGNS, 'text');
+      idxL.setAttribute('class', 'idx');
+      idxL.setAttribute('x', slotX(i) + SLOT_W / 2);
+      idxL.setAttribute('y', ARR_Y - 5);
+      idxL.textContent = 'idx ' + i;
+      g.appendChild(idxL);
+
+      arrSvg.appendChild(g);
+    }
+  }
+
+  function drawTree(heap, highlight) {
+    nodeLayer.innerHTML = '';
+    treeSvg.querySelectorAll('.tree-edge').forEach(e => {
+      const c = parseInt(e.dataset.child);
+      if (c >= heap.length) {
+        e.classList.add('fade');
+      } else {
+        e.classList.remove('fade');
+      }
+    });
+
+    for (let i = 0; i < heap.length; i++) {
+      const [x, y] = TREE_POS[i];
+      let cls = 'heap-node';
+      if (highlight) {
+        if (highlight.pollAIdx === i) cls += ' poll-a';
+        else if (highlight.pollBIdx === i) cls += ' poll-b';
+        else if (highlight.mergedIdx === i) cls += ' merged';
+        else if (i === 0) cls += ' root';
+      } else if (i === 0) {
+        cls += ' root';
+      }
+
+      const g = document.createElementNS(SVGNS, 'g');
+      g.setAttribute('class', cls);
+
+      const circ = document.createElementNS(SVGNS, 'circle');
+      circ.setAttribute('cx', x);
+      circ.setAttribute('cy', y);
+      circ.setAttribute('r', NODE_R);
+      g.appendChild(circ);
+
+      const t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', x);
+      t.setAttribute('y', y);
+      t.textContent = heap[i];
+      g.appendChild(t);
+
+      nodeLayer.appendChild(g);
+    }
+  }
+
+  // ---------- STEP DATA ----------
+  // sticks = [1, 8, 3, 5] → return 30
+
+  // Heap after offer-by-offer (level-order):
+  //   offer 1 → [1]
+  //   offer 8 → [1, 8]
+  //   offer 3 → [1, 8, 3]
+  //   offer 5 → [1, 5, 3, 8]  (5 sifts up vs 8)
+  const H_BUILT = [1, 5, 3, 8];
+
+  // Iter 1: poll 1 (root), then after sift-down heap=[3,5,8]. Poll 3. heap=[5,8]. merged=4.
+  //   Offer 4: append [5,8,4], sift up 4 vs parent 5 → swap → [4,8,5].
+  const H_AFTER1 = [4, 8, 5];
+
+  // Iter 2: poll 4. heap after sift [5,8]. Poll 5. heap=[8]. merged=9.
+  //   Offer 9: append [8,9], no sift.
+  const H_AFTER2 = [8, 9];
+
+  // Iter 3: poll 8. heap=[9]. Poll 9. heap empty. merged=17. Offer 17.
+  const H_AFTER3 = [17];
+
+  const steps = [];
+
+  steps.push({
+    line: [1], kind: 'init',
+    heap: [], highlight: null,
+    pills: { size: 0, a: '—', b: '—', merged: '—', cost: 0 },
+    action: "Input: sticks = [1, 8, 3, 5]. We'll build a min-heap and merge the two smallest until one remains."
+  });
+
+  steps.push({
+    line: [2, 3, 4, 5], kind: 'build',
+    heap: H_BUILT.slice(), highlight: null,
+    pills: { size: 4, a: '—', b: '—', merged: '—', cost: 0 },
+    action: "Build min-heap by offer()ing each stick. Internal layout: [1, 5, 3, 8] — root = 1 (smallest)."
+  });
+
+  // ============ ITER 1 ============
+  steps.push({
+    line: [8, 9], kind: 'poll',
+    heap: H_BUILT.slice(),
+    highlight: { pollAIdx: 0 },
+    pills: { size: 4, a: '1 (polling)', b: '—', merged: '—', cost: 0 },
+    action: "Iter 1: a = heap.poll() = 1 (root, smallest stick)."
+  });
+
+  steps.push({
+    line: [10], kind: 'poll',
+    heap: [3, 5, 8],  // after poll 1 and sift-down: move 8 to root, sift against min(5,3)=3, swap
+    highlight: { pollBIdx: 0 },
+    pills: { size: 3, a: 1, b: '3 (polling)', merged: '—', cost: 0 },
+    action: "b = heap.poll() = 3 (new root after the heap re-balanced following the first poll)."
+  });
+
+  steps.push({
+    line: [11, 12, 13], kind: 'merge',
+    heap: H_AFTER1.slice(),  // [4, 8, 5] — merged 4 sifts up from idx 2 to idx 0
+    highlight: { mergedIdx: 0 },
+    pills: { size: 3, a: 1, b: 3, merged: 4, cost: 4 },
+    action: "merged = 1 + 3 = 4. cost += 4 → 4. offer(4): the new stick sifts up to the root since it's smaller than its parent."
+  });
+
+  // ============ ITER 2 ============
+  steps.push({
+    line: [8, 9], kind: 'poll',
+    heap: H_AFTER1.slice(),
+    highlight: { pollAIdx: 0 },
+    pills: { size: 3, a: '4 (polling)', b: '—', merged: '—', cost: 4 },
+    action: "Iter 2: a = heap.poll() = 4. Note: the merged stick from iter 1 is now the smallest available."
+  });
+
+  steps.push({
+    line: [10], kind: 'poll',
+    heap: [5, 8],  // after poll 4: move last (5) to root, sift vs 8, no swap
+    highlight: { pollBIdx: 0 },
+    pills: { size: 2, a: 4, b: '5 (polling)', merged: '—', cost: 4 },
+    action: "b = heap.poll() = 5."
+  });
+
+  steps.push({
+    line: [11, 12, 13], kind: 'merge',
+    heap: H_AFTER2.slice(),  // [8, 9] — merged 9 appended at idx 1, no sift needed (9 > 8)
+    highlight: { mergedIdx: 1 },
+    pills: { size: 2, a: 4, b: 5, merged: 9, cost: 13 },
+    action: "merged = 4 + 5 = 9. cost += 9 → 13. offer(9): appended at idx 1; 9 ≥ parent 8, no sift."
+  });
+
+  // ============ ITER 3 ============
+  steps.push({
+    line: [8, 9], kind: 'poll',
+    heap: H_AFTER2.slice(),
+    highlight: { pollAIdx: 0 },
+    pills: { size: 2, a: '8 (polling)', b: '—', merged: '—', cost: 13 },
+    action: "Iter 3: a = heap.poll() = 8."
+  });
+
+  steps.push({
+    line: [10], kind: 'poll',
+    heap: [9],
+    highlight: { pollBIdx: 0 },
+    pills: { size: 1, a: 8, b: '9 (polling)', merged: '—', cost: 13 },
+    action: "b = heap.poll() = 9. Heap is now empty — but the merge still happens, then offer(17) refills it."
+  });
+
+  steps.push({
+    line: [11, 12, 13], kind: 'merge',
+    heap: H_AFTER3.slice(),
+    highlight: { mergedIdx: 0 },
+    pills: { size: 1, a: 8, b: 9, merged: 17, cost: 30 },
+    action: "merged = 8 + 9 = 17. cost += 17 → 30. offer(17): sits alone at the root."
+  });
+
+  steps.push({
+    line: [8], kind: 'end',
+    heap: H_AFTER3.slice(),
+    highlight: null,
+    pills: { size: 1, a: '—', b: '—', merged: '—', cost: 30 },
+    action: "Loop guard fails: size == 1, not > 1. Exit the loop."
+  });
+
+  steps.push({
+    line: [15], kind: 'end',
+    heap: H_AFTER3.slice(),
+    highlight: { mergedIdx: 0 },
+    pills: { size: 1, a: '—', b: '—', merged: '—', cost: 30 },
+    action: "Return totalCost = 30. Sanity check: alternative order (1+8=9, 9+3=12, 12+5=17) costs 9+12+17 = 38 — heap greedy beats it by 8."
+  });
+
+  // ---------- RENDER ----------
+  function clearActiveLines() {
+    document.querySelectorAll('.code-line.active').forEach(el => el.classList.remove('active'));
+  }
+  function activateLines(lines) {
+    clearActiveLines();
+    for (const ln of lines) {
+      const el = codeEl.querySelector(`.code-line[data-line="${ln}"]`);
+      if (el) el.classList.add('active');
+    }
+  }
+  function setPill(id, value) {
+    const el = document.getElementById(id);
+    el.textContent = value === null || value === undefined ? '—' : value;
+  }
+
+  function render(stepIdx) {
+    const s = steps[stepIdx];
+    activateLines(s.line);
+
+    document.getElementById('stepInfo').textContent = `step ${stepIdx} / ${steps.length - 1}`;
+    document.getElementById('stepLabel').textContent = `step ${stepIdx} / ${steps.length - 1} — ${s.kind}`;
+
+    setPill('sizeV',   s.pills.size);
+    setPill('aV',      s.pills.a);
+    setPill('bV',      s.pills.b);
+    setPill('mergedV', s.pills.merged);
+    setPill('costV',   s.pills.cost);
+
+    const ak = document.getElementById('actionKind');
+    ak.className = 'kind kind-' + s.kind;
+    ak.textContent = s.kind;
+    document.getElementById('actionBody').textContent = s.action;
+
+    drawTree(s.heap, s.highlight);
+    drawArray(s.heap, s.highlight);
+  }
+
+  // ---------- CONTROLS ----------
+  let cur = 0;
+  let playing = false;
+  let timer = null;
+
+  function go(delta) {
+    cur = Math.max(0, Math.min(steps.length - 1, cur + delta));
+    render(cur);
+    updateButtons();
+  }
+  function reset() {
+    stopPlay();
+    cur = 0;
+    render(cur);
+    updateButtons();
+  }
+  function updateButtons() {
+    document.getElementById('prev').disabled = cur === 0;
+    document.getElementById('next').disabled = cur === steps.length - 1;
+  }
+  function startPlay() {
+    if (cur === steps.length - 1) { cur = 0; render(cur); }
+    playing = true;
+    document.getElementById('play').textContent = '❚❚ Pause';
+    timer = setInterval(() => {
+      if (cur >= steps.length - 1) { stopPlay(); return; }
+      go(1);
+    }, 1200);
+  }
+  function stopPlay() {
+    playing = false;
+    document.getElementById('play').textContent = '▶ Play';
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+  document.getElementById('prev').onclick  = () => { stopPlay(); go(-1); };
+  document.getElementById('next').onclick  = () => { stopPlay(); go(1); };
+  document.getElementById('reset').onclick = reset;
+  document.getElementById('play').onclick  = () => playing ? stopPlay() : startPlay();
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft')  { stopPlay(); go(-1); }
+    if (e.key === 'ArrowRight') { stopPlay(); go(1); }
+    if (e.key === ' ')          { e.preventDefault(); playing ? stopPlay() : startPlay(); }
+    if (e.key === 'r' || e.key === 'R') reset();
+  });
+
+  render(0);
+  updateButtons();
+</script>
+</body>
+</html>
