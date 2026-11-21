@@ -93,6 +93,7 @@ Live: **https://kinny94.github.io/dsa-visualizations/**
 | [729](https://kinny94.github.io/dsa-visualizations/lc729-my-calendar-i.html) | My Calendar I | BST · TreeMap floor/ceiling |
 | [1046](https://kinny94.github.io/dsa-visualizations/lc1046-last-stone-weight.html) | Last Stone Weight | Heap · Max-heap · repeated extremes |
 | [1642](https://kinny94.github.io/dsa-visualizations/lc1642-furthest-building-you-can-reach.html) | Furthest Building You Can Reach | Heap · Min-heap · keep K largest |
+| [1834](https://kinny94.github.io/dsa-visualizations/lc1834-single-threaded-cpu.html) | Single-Threaded CPU | Heap · Scheduling · sort + min-heap simulation |
 
 ## Adding a new animation
 
