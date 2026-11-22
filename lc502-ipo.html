@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 502 — IPO</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1a1a2e;
+    color: #eee;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+  }
+  header {
+    padding: 10px 18px;
+    background: #16213e;
+    border-bottom: 1px solid #0f3460;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  h1 { font-size: 16px; color: #e94560; }
+  .subtitle { font-size: 11px; color: #aaa; margin-top: 2px; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 420px 1fr 320px;
+    gap: 8px;
+    padding: 8px;
+    overflow: hidden;
+  }
+  .panel {
+    background: #16213e;
+    border-radius: 6px;
+    border: 1px solid #0f3460;
+    padding: 10px;
+    overflow: auto;
+  }
+  .panel-title {
+    font-size: 11px;
+    color: #e94560;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+  pre.code {
+    font-family: 'Monaco', 'Menlo', monospace;
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .code-line {
+    display: block;
+    padding: 1px 6px;
+    border-left: 2px solid transparent;
+    white-space: pre;
+    color: #bbb;
+    transition: background 0.15s;
+  }
+  .code-line.active {
+    background: rgba(233, 69, 96, 0.22);
+    border-left-color: #e94560;
+    color: #fff;
+  }
+  .stage { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 999px;
+    font-family: 'Monaco', monospace;
+    font-size: 11px;
+  }
+  .pill .pill-k { color: #888; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .pill .pill-v { font-weight: bold; color: #ffa500; }
+  .pill.w .pill-v     { color: #4de88c; }
+  .pill.k .pill-v     { color: #ffd87a; }
+  .pill.round .pill-v { color: #9ad4ff; }
+  .pill.idx .pill-v   { color: #ffb347; }
+
+  .viz-wrap {
+    overflow: hidden;
+    background: #0f1529;
+    border-radius: 4px;
+    padding: 10px;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #8a93a6;
+    margin: 2px 0;
+    font-family: 'Monaco', monospace;
+  }
+
+  .projects-row {
+    display: flex;
+    gap: 6px;
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+  .proj-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 10px;
+    background: #0a1a30;
+    border: 1.5px solid #2a4a7a;
+    border-radius: 4px;
+    min-width: 70px;
+    transition: all 0.4s;
+    font-family: 'Monaco', monospace;
+  }
+  .proj-card .cap-lbl { font-size: 9px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+  .proj-card .cap-val { font-size: 14px; color: #bbb; font-weight: bold; }
+  .proj-card .prof-lbl { font-size: 9px; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-top: 3px; }
+  .proj-card .prof-val { font-size: 14px; color: #4de88c; font-weight: bold; }
+  .proj-card.drained {
+    background: #0f3a1f;
+    border-color: #4de88c;
+    opacity: 0.55;
+  }
+  .proj-card.drained .cap-val { color: #4de88c; }
+  .proj-card.drained .prof-val { color: #8de8a8; text-decoration: line-through; }
+  .proj-card.cursor {
+    background: #4a2810;
+    border-color: #ffb347;
+    transform: scale(1.08);
+    box-shadow: 0 0 0 2px rgba(255,179,71,0.25);
+  }
+  .proj-card.cursor .cap-val { color: #ffd87a; }
+  .proj-card.cursor .prof-val { color: #ffd87a; }
+  .proj-card.just-drained {
+    background: #0f3a1f;
+    border-color: #4de88c;
+    animation: pulseGreen 0.6s ease-out;
+  }
+  @keyframes pulseGreen {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.15); box-shadow: 0 0 10px rgba(77,232,140,0.6); }
+    100% { transform: scale(1); }
+  }
+  .proj-card.unaffordable {
+    opacity: 0.4;
+  }
+
+  .heap-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+    min-height: 56px;
+    padding: 8px 10px;
+    background: #0a1222;
+    border: 1px solid #2a4a7a;
+    border-radius: 4px;
+  }
+  .heap-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 10px;
+    background: #2a1a0a;
+    border: 1.5px solid #ffb347;
+    border-radius: 4px;
+    min-width: 48px;
+    font-family: 'Monaco', monospace;
+    transition: all 0.4s;
+  }
+  .heap-slot .pval { font-size: 15px; color: #ffd87a; font-weight: bold; }
+  .heap-slot .plbl { font-size: 9px; color: #aaa; text-transform: uppercase; letter-spacing: 1px; }
+  .heap-slot.top {
+    background: #4a2810;
+    border-color: #ffd87a;
+    border-width: 2.5px;
+    transform: scale(1.1);
+  }
+  .heap-slot.popped {
+    background: #4a1020;
+    border-color: #e94560;
+    animation: pulseRed 0.6s ease-out;
+  }
+  .heap-slot.pushed {
+    animation: pulseGreen 0.6s ease-out;
+  }
+  @keyframes pulseRed {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.18); box-shadow: 0 0 10px rgba(233,69,96,0.6); }
+    100% { transform: scale(1); }
+  }
+  .heap-empty {
+    color: #666;
+    font-style: italic;
+    font-size: 11px;
+    font-family: 'Monaco', monospace;
+  }
+
+  .action-card {
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 4px;
+    padding: 10px;
+    font-size: 12px;
+    line-height: 1.55;
+    min-height: 68px;
+  }
+  .action-card .kind {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+    font-weight: bold;
+  }
+  .kind-init  { background: #ffa500; color: #1a1a2e; }
+  .kind-sort  { background: #ffd87a; color: #1a1a2e; }
+  .kind-round { background: #9ad4ff; color: #1a1a2e; }
+  .kind-drain { background: #4de88c; color: #1a1a2e; }
+  .kind-pop   { background: #ffb347; color: #1a1a2e; }
+  .kind-break { background: #e94560; color: #fff; }
+  .kind-end   { background: #4de88c; color: #1a1a2e; }
+
+  .controls {
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: center;
+    background: #16213e;
+    border-top: 1px solid #0f3460;
+  }
+  button {
+    background: #e94560;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  button:hover { background: #ff5577; }
+  button:disabled { background: #444; cursor: not-allowed; }
+  .step-info {
+    font-size: 11px;
+    color: #aaa;
+    min-width: 100px;
+    text-align: center;
+    font-family: 'Monaco', monospace;
+  }
+  code { color: #ffd87a; background: #0a1a30; padding: 1px 4px; border-radius: 3px; font-family: 'Monaco', monospace; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LC 502 — IPO</h1>
+    <div class="subtitle">Sort projects by <strong style="color:#ffb347">capital ASC</strong>, then up to <code>k</code> rounds: drain every affordable project into a <strong style="color:#ffd87a">max-heap of profits</strong>, pop the top, add to <code>w</code>. The <code>index</code> pointer never resets — each project enters the heap at most once.</div>
+  </div>
+  <div class="step-info" id="stepInfo">step 0</div>
+</header>
+<main>
+  <div class="panel">
+    <div class="panel-title">Code</div>
+    <pre class="code" id="code"></pre>
+  </div>
+  <div class="panel stage">
+    <div class="pills">
+      <span class="pill k"><span class="pill-k">k</span><span class="pill-v" id="kV">3</span></span>
+      <span class="pill w"><span class="pill-k">w (capital)</span><span class="pill-v" id="wV">0</span></span>
+      <span class="pill round"><span class="pill-k">round</span><span class="pill-v" id="roundV">—</span></span>
+      <span class="pill idx"><span class="pill-k">index</span><span class="pill-v" id="idxV">0</span></span>
+    </div>
+
+    <div class="viz-wrap">
+      <div class="section-label">Projects (sorted by capital ASC) — <span style="color:#ffb347">▮</span> current index · <span style="color:#4de88c">▮</span> drained into heap</div>
+      <div class="projects-row" id="projects"></div>
+
+      <div class="section-label" style="margin-top:6px;">Max-heap of profits (affordable, not yet taken)</div>
+      <div class="heap-row" id="heap"></div>
+    </div>
+
+    <div class="action-card" id="action">
+      <div class="kind kind-init" id="actionKind">start</div>
+      <div id="actionBody">Click Play or Next to begin.</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Algorithm</div>
+    <div style="font-size: 11px; color: #ccc; line-height: 1.6; font-family: 'Monaco', monospace;">
+      <div>1. Pair (capital[i], profits[i]).</div>
+      <div>2. Sort pairs by capital ASC.</div>
+      <div>3. index = 0; maxHeap empty.</div>
+      <div>4. Repeat up to k times:</div>
+      <div style="padding-left: 12px;">
+        <div>a. while idx &lt; n AND</div>
+        <div style="padding-left: 10px;">projects[idx].cap ≤ w:</div>
+        <div style="padding-left: 10px;">heap.offer(projects[idx].profit)</div>
+        <div style="padding-left: 10px;">idx++</div>
+        <div>b. if heap empty → break</div>
+        <div>c. w += heap.poll()</div>
+      </div>
+      <div>5. Return w.</div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Why sort by capital?</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        Sorting by capital ASC turns the affordability check into a <strong>one-way gate</strong>. Since <code>w</code> only grows (profits ≥ 0), once the <code>index</code> pointer walks past a project, you never need to revisit it. The pointer monotonically advances across the whole run → each project enters the heap <em>at most once</em>.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Why a max-heap on profits?</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        Of all currently-affordable projects, you want the <strong>highest profit</strong> — pure greedy. Max-heap gives it in O(1) via <code>peek</code>, O(log n) to remove. Unlike LC 1383 (bounded size k), here the heap is unbounded — you keep the full affordable pool and pop one per round.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Why break on empty heap?</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        If nothing was drained this round AND the heap is empty, the next project in sorted order has <code>capital &gt; w</code>. You can't start anything, so you poll nothing → <code>w</code> can't grow → future rounds can't help either. Stop.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Family placement</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>Heap §3.5 Greedy-by-priority + §3.9 Sort-by-one-key-heap-by-another.</strong> Decouples two keys: sort by the gating key (capital), heap-order by the objective (profit). Mirror of LC 1383's shape (that one uses min-heap of bounded size). Siblings: LC 630 Course Schedule III (same 2-key decoupling: deadline sort + max-heap of durations), LC 857 Minimum Cost to Hire K Workers (sort by wage-ratio + max-heap of quality).
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Complexity</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>Time:</strong> O(n log n) sort + O((n+k) log n) heap ops = <strong>O((n+k) log n)</strong>.<br>
+        <strong>Space:</strong> O(n) for pairs + heap.
+      </div>
+    </div>
+  </div>
+</main>
+<div class="controls">
+  <button id="prev">◀ Prev</button>
+  <button id="play">▶ Play</button>
+  <button id="next">Next ▶</button>
+  <button id="reset">⟲ Reset</button>
+  <span class="step-info" id="stepLabel"></span>
+</div>
+<script>
+  // ---------- CODE PANEL ----------
+  const codeText = [
+    "public int findMaximizedCapital(int k, int w,",
+    "        int[] profits, int[] capital) {",
+    "    int n = profits.length;",
+    "    int[][] projects = new int[n][2];",
+    "    for (int i = 0; i < n; i++) {",
+    "        projects[i][0] = capital[i];",
+    "        projects[i][1] = profits[i];",
+    "    }",
+    "    Arrays.sort(projects, (a, b) -> a[0] - b[0]);",
+    "",
+    "    PriorityQueue<Integer> maxHeap =",
+    "        new PriorityQueue<>(Collections.reverseOrder());",
+    "    int index = 0;",
+    "    for (int i = 0; i < k; i++) {",
+    "        while (index < n &&",
+    "                projects[index][0] <= w) {",
+    "            maxHeap.offer(projects[index][1]);",
+    "            index++;",
+    "        }",
+    "        if (maxHeap.isEmpty()) {",
+    "            break;",
+    "        }",
+    "        w += maxHeap.poll();",
+    "    }",
+    "    return w;",
+    "}"
+  ];
+  const codeEl = document.getElementById('code');
+  codeText.forEach((ln, i) => {
+    const span = document.createElement('span');
+    span.className = 'code-line';
+    span.dataset.line = i + 1;
+    span.textContent = (i + 1).toString().padStart(2, ' ') + '  ' + (ln || ' ');
+    codeEl.appendChild(span);
+  });
+
+  // ---------- INPUT ----------
+  const K_VAL = 3;
+  const INITIAL_W = 0;
+  // Sorted projects by capital ASC: [cap, profit]
+  // k=3, w=0, profits=[1,2,3,5], capital=[0,1,1,2]
+  const PROJECTS = [
+    [0, 1],
+    [1, 2],
+    [1, 3],
+    [2, 5]
+  ];
+
+  document.getElementById('kV').textContent = K_VAL;
+
+  // ---------- RENDER STATIC PROJECTS ----------
+  const projectsRow = document.getElementById('projects');
+  PROJECTS.forEach((p, i) => {
+    const card = document.createElement('div');
+    card.className = 'proj-card unaffordable';
+    card.dataset.idx = i;
+    card.innerHTML =
+      `<div class="cap-lbl">cap</div><div class="cap-val">${p[0]}</div>` +
+      `<div class="prof-lbl">prof</div><div class="prof-val">${p[1]}</div>`;
+    projectsRow.appendChild(card);
+  });
+
+  // ---------- STEP MODEL ----------
+  // State per step: round, w, idx, heap (array), activeProj (highlight index),
+  // justDrained (idx list), justPopped (profit value or null), drained (set of idx already in heap).
+  const steps = [];
+
+  steps.push({
+    kind: 'init',
+    round: null,
+    w: INITIAL_W,
+    idx: 0,
+    heap: [],
+    activeProj: null,
+    justDrained: [],
+    justPopped: null,
+    drained: new Set(),
+    highlight: [3,4,5,6,7,8],
+    title: 'Initialize',
+    body: 'Pair each project as <code>[capital, profit]</code> and sort by capital ASC. Projects (sorted): ' + PROJECTS.map(p => `(${p[0]},${p[1]})`).join(', ')
+  });
+
+  steps.push({
+    kind: 'sort',
+    round: null,
+    w: INITIAL_W,
+    idx: 0,
+    heap: [],
+    activeProj: null,
+    justDrained: [],
+    justPopped: null,
+    drained: new Set(),
+    highlight: [9,11,12,13],
+    title: 'Max-heap ready; index = 0',
+    body: 'Projects already sorted by capital. Allocate empty max-heap keyed by profit. <code>index</code> points at the first project.'
+  });
+
+  let w = INITIAL_W;
+  let idx = 0;
+  let heap = [];
+  const drained = new Set();
+
+  function sortHeap() {
+    heap.sort((a, b) => b - a);
+  }
+
+  for (let r = 0; r < K_VAL; r++) {
+    // Round header
+    steps.push({
+      kind: 'round',
+      round: r,
+      w,
+      idx,
+      heap: heap.slice(),
+      activeProj: idx < PROJECTS.length ? idx : null,
+      justDrained: [],
+      justPopped: null,
+      drained: new Set(drained),
+      highlight: [14],
+      title: `Round ${r} — w = ${w}, k remaining = ${K_VAL - r}`,
+      body: `Start of round ${r}. Current capital <code>w = ${w}</code>. Check which projects are now affordable.`
+    });
+
+    // Drain affordable one-by-one (each as its own step)
+    while (idx < PROJECTS.length && PROJECTS[idx][0] <= w) {
+      const [cap, prof] = PROJECTS[idx];
+      heap.push(prof);
+      sortHeap();
+      drained.add(idx);
+      steps.push({
+        kind: 'drain',
+        round: r,
+        w,
+        idx: idx + 1,
+        heap: heap.slice(),
+        activeProj: idx,
+        justDrained: [idx],
+        justPopped: null,
+        drained: new Set(drained),
+        pushed: prof,
+        highlight: [15,16,17,18],
+        title: `Drain project idx=${idx}: cap=${cap} ≤ w=${w} → offer profit ${prof}`,
+        body: `Project <code>(cap=${cap}, prof=${prof})</code> is affordable. Push profit <strong>${prof}</strong> into max-heap. Advance index to ${idx + 1}.`
+      });
+      idx++;
+    }
+
+    // Drain-stop step (only if there's still something at idx that's too expensive)
+    if (idx < PROJECTS.length) {
+      const [cap, prof] = PROJECTS[idx];
+      steps.push({
+        kind: 'drain',
+        round: r,
+        w,
+        idx,
+        heap: heap.slice(),
+        activeProj: idx,
+        justDrained: [],
+        justPopped: null,
+        drained: new Set(drained),
+        highlight: [15,16],
+        title: `Drain halts: project idx=${idx} needs cap=${cap} &gt; w=${w}`,
+        body: `Next project needs <code>${cap}</code> capital but we only have <code>${w}</code>. Stop draining this round — <code>index</code> stays at ${idx}.`
+      });
+    } else {
+      steps.push({
+        kind: 'drain',
+        round: r,
+        w,
+        idx,
+        heap: heap.slice(),
+        activeProj: null,
+        justDrained: [],
+        justPopped: null,
+        drained: new Set(drained),
+        highlight: [15],
+        title: `Drain halts: all ${PROJECTS.length} projects already seen`,
+        body: `<code>index = ${idx}</code> is past the end. Nothing more to drain.`
+      });
+    }
+
+    // Empty check
+    if (heap.length === 0) {
+      steps.push({
+        kind: 'break',
+        round: r,
+        w,
+        idx,
+        heap: [],
+        activeProj: null,
+        justDrained: [],
+        justPopped: null,
+        drained: new Set(drained),
+        highlight: [19,20,21],
+        title: 'Max-heap empty → break',
+        body: `Nothing affordable, nothing in reserve. <code>w</code> can't grow, so future rounds can't help either. Exit the loop.`
+      });
+      break;
+    }
+
+    // Pop max
+    const popped = heap.shift();
+    w += popped;
+    steps.push({
+      kind: 'pop',
+      round: r,
+      w,
+      idx,
+      heap: heap.slice(),
+      activeProj: null,
+      justDrained: [],
+      justPopped: popped,
+      drained: new Set(drained),
+      highlight: [22],
+      title: `Pop max profit = ${popped} → w = ${w - popped} + ${popped} = ${w}`,
+      body: `Take the best available project. <code>w += ${popped}</code>, now <code>w = ${w}</code>. This project is <strong>consumed</strong> and leaves the heap.`
+    });
+  }
+
+  steps.push({
+    kind: 'end',
+    round: null,
+    w,
+    idx,
+    heap: heap.slice(),
+    activeProj: null,
+    justDrained: [],
+    justPopped: null,
+    drained: new Set(drained),
+    highlight: [24],
+    title: `Return w = ${w}`,
+    body: `Final capital after up to ${K_VAL} rounds: <strong>${w}</strong>.`
+  });
+
+  // ---------- RENDER STEP ----------
+  const wV = document.getElementById('wV');
+  const idxV = document.getElementById('idxV');
+  const roundV = document.getElementById('roundV');
+  const heapEl = document.getElementById('heap');
+  const actionKind = document.getElementById('actionKind');
+  const actionBody = document.getElementById('actionBody');
+  const stepInfo = document.getElementById('stepInfo');
+  const stepLabel = document.getElementById('stepLabel');
+
+  const KIND_LABEL = {
+    init: 'init', sort: 'sort', round: 'round',
+    drain: 'drain', pop: 'pop', break: 'break', end: 'end'
+  };
+
+  function renderStep(i) {
+    const s = steps[i];
+
+    // Pills
+    wV.textContent = s.w;
+    idxV.textContent = s.idx;
+    roundV.textContent = s.round === null ? '—' : s.round;
+
+    // Projects
+    document.querySelectorAll('.proj-card').forEach((card, pIdx) => {
+      card.classList.remove('cursor', 'drained', 'just-drained', 'unaffordable');
+      if (s.drained.has(pIdx)) {
+        card.classList.add('drained');
+      }
+      if (s.justDrained.includes(pIdx)) {
+        card.classList.add('just-drained');
+      }
+      if (s.activeProj === pIdx && !s.justDrained.includes(pIdx)) {
+        card.classList.add('cursor');
+      }
+      // Mark unaffordable if cap > w and not drained
+      if (!s.drained.has(pIdx) && !s.justDrained.includes(pIdx) && PROJECTS[pIdx][0] > s.w) {
+        card.classList.add('unaffordable');
+      }
+    });
+
+    // Heap row
+    heapEl.innerHTML = '';
+    if (s.heap.length === 0 && !s.justPopped) {
+      const empty = document.createElement('span');
+      empty.className = 'heap-empty';
+      empty.textContent = '(empty)';
+      heapEl.appendChild(empty);
+    } else {
+      // Render heap in sorted-desc order
+      s.heap.forEach((v, j) => {
+        const slot = document.createElement('div');
+        slot.className = 'heap-slot';
+        if (j === 0) slot.classList.add('top');
+        if (s.pushed !== undefined && s.pushed === v && j === 0) {
+          // highlight pushed only if it ended at top (approximate)
+        }
+        slot.innerHTML = `<div class="pval">${v}</div><div class="plbl">profit</div>`;
+        heapEl.appendChild(slot);
+      });
+      // If we just popped, show the popped card at front with red style
+      if (s.justPopped !== null && s.kind === 'pop') {
+        const slot = document.createElement('div');
+        slot.className = 'heap-slot popped';
+        slot.innerHTML = `<div class="pval">${s.justPopped}</div><div class="plbl">popped</div>`;
+        heapEl.insertBefore(slot, heapEl.firstChild);
+      }
+      // Highlight pushed
+      if (s.pushed !== undefined) {
+        const slots = heapEl.querySelectorAll('.heap-slot');
+        slots.forEach(sl => {
+          const val = parseInt(sl.querySelector('.pval').textContent);
+          if (val === s.pushed) sl.classList.add('pushed');
+        });
+      }
+    }
+
+    // Code highlight
+    document.querySelectorAll('.code-line').forEach(el => el.classList.remove('active'));
+    (s.highlight || []).forEach(ln => {
+      const el = document.querySelector(`.code-line[data-line="${ln}"]`);
+      if (el) el.classList.add('active');
+    });
+
+    // Action card
+    actionKind.textContent = KIND_LABEL[s.kind];
+    actionKind.className = 'kind kind-' + s.kind;
+    actionBody.innerHTML = `<strong>${s.title}</strong><br><span style="color:#ccc;">${s.body}</span>`;
+
+    stepInfo.textContent = `step ${i} / ${steps.length - 1}`;
+    stepLabel.textContent = KIND_LABEL[s.kind];
+  }
+
+  // ---------- CONTROLS ----------
+  let current = 0;
+  let playing = false;
+  let playTimer = null;
+
+  const prevBtn = document.getElementById('prev');
+  const nextBtn = document.getElementById('next');
+  const playBtn = document.getElementById('play');
+  const resetBtn = document.getElementById('reset');
+
+  function updateButtons() {
+    prevBtn.disabled = current === 0;
+    nextBtn.disabled = current === steps.length - 1;
+  }
+  function go(i) {
+    current = Math.max(0, Math.min(steps.length - 1, i));
+    renderStep(current);
+    updateButtons();
+  }
+  function play() {
+    if (current === steps.length - 1) { current = 0; renderStep(0); }
+    playing = true;
+    playBtn.textContent = '⏸ Pause';
+    playTimer = setInterval(() => {
+      if (current >= steps.length - 1) { pause(); return; }
+      go(current + 1);
+    }, 1100);
+  }
+  function pause() {
+    playing = false;
+    playBtn.textContent = '▶ Play';
+    if (playTimer) clearInterval(playTimer);
+    playTimer = null;
+  }
+
+  prevBtn.addEventListener('click', () => { pause(); go(current - 1); });
+  nextBtn.addEventListener('click', () => { pause(); go(current + 1); });
+  playBtn.addEventListener('click', () => { playing ? pause() : play(); });
+  resetBtn.addEventListener('click', () => { pause(); go(0); });
+
+  renderStep(0);
+  updateButtons();
+</script>
+</body>
+</html>

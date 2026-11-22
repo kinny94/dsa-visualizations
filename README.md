@@ -98,6 +98,7 @@ Live: **https://kinny94.github.io/dsa-visualizations/**
 | [1167](https://kinny94.github.io/dsa-visualizations/lc1167-minimum-cost-to-connect-sticks.html) | Minimum Cost to Connect Sticks | Heap · Min-heap · Huffman-style merging |
 | [1383](https://kinny94.github.io/dsa-visualizations/lc1383-maximum-performance-of-a-team.html) | Maximum Performance of a Team | Heap · Sort + min-heap · two-key team optimization |
 | [295](https://kinny94.github.io/dsa-visualizations/lc295-find-median-from-data-stream.html) | Find Median from Data Stream | Heap · Two-heap · running median |
+| [502](https://kinny94.github.io/dsa-visualizations/lc502-ipo.html) | IPO | Heap · Sort + max-heap · greedy project selection |
 
 ## Adding a new animation
 
