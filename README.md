@@ -97,6 +97,7 @@ Live: **https://kinny94.github.io/dsa-visualizations/**
 | [1882](https://kinny94.github.io/dsa-visualizations/lc1882-process-tasks-using-servers.html) | Process Tasks Using Servers | Heap · Two-heap · free/busy scheduling |
 | [1167](https://kinny94.github.io/dsa-visualizations/lc1167-minimum-cost-to-connect-sticks.html) | Minimum Cost to Connect Sticks | Heap · Min-heap · Huffman-style merging |
 | [1383](https://kinny94.github.io/dsa-visualizations/lc1383-maximum-performance-of-a-team.html) | Maximum Performance of a Team | Heap · Sort + min-heap · two-key team optimization |
+| [295](https://kinny94.github.io/dsa-visualizations/lc295-find-median-from-data-stream.html) | Find Median from Data Stream | Heap · Two-heap · running median |
 
 ## Adding a new animation
 

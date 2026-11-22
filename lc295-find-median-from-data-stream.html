@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 295 — Find Median from Data Stream</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1a1a2e;
+    color: #eee;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+  }
+  header {
+    padding: 10px 18px;
+    background: #16213e;
+    border-bottom: 1px solid #0f3460;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  h1 { font-size: 16px; color: #e94560; }
+  .subtitle { font-size: 11px; color: #aaa; margin-top: 2px; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 420px 1fr 320px;
+    gap: 8px;
+    padding: 8px;
+    overflow: hidden;
+  }
+  .panel {
+    background: #16213e;
+    border-radius: 6px;
+    border: 1px solid #0f3460;
+    padding: 10px;
+    overflow: auto;
+  }
+  .panel-title {
+    font-size: 11px;
+    color: #e94560;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+  pre.code {
+    font-family: 'Monaco', 'Menlo', monospace;
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .code-line {
+    display: block;
+    padding: 1px 6px;
+    border-left: 2px solid transparent;
+    white-space: pre;
+    color: #bbb;
+    transition: background 0.15s;
+  }
+  .code-line.active {
+    background: rgba(233, 69, 96, 0.22);
+    border-left-color: #e94560;
+    color: #fff;
+  }
+  .stage { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 999px;
+    font-family: 'Monaco', monospace;
+    font-size: 11px;
+  }
+  .pill .pill-k { color: #888; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .pill .pill-v { font-weight: bold; color: #ffa500; }
+  .pill.max .pill-v    { color: #ffb347; }
+  .pill.min .pill-v    { color: #9ad4ff; }
+  .pill.count .pill-v  { color: #ffd87a; }
+  .pill.med .pill-v    { color: #4de88c; }
+
+  .viz-wrap {
+    overflow: hidden;
+    background: #0f1529;
+    border-radius: 4px;
+    padding: 10px;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  svg.viz {
+    display: block;
+    width: 100%;
+  }
+
+  /* Tree edges */
+  .tree-edge {
+    stroke: #3a3a4a;
+    stroke-width: 1.5;
+  }
+
+  /* Heap nodes */
+  .heap-node circle {
+    stroke-width: 2;
+    transition: all 0.4s;
+  }
+  .heap-node text {
+    font-family: 'Monaco', monospace;
+    font-size: 14px;
+    font-weight: bold;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+  .heap-node.max circle { fill: #2a1a0a; stroke: #7a5a2a; }
+  .heap-node.max text   { fill: #ffb347; }
+  .heap-node.max.root circle { fill: #4a2810; stroke: #ffb347; stroke-width: 2.5; }
+  .heap-node.max.root text   { fill: #ffd87a; }
+  .heap-node.min circle { fill: #0a1a30; stroke: #2a4a7a; }
+  .heap-node.min text   { fill: #9ad4ff; }
+  .heap-node.min.root circle { fill: #0f3460; stroke: #9ad4ff; stroke-width: 2.5; }
+  .heap-node.min.root text   { fill: #c8e4ff; }
+  .heap-node.incoming circle { fill: #0f3a1f; stroke: #4de88c; stroke-width: 3; animation: pulse 0.6s ease-out; }
+  .heap-node.incoming text { fill: #4de88c; }
+  .heap-node.outgoing circle { fill: #4a1020; stroke: #e94560; stroke-width: 3; animation: pulse 0.6s ease-out; }
+  .heap-node.outgoing text { fill: #ff8ca0; }
+  @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.12); } 100% { transform: scale(1); } }
+
+  .heap-label {
+    font-family: 'Monaco', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    fill: #8a93a6;
+  }
+
+  .divider-line {
+    stroke: #4de88c;
+    stroke-width: 1.5;
+    stroke-dasharray: 4 4;
+    opacity: 0.55;
+  }
+  .median-marker {
+    fill: #4de88c;
+    font-family: 'Monaco', monospace;
+    font-size: 11px;
+    font-weight: bold;
+    text-anchor: middle;
+  }
+
+  .section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #8a93a6;
+    margin: 2px 0;
+    font-family: 'Monaco', monospace;
+  }
+
+  .stream-wrap {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 6px 0;
+  }
+  .stream-chip {
+    font-family: 'Monaco', monospace;
+    font-size: 11px;
+    padding: 3px 8px;
+    background: #0a1a30;
+    border: 1px solid #2a4a7a;
+    border-radius: 3px;
+    color: #bbb;
+    transition: all 0.3s;
+  }
+  .stream-chip.consumed {
+    background: #0f3a1f;
+    border-color: #4de88c;
+    color: #4de88c;
+  }
+  .stream-chip.current {
+    background: #4a2810;
+    border-color: #ffb347;
+    color: #ffd87a;
+    transform: scale(1.1);
+  }
+  .stream-chip.pending {
+    opacity: 0.4;
+  }
+
+  .action-card {
+    background: #0f3460;
+    border: 1px solid #1a4a7a;
+    border-radius: 4px;
+    padding: 10px;
+    font-size: 12px;
+    line-height: 1.55;
+    min-height: 70px;
+  }
+  .action-card .kind {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+    font-weight: bold;
+  }
+  .kind-init   { background: #ffa500; color: #1a1a2e; }
+  .kind-push   { background: #4de88c; color: #1a1a2e; }
+  .kind-move   { background: #ffb347; color: #1a1a2e; }
+  .kind-reb    { background: #9ad4ff; color: #1a1a2e; }
+  .kind-noop   { background: #666; color: #eee; }
+  .kind-med    { background: #e94560; color: #fff; }
+
+  .controls {
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: center;
+    background: #16213e;
+    border-top: 1px solid #0f3460;
+  }
+  button {
+    background: #e94560;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  button:hover { background: #ff5577; }
+  button:disabled { background: #444; cursor: not-allowed; }
+  .step-info {
+    font-size: 11px;
+    color: #aaa;
+    min-width: 100px;
+    text-align: center;
+    font-family: 'Monaco', monospace;
+  }
+  code { color: #ffd87a; background: #0a1a30; padding: 1px 4px; border-radius: 3px; font-family: 'Monaco', monospace; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LC 295 — Find Median from Data Stream</h1>
+    <div class="subtitle">Two-heap running median. <strong style="color:#ffb347">Max-heap</strong> holds the <strong>lower half</strong>; <strong style="color:#9ad4ff">min-heap</strong> holds the <strong>upper half</strong>. Each <code>addNum</code>: push → cross → rebalance. Median is the top(s) of the heaps.</div>
+  </div>
+  <div class="step-info" id="stepInfo">step 0</div>
+</header>
+<main>
+  <div class="panel">
+    <div class="panel-title">Code</div>
+    <pre class="code" id="code"></pre>
+  </div>
+  <div class="panel stage">
+    <div class="pills">
+      <span class="pill count"><span class="pill-k">total n</span><span class="pill-v" id="totalV">0</span></span>
+      <span class="pill max"><span class="pill-k">maxHeap size</span><span class="pill-v" id="maxSizeV">0</span></span>
+      <span class="pill min"><span class="pill-k">minHeap size</span><span class="pill-v" id="minSizeV">0</span></span>
+      <span class="pill med"><span class="pill-k">median</span><span class="pill-v" id="medV">—</span></span>
+    </div>
+
+    <div class="viz-wrap">
+      <div class="section-label">Stream (addNum sequence)</div>
+      <div class="stream-wrap" id="stream"></div>
+
+      <div class="section-label">Two heaps — median line between them</div>
+      <svg class="viz" id="heaps" viewBox="0 0 700 320" preserveAspectRatio="xMidYMid meet" style="min-height: 280px;"></svg>
+    </div>
+
+    <div class="action-card" id="action">
+      <div class="kind kind-init" id="actionKind">start</div>
+      <div id="actionBody">Click Play or Next to begin.</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Algorithm</div>
+    <div style="font-size: 11px; color: #ccc; line-height: 1.6; font-family: 'Monaco', monospace;">
+      <div><strong style="color:#ffb347">addNum(num):</strong></div>
+      <div style="padding-left:10px;">
+        <div>1. maxHeap.offer(num)</div>
+        <div>2. minHeap.offer(maxHeap.poll())</div>
+        <div>3. if minHeap.size &gt; maxHeap.size:</div>
+        <div style="padding-left:12px;">maxHeap.offer(minHeap.poll())</div>
+      </div>
+      <div style="margin-top:6px;"><strong style="color:#9ad4ff">findMedian():</strong></div>
+      <div style="padding-left:10px;">
+        <div>if sizes unequal → return maxHeap.peek()</div>
+        <div>else → (maxTop + minTop) / 2.0</div>
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Why cross through the other heap?</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        Pushing straight into <code>maxHeap</code> may violate the invariant <em>every max-heap element ≤ every min-heap element</em>. Routing through the opposite heap forces the comparison that decides which side the new value belongs on — the max-heap's top is always the strongest candidate to cross the median line.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Size invariant</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <code>maxHeap.size == minHeap.size</code> (even n) <br>
+        OR <code>maxHeap.size == minHeap.size + 1</code> (odd n). <br>
+        Max-heap "holds the extra" so its peek is the single median when n is odd.
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Family placement</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>Heap §3.4 — Two-heap running-median template.</strong> Max-heap + min-heap straddle a partition line. Same skeleton: LC 480 Sliding Window Median (adds lazy deletion), LC 1670 Design Front Middle Back Queue (two-deque variant).
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div class="panel-title" style="margin-bottom: 4px;">Complexity</div>
+      <div style="font-size: 11px; color: #ccc; line-height: 1.6;">
+        <strong>addNum:</strong> O(log n) — two offers + one poll (plus optional rebalance).<br>
+        <strong>findMedian:</strong> O(1) — just peek the tops.<br>
+        <strong>Space:</strong> O(n).
+      </div>
+    </div>
+  </div>
+</main>
+<div class="controls">
+  <button id="prev">◀ Prev</button>
+  <button id="play">▶ Play</button>
+  <button id="next">Next ▶</button>
+  <button id="reset">⟲ Reset</button>
+  <span class="step-info" id="stepLabel"></span>
+</div>
+<script>
+  // ---------- CODE PANEL ----------
+  const codeText = [
+    "class MedianFinder {",
+    "    PriorityQueue<Integer> maxHeap; // lower half",
+    "    PriorityQueue<Integer> minHeap; // upper half",
+    "",
+    "    public MedianFinder() {",
+    "        maxHeap = new PriorityQueue<>(",
+    "            Collections.reverseOrder());",
+    "        minHeap = new PriorityQueue<>();",
+    "    }",
+    "",
+    "    public void addNum(int num) {",
+    "        maxHeap.offer(num);",
+    "        minHeap.offer(maxHeap.poll());",
+    "        if (minHeap.size() > maxHeap.size()) {",
+    "            maxHeap.offer(minHeap.poll());",
+    "        }",
+    "    }",
+    "",
+    "    public double findMedian() {",
+    "        if (maxHeap.size() > minHeap.size()) {",
+    "            return maxHeap.peek();",
+    "        }",
+    "        return (maxHeap.peek() +",
+    "                minHeap.peek()) / 2.0;",
+    "    }",
+    "}"
+  ];
+  const codeEl = document.getElementById('code');
+  codeText.forEach((ln, i) => {
+    const span = document.createElement('span');
+    span.className = 'code-line';
+    span.dataset.line = i + 1;
+    span.textContent = (i + 1).toString().padStart(2, ' ') + '  ' + (ln || ' ');
+    codeEl.appendChild(span);
+  });
+
+  // ---------- STREAM ----------
+  const STREAM = [1, 2, 3, 4, 5];
+  const streamEl = document.getElementById('stream');
+  STREAM.forEach((v, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'stream-chip pending';
+    chip.dataset.idx = i;
+    chip.textContent = `addNum(${v})`;
+    streamEl.appendChild(chip);
+  });
+
+  // ---------- STEP MODEL ----------
+  // Each addNum produces: push, move, rebalance (maybe noop), and we also emit a
+  // findMedian step after every insert.
+  //
+  // Simulate a min-heap via sorted ascending array (first = min), max-heap via sorted descending (first = max).
+  function cloneState(s) {
+    return { maxH: s.maxH.slice(), minH: s.minH.slice() };
+  }
+  function pushMax(arr, v) {
+    arr.push(v);
+    arr.sort((a, b) => b - a);
+  }
+  function pushMin(arr, v) {
+    arr.push(v);
+    arr.sort((a, b) => a - b);
+  }
+  function pollMax(arr) { return arr.shift(); }
+  function pollMin(arr) { return arr.shift(); }
+
+  function median(maxH, minH) {
+    if (maxH.length === 0 && minH.length === 0) return null;
+    if (maxH.length > minH.length) return maxH[0];
+    return (maxH[0] + minH[0]) / 2;
+  }
+
+  const steps = [];
+  steps.push({
+    kind: 'init',
+    maxH: [], minH: [],
+    highlight: [5,6,7,8],
+    streamIdx: -1,
+    title: 'Initialize',
+    body: 'Build two empty heaps: <strong style="color:#ffb347">maxHeap</strong> (reverse-order) for the lower half, <strong style="color:#9ad4ff">minHeap</strong> (natural order) for the upper half.'
+  });
+
+  let state = { maxH: [], minH: [] };
+  STREAM.forEach((num, idx) => {
+    // Step 1: push to maxHeap
+    let s1 = cloneState(state);
+    pushMax(s1.maxH, num);
+    steps.push({
+      kind: 'push',
+      ...s1,
+      highlight: [12],
+      streamIdx: idx,
+      incoming: { heap: 'max', val: num },
+      title: `addNum(${num}) — push to maxHeap`,
+      body: `<code>maxHeap.offer(${num})</code> — add to the lower half first. maxHeap top is now <strong>${s1.maxH[0]}</strong>.`
+    });
+    state = s1;
+
+    // Step 2: move maxHeap.top -> minHeap
+    let s2 = cloneState(state);
+    const moved = pollMax(s2.maxH);
+    pushMin(s2.minH, moved);
+    steps.push({
+      kind: 'move',
+      ...s2,
+      highlight: [13],
+      streamIdx: idx,
+      outgoing: { heap: 'max', val: moved },
+      incoming: { heap: 'min', val: moved },
+      title: `Cross through: move ${moved} → minHeap`,
+      body: `<code>minHeap.offer(maxHeap.poll())</code> — pop the strongest lower-half candidate (<strong>${moved}</strong>) and push it into the upper half. This forces the ordering invariant.`
+    });
+    state = s2;
+
+    // Step 3: rebalance if minHeap grew larger
+    let s3 = cloneState(state);
+    let rebalanced = false;
+    let moved2 = null;
+    if (s3.minH.length > s3.maxH.length) {
+      moved2 = pollMin(s3.minH);
+      pushMax(s3.maxH, moved2);
+      rebalanced = true;
+    }
+    steps.push({
+      kind: rebalanced ? 'reb' : 'noop',
+      ...s3,
+      highlight: rebalanced ? [14,15] : [14],
+      streamIdx: idx,
+      outgoing: rebalanced ? { heap: 'min', val: moved2 } : null,
+      incoming: rebalanced ? { heap: 'max', val: moved2 } : null,
+      title: rebalanced ? `Rebalance: move ${moved2} back → maxHeap` : 'Sizes balanced — no rebalance',
+      body: rebalanced
+        ? `<code>minHeap.size (${s2.minH.length}) &gt; maxHeap.size (${s2.maxH.length})</code> → shift the smallest upper-half element back down. Max-heap now holds the extra element.`
+        : `<code>minHeap.size == maxHeap.size</code> — both heaps are balanced, no shift needed. Even count ⇒ median averages the two tops.`
+    });
+    state = s3;
+
+    // Step 4: findMedian
+    const m = median(state.maxH, state.minH);
+    steps.push({
+      kind: 'med',
+      ...cloneState(state),
+      highlight: [19,20,21,22,23,24],
+      streamIdx: idx,
+      medianVal: m,
+      title: `findMedian() → ${m}`,
+      body: state.maxH.length > state.minH.length
+        ? `n is odd — maxHeap holds the extra. Return <strong>maxHeap.peek() = ${state.maxH[0]}</strong>.`
+        : `n is even — average the two tops: <strong>(${state.maxH[0]} + ${state.minH[0]}) / 2 = ${m}</strong>.`
+    });
+  });
+
+  // ---------- SVG DRAW ----------
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const heapsSvg = document.getElementById('heaps');
+
+  // Tree positions for 7 nodes (3 levels full), two side-by-side heaps.
+  // maxHeap on left half (x ∈ [20, 330]), minHeap on right half (x ∈ [370, 680]).
+  const MAX_POS = [
+    [175, 50],   // 0 root
+    [85, 140],   // 1
+    [265, 140],  // 2
+    [40, 230],   // 3
+    [130, 230],  // 4
+    [220, 230],  // 5
+    [310, 230]   // 6
+  ];
+  const MIN_POS = [
+    [525, 50],
+    [435, 140],
+    [615, 140],
+    [390, 230],
+    [480, 230],
+    [570, 230],
+    [660, 230]
+  ];
+  const NODE_R = 22;
+
+  function drawHeapScaffold() {
+    // Labels
+    const lblMax = document.createElementNS(SVGNS, 'text');
+    lblMax.setAttribute('x', 175);
+    lblMax.setAttribute('y', 18);
+    lblMax.setAttribute('class', 'heap-label');
+    lblMax.setAttribute('text-anchor', 'middle');
+    lblMax.textContent = 'maxHeap (lower half)';
+    heapsSvg.appendChild(lblMax);
+
+    const lblMin = document.createElementNS(SVGNS, 'text');
+    lblMin.setAttribute('x', 525);
+    lblMin.setAttribute('y', 18);
+    lblMin.setAttribute('class', 'heap-label');
+    lblMin.setAttribute('text-anchor', 'middle');
+    lblMin.textContent = 'minHeap (upper half)';
+    heapsSvg.appendChild(lblMin);
+
+    // Median divider
+    const line = document.createElementNS(SVGNS, 'line');
+    line.setAttribute('x1', 350);
+    line.setAttribute('y1', 30);
+    line.setAttribute('x2', 350);
+    line.setAttribute('y2', 300);
+    line.setAttribute('class', 'divider-line');
+    heapsSvg.appendChild(line);
+
+    const medLbl = document.createElementNS(SVGNS, 'text');
+    medLbl.setAttribute('x', 350);
+    medLbl.setAttribute('y', 315);
+    medLbl.setAttribute('class', 'median-marker');
+    medLbl.textContent = 'median line';
+    heapsSvg.appendChild(medLbl);
+  }
+
+  function drawEdges(positions, nodeCount) {
+    for (let i = 0; i < nodeCount; i++) {
+      for (const c of [2*i + 1, 2*i + 2]) {
+        if (c >= nodeCount) continue;
+        if (c >= positions.length) continue;
+        const [px, py] = positions[i];
+        const [cx, cy] = positions[c];
+        const line = document.createElementNS(SVGNS, 'line');
+        line.setAttribute('x1', px);
+        line.setAttribute('y1', py + NODE_R - 2);
+        line.setAttribute('x2', cx);
+        line.setAttribute('y2', cy - NODE_R + 2);
+        line.setAttribute('class', 'tree-edge');
+        heapsSvg.appendChild(line);
+      }
+    }
+  }
+
+  function drawNode(positions, idx, val, heapKind, extraClass) {
+    const [cx, cy] = positions[idx];
+    const g = document.createElementNS(SVGNS, 'g');
+    const cls = ['heap-node', heapKind];
+    if (idx === 0) cls.push('root');
+    if (extraClass) cls.push(extraClass);
+    g.setAttribute('class', cls.join(' '));
+    g.setAttribute('transform', `translate(${cx},${cy})`);
+
+    const circle = document.createElementNS(SVGNS, 'circle');
+    circle.setAttribute('r', NODE_R);
+    g.appendChild(circle);
+
+    const text = document.createElementNS(SVGNS, 'text');
+    text.textContent = val;
+    g.appendChild(text);
+
+    heapsSvg.appendChild(g);
+  }
+
+  function render(step) {
+    // Clear SVG
+    while (heapsSvg.firstChild) heapsSvg.removeChild(heapsSvg.firstChild);
+    drawHeapScaffold();
+
+    // Edges based on structure
+    drawEdges(MAX_POS, step.maxH.length);
+    drawEdges(MIN_POS, step.minH.length);
+
+    // Max heap — stored in sorted-desc array; map to heap positions by index.
+    // But a heap array isn't strictly sorted! To keep the viz faithful to the heap
+    // *property* we use a canonical sift-up ordering: we treat the sorted-desc array
+    // as a valid max-heap (it is — descending order satisfies parent ≥ children in level order).
+    step.maxH.forEach((v, i) => {
+      let extra = null;
+      if (step.outgoing && step.outgoing.heap === 'max' && step.outgoing.val === v && i === 0) {
+        extra = 'outgoing';
+      }
+      if (step.incoming && step.incoming.heap === 'max' && step.incoming.val === v) {
+        // Mark whichever position holds the incoming value
+        extra = 'incoming';
+      }
+      drawNode(MAX_POS, i, v, 'max', extra);
+    });
+
+    // Min heap — stored in sorted-asc array, same reasoning.
+    step.minH.forEach((v, i) => {
+      let extra = null;
+      if (step.outgoing && step.outgoing.heap === 'min' && step.outgoing.val === v && i === 0) {
+        extra = 'outgoing';
+      }
+      if (step.incoming && step.incoming.heap === 'min' && step.incoming.val === v) {
+        extra = 'incoming';
+      }
+      drawNode(MIN_POS, i, v, 'min', extra);
+    });
+  }
+
+  // ---------- RENDER STEP ----------
+  const totalV = document.getElementById('totalV');
+  const maxSizeV = document.getElementById('maxSizeV');
+  const minSizeV = document.getElementById('minSizeV');
+  const medV = document.getElementById('medV');
+  const actionKind = document.getElementById('actionKind');
+  const actionBody = document.getElementById('actionBody');
+  const stepInfo = document.getElementById('stepInfo');
+  const stepLabel = document.getElementById('stepLabel');
+
+  const KIND_LABEL = {
+    init: 'init',
+    push: 'push',
+    move: 'cross',
+    reb:  'rebalance',
+    noop: 'balanced',
+    med:  'findMedian',
+  };
+
+  function renderStep(i) {
+    const s = steps[i];
+    render(s);
+
+    totalV.textContent = s.maxH.length + s.minH.length;
+    maxSizeV.textContent = s.maxH.length;
+    minSizeV.textContent = s.minH.length;
+    const m = median(s.maxH, s.minH);
+    medV.textContent = m === null ? '—' : m;
+
+    // Code highlight
+    document.querySelectorAll('.code-line').forEach(el => el.classList.remove('active'));
+    (s.highlight || []).forEach(ln => {
+      const el = document.querySelector(`.code-line[data-line="${ln}"]`);
+      if (el) el.classList.add('active');
+    });
+
+    // Action card
+    actionKind.textContent = KIND_LABEL[s.kind] || s.kind;
+    actionKind.className = 'kind kind-' + s.kind;
+    actionBody.innerHTML = `<strong>${s.title}</strong><br><span style="color:#ccc;">${s.body}</span>`;
+
+    // Stream chips
+    document.querySelectorAll('.stream-chip').forEach((chip, idx) => {
+      chip.classList.remove('pending', 'current', 'consumed');
+      if (s.streamIdx === -1) {
+        chip.classList.add('pending');
+      } else if (idx < s.streamIdx) {
+        chip.classList.add('consumed');
+      } else if (idx === s.streamIdx) {
+        chip.classList.add('current');
+      } else {
+        chip.classList.add('pending');
+      }
+    });
+
+    stepInfo.textContent = `step ${i} / ${steps.length - 1}`;
+    stepLabel.textContent = `${KIND_LABEL[s.kind] || s.kind}`;
+  }
+
+  // ---------- CONTROLS ----------
+  let current = 0;
+  let playing = false;
+  let playTimer = null;
+
+  const prevBtn = document.getElementById('prev');
+  const nextBtn = document.getElementById('next');
+  const playBtn = document.getElementById('play');
+  const resetBtn = document.getElementById('reset');
+
+  function updateButtons() {
+    prevBtn.disabled = current === 0;
+    nextBtn.disabled = current === steps.length - 1;
+  }
+  function go(i) {
+    current = Math.max(0, Math.min(steps.length - 1, i));
+    renderStep(current);
+    updateButtons();
+  }
+  function play() {
+    if (current === steps.length - 1) {
+      current = 0;
+      renderStep(0);
+    }
+    playing = true;
+    playBtn.textContent = '⏸ Pause';
+    playTimer = setInterval(() => {
+      if (current >= steps.length - 1) {
+        pause();
+        return;
+      }
+      go(current + 1);
+    }, 1100);
+  }
+  function pause() {
+    playing = false;
+    playBtn.textContent = '▶ Play';
+    if (playTimer) clearInterval(playTimer);
+    playTimer = null;
+  }
+
+  prevBtn.addEventListener('click', () => { pause(); go(current - 1); });
+  nextBtn.addEventListener('click', () => { pause(); go(current + 1); });
+  playBtn.addEventListener('click', () => { playing ? pause() : play(); });
+  resetBtn.addEventListener('click', () => { pause(); go(0); });
+
+  // Initial render
+  renderStep(0);
+  updateButtons();
+</script>
+</body>
+</html>
