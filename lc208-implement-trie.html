@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>LC 208 — Implement Trie (Prefix Tree)</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel2: #1d212b;
+    --border: #262b37;
+    --fg: #e6e8ee;
+    --mut: #8b93a7;
+    --accent: #7cc4ff;
+    --accent2: #c58bff;
+    --ok: #74dca0;
+    --warn: #ffd166;
+    --bad: #ff8a8a;
+    --hl: #ffd16633;
+    --isend: #74dca0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap {
+    display: grid;
+    grid-template-columns: 1.1fr 1.6fr 0.9fr;
+    gap: 10px;
+    padding: 10px;
+    height: 100vh;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel h3 {
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mut);
+    border-bottom: 1px solid var(--border);
+    background: var(--panel2);
+  }
+  .panel .body {
+    padding: 10px 12px;
+    overflow: auto;
+    flex: 1;
+    min-height: 0;
+  }
+  pre.code {
+    margin: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre;
+  }
+  pre.code .line {
+    display: block;
+    padding: 0 8px;
+    border-left: 3px solid transparent;
+  }
+  pre.code .line.active {
+    background: var(--hl);
+    border-left-color: var(--warn);
+  }
+  pre.code .kw { color: #ff79c6; }
+  pre.code .ty { color: #8be9fd; }
+  pre.code .str { color: #f1fa8c; }
+  pre.code .cm { color: #6a7085; font-style: italic; }
+  pre.code .fn { color: #50fa7b; }
+  pre.code .num { color: #bd93f9; }
+
+  .controls {
+    display: flex;
+    gap: 6px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--panel2);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .controls button {
+    background: #2a2f3b;
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .controls button:hover:not(:disabled) { background: #343a48; }
+  .controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .controls .step {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--mut);
+  }
+
+  .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .op-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .op-banner .tag {
+    background: #2a2f3b;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .op-banner .tag.insert { color: var(--accent); }
+  .op-banner .tag.search { color: var(--accent2); }
+  .op-banner .tag.startsWith { color: var(--warn); }
+  .op-banner .word {
+    font-family: "SF Mono", Menlo, monospace;
+    color: var(--fg);
+  }
+  .op-banner .result {
+    margin-left: auto;
+    font-family: "SF Mono", Menlo, monospace;
+    font-weight: 600;
+  }
+  .op-banner .result.ok { color: var(--ok); }
+  .op-banner .result.bad { color: var(--bad); }
+
+  .word-strip {
+    display: flex;
+    gap: 4px;
+    padding: 10px 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .word-strip .label {
+    color: var(--mut);
+    font-size: 11px;
+    margin-right: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .word-strip .ch {
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #202532;
+  }
+  .word-strip .ch.cur {
+    background: #3a2a1a;
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+  .word-strip .ch.done {
+    background: #1a2a1f;
+    border-color: #3a5a44;
+    color: var(--mut);
+  }
+
+  .tree-wrap {
+    flex: 1;
+    min-height: 0;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    overflow: auto;
+  }
+  svg { display: block; width: 100%; height: 100%; }
+
+  .node-circle {
+    fill: #232834;
+    stroke: var(--border);
+    stroke-width: 1.5;
+  }
+  .node-circle.cursor {
+    stroke: var(--warn);
+    stroke-width: 3;
+    fill: #3a2a1a;
+  }
+  .node-circle.visited {
+    stroke: var(--accent);
+    fill: #1a2638;
+  }
+  .node-circle.isend {
+    stroke: var(--isend);
+    stroke-width: 2.5;
+  }
+  .node-circle.just-created {
+    stroke: var(--accent2);
+    stroke-width: 3;
+    fill: #2a1e38;
+  }
+  .node-label {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 14px;
+    fill: var(--fg);
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .node-root-label {
+    font-size: 10px;
+    fill: var(--mut);
+    text-anchor: middle;
+  }
+  .edge {
+    stroke: #3a4155;
+    stroke-width: 1.5;
+    fill: none;
+  }
+  .edge.active {
+    stroke: var(--warn);
+    stroke-width: 2.5;
+  }
+  .isend-badge {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    fill: var(--isend);
+    text-anchor: middle;
+    font-weight: 700;
+  }
+
+  .right {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .card .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mut);
+    margin-bottom: 6px;
+  }
+  .card .val {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    color: var(--fg);
+  }
+  .log {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--fg);
+  }
+  .log .entry { padding: 2px 0; }
+  .log .entry.muted { color: var(--mut); }
+  .log .entry.ok { color: var(--ok); }
+  .log .entry.bad { color: var(--bad); }
+  .log .entry.new { color: var(--accent2); }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--mut);
+  }
+  .legend .sw {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .legend .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    display: inline-block;
+    border: 1.5px solid var(--border);
+  }
+  .legend .dot.cursor { border-color: var(--warn); background: #3a2a1a; }
+  .legend .dot.created { border-color: var(--accent2); background: #2a1e38; }
+  .legend .dot.isend { border-color: var(--isend); background: #232834; }
+  .legend .dot.visited { border-color: var(--accent); background: #1a2638; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- CODE -->
+  <div class="panel">
+    <h3>Java — Trie</h3>
+    <div class="body" style="padding: 0;">
+<pre class="code" id="code"><span class="line" data-l="1"><span class="kw">class</span> <span class="ty">Trie</span> {</span>
+<span class="line" data-l="2">  <span class="kw">private final</span> <span class="ty">TrieNode</span> root;</span>
+<span class="line" data-l="3">  <span class="kw">public</span> <span class="fn">Trie</span>() { root = <span class="kw">new</span> <span class="ty">TrieNode</span>(); }</span>
+<span class="line" data-l="4"></span>
+<span class="line" data-l="5">  <span class="kw">public void</span> <span class="fn">insert</span>(<span class="ty">String</span> word) {</span>
+<span class="line" data-l="6">    <span class="ty">TrieNode</span> curr = root;</span>
+<span class="line" data-l="7">    <span class="kw">for</span> (<span class="kw">char</span> c : word.toCharArray()) {</span>
+<span class="line" data-l="8">      <span class="kw">int</span> idx = c - <span class="str">'a'</span>;</span>
+<span class="line" data-l="9">      <span class="kw">if</span> (curr.children[idx] == <span class="kw">null</span>) {</span>
+<span class="line" data-l="10">        curr.children[idx] = <span class="kw">new</span> <span class="ty">TrieNode</span>();</span>
+<span class="line" data-l="11">      }</span>
+<span class="line" data-l="12">      curr = curr.children[idx];</span>
+<span class="line" data-l="13">    }</span>
+<span class="line" data-l="14">    curr.isEnd = <span class="kw">true</span>;</span>
+<span class="line" data-l="15">  }</span>
+<span class="line" data-l="16"></span>
+<span class="line" data-l="17">  <span class="kw">public boolean</span> <span class="fn">search</span>(<span class="ty">String</span> word) {</span>
+<span class="line" data-l="18">    <span class="ty">TrieNode</span> n = <span class="fn">walk</span>(word);</span>
+<span class="line" data-l="19">    <span class="kw">return</span> n != <span class="kw">null</span> &amp;&amp; n.isEnd;</span>
+<span class="line" data-l="20">  }</span>
+<span class="line" data-l="21"></span>
+<span class="line" data-l="22">  <span class="kw">public boolean</span> <span class="fn">startsWith</span>(<span class="ty">String</span> p) {</span>
+<span class="line" data-l="23">    <span class="kw">return</span> <span class="fn">walk</span>(p) != <span class="kw">null</span>;</span>
+<span class="line" data-l="24">  }</span>
+<span class="line" data-l="25"></span>
+<span class="line" data-l="26">  <span class="kw">private</span> <span class="ty">TrieNode</span> <span class="fn">walk</span>(<span class="ty">String</span> s) {</span>
+<span class="line" data-l="27">    <span class="ty">TrieNode</span> curr = root;</span>
+<span class="line" data-l="28">    <span class="kw">for</span> (<span class="kw">char</span> c : s.toCharArray()) {</span>
+<span class="line" data-l="29">      <span class="kw">int</span> idx = c - <span class="str">'a'</span>;</span>
+<span class="line" data-l="30">      <span class="kw">if</span> (curr.children[idx] == <span class="kw">null</span>) <span class="kw">return</span> <span class="kw">null</span>;</span>
+<span class="line" data-l="31">      curr = curr.children[idx];</span>
+<span class="line" data-l="32">    }</span>
+<span class="line" data-l="33">    <span class="kw">return</span> curr;</span>
+<span class="line" data-l="34">  }</span>
+<span class="line" data-l="35">}</span></pre>
+    </div>
+    <div class="controls">
+      <button id="btn-prev">◀ Prev</button>
+      <button id="btn-play">▶ Play</button>
+      <button id="btn-next">Next ▶</button>
+      <button id="btn-reset">↻ Reset</button>
+      <span class="step" id="step-label">0 / 0</span>
+    </div>
+  </div>
+
+  <!-- STAGE -->
+  <div class="panel">
+    <h3>Stage — Trie Operations</h3>
+    <div class="body stage">
+      <div class="op-banner" id="op-banner">
+        <span class="tag" id="op-tag">INIT</span>
+        <span class="word" id="op-word">—</span>
+        <span class="result" id="op-result"></span>
+      </div>
+      <div class="word-strip" id="word-strip">
+        <span class="label">Word:</span>
+      </div>
+      <div class="tree-wrap">
+        <svg id="tree" viewBox="0 0 800 520" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="legend">
+        <span class="sw"><span class="dot cursor"></span>cursor</span>
+        <span class="sw"><span class="dot created"></span>just created</span>
+        <span class="sw"><span class="dot visited"></span>visited</span>
+        <span class="sw"><span class="dot isend"></span>isEnd=true (★)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="panel">
+    <h3>State & Log</h3>
+    <div class="body right">
+      <div class="card">
+        <div class="lbl">Current Op</div>
+        <div class="val" id="s-op">—</div>
+      </div>
+      <div class="card">
+        <div class="lbl">Cursor</div>
+        <div class="val" id="s-cursor">root</div>
+      </div>
+      <div class="card">
+        <div class="lbl">idx = c - 'a'</div>
+        <div class="val" id="s-idx">—</div>
+      </div>
+      <div class="card" style="flex:1; display:flex; flex-direction:column;">
+        <div class="lbl">Log</div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Trie model — we rebuild the state at each step from the step list
+// ============================================================
+
+// A step describes one atomic frame. Fields:
+//  op: 'insert' | 'search' | 'startsWith' | 'init'
+//  word: current word/prefix
+//  charIdx: index in word being processed (-1 before start, word.length at end)
+//  cursorPath: array of node ids from root to cursor
+//  highlightLine: code line to highlight
+//  action: 'start', 'read-char', 'check-null', 'create', 'descend', 'set-end',
+//          'return-null', 'return-true', 'return-isend', 'done'
+//  note: text for log
+//  createdNodeId?: if a new node was just created, its id
+//  edgeActive?: {from, to} parent-child pair to light up
+//  result?: for search/startsWith final
+
+const steps = [];
+// Global tree state — a map of id -> {id, char, parentId, isEnd, children: {letter: id}}
+// We rebuild/snapshot it per step.
+
+let nextId = 1;
+function newNodeId() { return nextId++; }
+
+// Live tree (we mutate as we generate steps, and snapshot where needed)
+const nodes = {};
+const rootId = newNodeId();
+nodes[rootId] = { id: rootId, char: null, parentId: null, isEnd: false, children: {} };
+
+function snapshotNodes() {
+  const out = {};
+  for (const id in nodes) {
+    const n = nodes[id];
+    out[id] = { id: n.id, char: n.char, parentId: n.parentId, isEnd: n.isEnd, children: { ...n.children } };
+  }
+  return out;
+}
+
+function addStep(s) {
+  steps.push({ ...s, snapshot: snapshotNodes() });
+}
+
+// ---- generate the demo ----
+function demoInsert(word) {
+  addStep({
+    op: 'insert', word, charIdx: -1, cursorPath: [rootId],
+    highlightLine: 5, action: 'start',
+    note: `insert("${word}") — start, curr = root`,
+  });
+  addStep({
+    op: 'insert', word, charIdx: -1, cursorPath: [rootId],
+    highlightLine: 6, action: 'start',
+    note: `TrieNode curr = root`,
+  });
+
+  let curr = rootId;
+  const path = [rootId];
+
+  for (let i = 0; i < word.length; i++) {
+    const c = word[i];
+    const letter = c;
+    addStep({
+      op: 'insert', word, charIdx: i, cursorPath: [...path],
+      highlightLine: 7, action: 'read-char',
+      note: `loop iter ${i}: c = '${c}'`,
+    });
+    addStep({
+      op: 'insert', word, charIdx: i, cursorPath: [...path],
+      highlightLine: 8, action: 'read-char',
+      note: `idx = '${c}' - 'a' = ${c.charCodeAt(0) - 97}`,
+    });
+    const exists = nodes[curr].children[letter] !== undefined;
+    addStep({
+      op: 'insert', word, charIdx: i, cursorPath: [...path],
+      highlightLine: 9, action: 'check-null',
+      note: `children[${letter}] is ${exists ? 'NOT null (reuse)' : 'null (must create)'}`,
+    });
+    if (!exists) {
+      const newId = newNodeId();
+      nodes[newId] = { id: newId, char: letter, parentId: curr, isEnd: false, children: {} };
+      nodes[curr].children[letter] = newId;
+      addStep({
+        op: 'insert', word, charIdx: i, cursorPath: [...path],
+        highlightLine: 10, action: 'create',
+        note: `create new TrieNode for '${letter}'`,
+        createdNodeId: newId,
+        edgeActive: { from: curr, to: newId },
+      });
+    }
+    const childId = nodes[curr].children[letter];
+    curr = childId;
+    path.push(curr);
+    addStep({
+      op: 'insert', word, charIdx: i, cursorPath: [...path],
+      highlightLine: 12, action: 'descend',
+      note: `curr = curr.children['${letter}']`,
+      edgeActive: { from: nodes[curr].parentId, to: curr },
+    });
+  }
+  nodes[curr].isEnd = true;
+  addStep({
+    op: 'insert', word, charIdx: word.length, cursorPath: [...path],
+    highlightLine: 14, action: 'set-end',
+    note: `curr.isEnd = true — "${word}" fully inserted`,
+  });
+  addStep({
+    op: 'insert', word, charIdx: word.length, cursorPath: [...path],
+    highlightLine: 15, action: 'done',
+    note: `insert("${word}") done`,
+  });
+}
+
+function demoWalk(op, word) {
+  // op: 'search' or 'startsWith'
+  const topLine = op === 'search' ? 17 : 22;
+  const returnLine = op === 'search' ? 19 : 23;
+  addStep({
+    op, word, charIdx: -1, cursorPath: [rootId],
+    highlightLine: topLine, action: 'start',
+    note: `${op}("${word}") — start`,
+  });
+  addStep({
+    op, word, charIdx: -1, cursorPath: [rootId],
+    highlightLine: 27, action: 'start',
+    note: `walk: curr = root`,
+  });
+
+  let curr = rootId;
+  const path = [rootId];
+
+  for (let i = 0; i < word.length; i++) {
+    const c = word[i];
+    addStep({
+      op, word, charIdx: i, cursorPath: [...path],
+      highlightLine: 28, action: 'read-char',
+      note: `loop iter ${i}: c = '${c}'`,
+    });
+    addStep({
+      op, word, charIdx: i, cursorPath: [...path],
+      highlightLine: 29, action: 'read-char',
+      note: `idx = '${c}' - 'a' = ${c.charCodeAt(0) - 97}`,
+    });
+    const exists = nodes[curr].children[c] !== undefined;
+    addStep({
+      op, word, charIdx: i, cursorPath: [...path],
+      highlightLine: 30, action: 'check-null',
+      note: `children['${c}'] is ${exists ? 'NOT null' : 'null → return null'}`,
+    });
+    if (!exists) {
+      addStep({
+        op, word, charIdx: i, cursorPath: [...path],
+        highlightLine: returnLine, action: 'return-null',
+        note: `${op}("${word}") returns false`,
+        result: false,
+      });
+      return;
+    }
+    curr = nodes[curr].children[c];
+    path.push(curr);
+    addStep({
+      op, word, charIdx: i, cursorPath: [...path],
+      highlightLine: 31, action: 'descend',
+      note: `curr = curr.children['${c}']`,
+      edgeActive: { from: nodes[curr].parentId, to: curr },
+    });
+  }
+  addStep({
+    op, word, charIdx: word.length, cursorPath: [...path],
+    highlightLine: 33, action: 'return-node',
+    note: `walk returns node (non-null)`,
+  });
+  if (op === 'search') {
+    const isEnd = nodes[curr].isEnd;
+    addStep({
+      op, word, charIdx: word.length, cursorPath: [...path],
+      highlightLine: 19, action: 'return-isend',
+      note: `return n != null && n.isEnd → ${isEnd}`,
+      result: isEnd,
+    });
+  } else {
+    addStep({
+      op, word, charIdx: word.length, cursorPath: [...path],
+      highlightLine: 23, action: 'return-true',
+      note: `walk(prefix) != null → true`,
+      result: true,
+    });
+  }
+}
+
+// seed
+addStep({
+  op: 'init', word: '', charIdx: -1, cursorPath: [rootId],
+  highlightLine: 3, action: 'start',
+  note: 'new Trie() — root created, empty',
+});
+
+demoInsert('apple');
+demoWalk('search', 'app');
+demoWalk('startsWith', 'app');
+demoInsert('app');
+demoWalk('search', 'app');
+demoInsert('apply');
+demoWalk('startsWith', 'ban');
+
+// ============================================================
+// Rendering
+// ============================================================
+
+const codeLines = document.querySelectorAll('#code .line');
+const stepLabel = document.getElementById('step-label');
+const opTag = document.getElementById('op-tag');
+const opWord = document.getElementById('op-word');
+const opResult = document.getElementById('op-result');
+const wordStrip = document.getElementById('word-strip');
+const svg = document.getElementById('tree');
+const sOp = document.getElementById('s-op');
+const sCursor = document.getElementById('s-cursor');
+const sIdx = document.getElementById('s-idx');
+const log = document.getElementById('log');
+
+let curStep = 0;
+let playTimer = null;
+
+function pathToString(path, snap) {
+  const parts = ['root'];
+  for (let i = 1; i < path.length; i++) {
+    parts.push(snap[path[i]].char);
+  }
+  return parts.join(' → ');
+}
+
+function layoutTree(snap) {
+  // Compute positions via DFS; x by in-order of children-letter, y by depth.
+  // Use a tidier approach: compute leaf-count per subtree, then assign widths.
+  const positions = {}; // id -> {x, y}
+  const width = 760;
+  const height = 480;
+  const topPad = 30;
+  const rootX = width / 2;
+
+  // leaf counts
+  function leafCount(id) {
+    const n = snap[id];
+    const letters = Object.keys(n.children).sort();
+    if (letters.length === 0) return 1;
+    let c = 0;
+    for (const l of letters) c += leafCount(n.children[l]);
+    return c;
+  }
+
+  const totalLeaves = leafCount(rootId);
+
+  // compute depth
+  let maxDepth = 0;
+  function computeDepth(id, d) {
+    maxDepth = Math.max(maxDepth, d);
+    const n = snap[id];
+    for (const l in n.children) computeDepth(n.children[l], d + 1);
+  }
+  computeDepth(rootId, 0);
+
+  const ySpacing = maxDepth === 0 ? 0 : Math.min(80, (height - 60) / Math.max(1, maxDepth));
+  const xUnit = totalLeaves <= 1 ? 100 : (width - 40) / totalLeaves;
+
+  let xCursor = 20;
+  function assign(id, depth) {
+    const n = snap[id];
+    const letters = Object.keys(n.children).sort();
+    if (letters.length === 0) {
+      positions[id] = { x: xCursor + xUnit / 2, y: topPad + depth * ySpacing };
+      xCursor += xUnit;
+      return;
+    }
+    const startX = xCursor;
+    for (const l of letters) assign(n.children[l], depth + 1);
+    const endX = xCursor;
+    positions[id] = { x: (startX + endX) / 2, y: topPad + depth * ySpacing };
+  }
+  assign(rootId, 0);
+  return positions;
+}
+
+function renderStep() {
+  const st = steps[curStep];
+  const snap = st.snapshot;
+
+  // code
+  codeLines.forEach((el) => el.classList.remove('active'));
+  const l = document.querySelector(`#code .line[data-l="${st.highlightLine}"]`);
+  if (l) l.classList.add('active');
+
+  // op banner
+  opTag.className = 'tag ' + st.op;
+  opTag.textContent = st.op.toUpperCase();
+  opWord.textContent = st.word ? `"${st.word}"` : '—';
+  if (st.result !== undefined) {
+    opResult.textContent = '→ ' + st.result;
+    opResult.className = 'result ' + (st.result ? 'ok' : 'bad');
+  } else {
+    opResult.textContent = '';
+    opResult.className = 'result';
+  }
+
+  // word strip
+  wordStrip.innerHTML = '<span class="label">Word:</span>';
+  if (st.word) {
+    for (let i = 0; i < st.word.length; i++) {
+      const ch = document.createElement('span');
+      ch.className = 'ch';
+      if (i === st.charIdx) ch.classList.add('cur');
+      else if (i < st.charIdx) ch.classList.add('done');
+      ch.textContent = st.word[i];
+      wordStrip.appendChild(ch);
+    }
+  }
+
+  // state cards
+  sOp.textContent = st.op === 'init' ? 'init' : `${st.op}("${st.word}")`;
+  sCursor.textContent = pathToString(st.cursorPath, snap);
+  if (st.charIdx >= 0 && st.charIdx < st.word.length) {
+    const c = st.word[st.charIdx];
+    sIdx.textContent = `'${c}' → ${c.charCodeAt(0) - 97}`;
+  } else {
+    sIdx.textContent = '—';
+  }
+
+  // tree
+  const positions = layoutTree(snap);
+  const cursorId = st.cursorPath[st.cursorPath.length - 1];
+  const visitedSet = new Set(st.cursorPath);
+
+  let svgNS = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '';
+
+  // edges
+  for (const id in snap) {
+    const n = snap[id];
+    if (n.parentId == null) continue;
+    const p = positions[n.parentId];
+    const c = positions[id];
+    const line = document.createElementNS(svgNS, 'line');
+    line.setAttribute('x1', p.x);
+    line.setAttribute('y1', p.y);
+    line.setAttribute('x2', c.x);
+    line.setAttribute('y2', c.y);
+    line.setAttribute('class', 'edge');
+    if (st.edgeActive && st.edgeActive.from == n.parentId && st.edgeActive.to == id) {
+      line.setAttribute('class', 'edge active');
+    } else if (visitedSet.has(+n.parentId) && visitedSet.has(+id)) {
+      line.setAttribute('class', 'edge active');
+    }
+    svg.appendChild(line);
+  }
+
+  // nodes
+  for (const id in snap) {
+    const n = snap[id];
+    const p = positions[id];
+    const circle = document.createElementNS(svgNS, 'circle');
+    circle.setAttribute('cx', p.x);
+    circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', 16);
+    let cls = 'node-circle';
+    if (+id === cursorId) cls += ' cursor';
+    else if (visitedSet.has(+id)) cls += ' visited';
+    if (st.createdNodeId === +id) cls += ' just-created';
+    if (n.isEnd) cls += ' isend';
+    circle.setAttribute('class', cls);
+    svg.appendChild(circle);
+
+    const txt = document.createElementNS(svgNS, 'text');
+    txt.setAttribute('x', p.x);
+    txt.setAttribute('y', p.y);
+    txt.setAttribute('class', n.char == null ? 'node-root-label' : 'node-label');
+    txt.textContent = n.char == null ? 'root' : n.char;
+    svg.appendChild(txt);
+
+    if (n.isEnd) {
+      const star = document.createElementNS(svgNS, 'text');
+      star.setAttribute('x', p.x + 18);
+      star.setAttribute('y', p.y - 14);
+      star.setAttribute('class', 'isend-badge');
+      star.textContent = '★';
+      svg.appendChild(star);
+    }
+  }
+
+  // log (rolling, last ~40 entries)
+  stepLabel.textContent = `${curStep + 1} / ${steps.length}`;
+  renderLog();
+}
+
+function renderLog() {
+  const start = Math.max(0, curStep - 40);
+  log.innerHTML = '';
+  for (let i = start; i <= curStep; i++) {
+    const s = steps[i];
+    const div = document.createElement('div');
+    div.className = 'entry' + (i < curStep ? ' muted' : '');
+    if (s.result === true) div.className = 'entry ok';
+    else if (s.result === false) div.className = 'entry bad';
+    else if (s.action === 'create') div.className = 'entry new';
+    div.textContent = `[${String(i + 1).padStart(3, ' ')}] ${s.note}`;
+    log.appendChild(div);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function next() {
+  if (curStep < steps.length - 1) {
+    curStep++;
+    renderStep();
+  } else {
+    stopPlay();
+  }
+}
+function prev() {
+  if (curStep > 0) {
+    curStep--;
+    renderStep();
+  }
+}
+function reset() {
+  stopPlay();
+  curStep = 0;
+  renderStep();
+}
+function play() {
+  if (playTimer) return stopPlay();
+  document.getElementById('btn-play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (curStep >= steps.length - 1) {
+      stopPlay();
+      return;
+    }
+    next();
+  }, 700);
+}
+function stopPlay() {
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+  document.getElementById('btn-play').textContent = '▶ Play';
+}
+
+document.getElementById('btn-prev').onclick = prev;
+document.getElementById('btn-next').onclick = next;
+document.getElementById('btn-play').onclick = play;
+document.getElementById('btn-reset').onclick = reset;
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') next();
+  else if (e.key === 'ArrowLeft') prev();
+  else if (e.key === ' ') { e.preventDefault(); play(); }
+});
+
+renderStep();
+</script>
+</body>
+</html>
