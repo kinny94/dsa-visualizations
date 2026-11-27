@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 632 — Smallest Range Covering Elements from K Lists</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111a2e;
+    --panel-2: #0f172a;
+    --border: #1f2a44;
+    --border-2: #273350;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --muted-2: #64748b;
+    --accent: #38bdf8;
+    --good: #34d399;
+    --warn: #fbbf24;
+    --purple: #a78bfa;
+    --pink: #f472b6;
+    --orange: #fb923c;
+    --list-0: #38bdf8;
+    --list-1: #f472b6;
+    --list-2: #34d399;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; height: 100vh; overflow: hidden; }
+  header { padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--panel-2); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: 0.3px; }
+  header .meta { font-size: 11px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+  main { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; padding: 10px; height: calc(100vh - 110px); }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow: auto; display: flex; flex-direction: column; }
+  .panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 0 0 10px 0; font-weight: 600; }
+  pre.code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; line-height: 1.52; margin: 0; white-space: pre; color: var(--text); }
+  pre.code .line { padding: 1px 6px; margin: 0; display: block; border-left: 3px solid transparent; transition: all 0.15s; }
+  pre.code .line.active { background: rgba(56, 189, 248, 0.14); border-left-color: var(--accent); color: #fff; }
+  pre.code .kw { color: #c084fc; }
+  pre.code .ty { color: #60a5fa; }
+  pre.code .fn { color: #fbbf24; }
+  pre.code .str { color: #86efac; }
+  pre.code .num { color: #f472b6; }
+  pre.code .cm { color: #475569; font-style: italic; }
+
+  .section { background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+  .section-title { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+
+  .lists-stack { display: flex; flex-direction: column; gap: 8px; }
+  .list-row { display: flex; align-items: center; gap: 8px; }
+  .list-label { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; min-width: 48px; }
+  .list-label.l0 { color: var(--list-0); }
+  .list-label.l1 { color: var(--list-1); }
+  .list-label.l2 { color: var(--list-2); }
+  .list-nodes { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; }
+  .node { min-width: 32px; height: 26px; padding: 0 5px; border-radius: 4px; background: var(--panel); border: 1.5px solid; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 11px; transition: all 0.2s; }
+  .node.l0 { border-color: var(--list-0); color: var(--list-0); }
+  .node.l1 { border-color: var(--list-1); color: var(--list-1); }
+  .node.l2 { border-color: var(--list-2); color: var(--list-2); }
+  .node.consumed { opacity: 0.25; filter: grayscale(100%); }
+  .node.in-heap { background: rgba(56,189,248,0.15); box-shadow: 0 0 0 2px rgba(56,189,248,0.4); }
+  .node.is-min { background: var(--warn); color: #0b1120 !important; border-color: var(--warn); box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.5); transform: scale(1.1); }
+  .node.is-max { background: var(--purple); color: #0b1120 !important; border-color: var(--purple); box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.5); transform: scale(1.1); }
+  .arrow { color: var(--muted-2); font-size: 11px; }
+
+  .heap-view { display: flex; justify-content: center; padding: 6px 0; min-height: 40px; }
+  .heap-row { display: flex; gap: 10px; }
+  .heap-empty { color: var(--muted-2); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-style: italic; }
+
+  .range-vis { position: relative; padding: 24px 10px 24px 10px; }
+  .range-track { position: relative; height: 6px; background: var(--border); border-radius: 3px; }
+  .range-current, .range-best { position: absolute; top: 0; height: 100%; border-radius: 3px; }
+  .range-current { background: var(--accent); opacity: 0.55; }
+  .range-best { background: var(--good); opacity: 0.85; height: 10px; top: -2px; }
+  .range-tick { position: absolute; top: 12px; transform: translateX(-50%); font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--muted-2); }
+  .range-marker { position: absolute; top: -4px; width: 14px; height: 14px; border-radius: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 700; }
+  .range-marker.min { background: var(--warn); color: #0b1120; }
+  .range-marker.max { background: var(--purple); color: #0b1120; }
+  .range-label { position: absolute; transform: translateX(-50%); font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 600; top: -20px; }
+  .range-label.min { color: var(--warn); }
+  .range-label.max { color: var(--purple); }
+
+  .step-log { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+  .step-log .entry { padding: 5px 8px; border-bottom: 1px dashed var(--border); display: grid; grid-template-columns: 24px 1fr; gap: 6px; align-items: baseline; font-size: 10px; line-height: 1.5; }
+  .step-log .entry.active { background: rgba(56,189,248,0.1); border-left: 2px solid var(--accent); padding-left: 6px; }
+  .step-log .entry.done { opacity: 0.55; }
+  .step-log .entry .num { color: var(--muted); font-size: 9px; }
+  .step-log .entry .body { color: var(--text); }
+  .step-log .entry .body .hi { color: var(--warn); font-weight: 600; }
+  .step-log .entry .body .ok { color: var(--good); font-weight: 600; }
+  .step-log .entry .body .mn { color: var(--purple); font-weight: 600; }
+
+  footer { padding: 10px 20px; border-top: 1px solid var(--border); background: var(--panel-2); display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; min-height: 60px; }
+  .description { font-size: 12px; color: var(--text); line-height: 1.5; font-family: 'JetBrains Mono', monospace; }
+  .description .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; background: rgba(167,139,250,0.2); color: var(--purple); font-size: 10px; font-weight: 700; margin-right: 6px; letter-spacing: 0.5px; }
+  .controls { display: flex; gap: 6px; align-items: center; }
+  .controls button { background: var(--panel); border: 1px solid var(--border-2); color: var(--text); padding: 6px 12px; font-size: 11px; border-radius: 5px; cursor: pointer; font-family: inherit; font-weight: 500; transition: all 0.15s; }
+  .controls button:hover:not(:disabled) { background: var(--accent); color: #0b1120; border-color: var(--accent); }
+  .controls button:disabled { opacity: 0.3; cursor: not-allowed; }
+  .controls .step-count { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); margin: 0 6px; min-width: 60px; text-align: center; }
+
+  .pill-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .pill-small { background: var(--panel); border: 1px solid var(--border-2); border-radius: 4px; padding: 3px 8px; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; display: inline-flex; gap: 5px; align-items: center; }
+  .pill-small .k { color: var(--muted); }
+  .pill-small .v { font-weight: 600; }
+  .pill-small.min .v { color: var(--warn); }
+  .pill-small.max .v { color: var(--purple); }
+  .pill-small.range .v { color: var(--accent); }
+  .pill-small.best .v { color: var(--good); }
+  .pill-small.width .v { color: var(--pink); }
+
+  .legend { display: flex; gap: 10px; align-items: center; font-size: 10px; color: var(--muted); font-family: 'JetBrains Mono', monospace; margin-top: 10px; flex-wrap: wrap; }
+  .legend .chip { display: inline-flex; align-items: center; gap: 4px; }
+  .legend .chip .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>LC 632 — Smallest Range Covering Elements from K Lists</h1>
+  <div class="meta">Min-heap frontier + eager max · O(N log k) time · O(k) space</div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Java</h2>
+    <pre class="code" id="code"><span class="line" data-ln="1"><span class="kw">public int</span>[] <span class="fn">smallestRange</span>(List&lt;List&lt;Integer&gt;&gt; nums) {</span>
+<span class="line" data-ln="2">    <span class="ty">int</span> k = nums.<span class="fn">size</span>();</span>
+<span class="line" data-ln="3">    PriorityQueue&lt;<span class="ty">int</span>[]&gt; heap = <span class="kw">new</span> PriorityQueue&lt;&gt;(</span>
+<span class="line" data-ln="4">        (a, b) -&gt; Integer.<span class="fn">compare</span>(a[<span class="num">0</span>], b[<span class="num">0</span>])</span>
+<span class="line" data-ln="5">    );</span>
+<span class="line" data-ln="6">    <span class="ty">int</span> max = Integer.MIN_VALUE;</span>
+<span class="line" data-ln="7">    <span class="kw">for</span> (<span class="ty">int</span> i = <span class="num">0</span>; i &lt; k; i++) {</span>
+<span class="line" data-ln="8">        <span class="ty">int</span> val = nums.<span class="fn">get</span>(i).<span class="fn">get</span>(<span class="num">0</span>);</span>
+<span class="line" data-ln="9">        heap.<span class="fn">offer</span>(<span class="kw">new int</span>[]{val, i, <span class="num">0</span>});</span>
+<span class="line" data-ln="10">        max = Math.<span class="fn">max</span>(max, val);</span>
+<span class="line" data-ln="11">    }</span>
+<span class="line" data-ln="12">    <span class="ty">int</span> bestLo = heap.<span class="fn">peek</span>()[<span class="num">0</span>], bestHi = max;</span>
+<span class="line" data-ln="13"> </span>
+<span class="line" data-ln="14">    <span class="kw">while</span> (<span class="kw">true</span>) {</span>
+<span class="line" data-ln="15">        <span class="ty">int</span>[] top = heap.<span class="fn">poll</span>();</span>
+<span class="line" data-ln="16">        <span class="ty">int</span> listId = top[<span class="num">1</span>], idx = top[<span class="num">2</span>];</span>
+<span class="line" data-ln="17">        <span class="kw">if</span> (idx + <span class="num">1</span> == nums.<span class="fn">get</span>(listId).<span class="fn">size</span>()) {</span>
+<span class="line" data-ln="18">            <span class="kw">break</span>;</span>
+<span class="line" data-ln="19">        }</span>
+<span class="line" data-ln="20">        <span class="ty">int</span> nextVal = nums.<span class="fn">get</span>(listId).<span class="fn">get</span>(idx + <span class="num">1</span>);</span>
+<span class="line" data-ln="21">        heap.<span class="fn">offer</span>(<span class="kw">new int</span>[]{nextVal, listId, idx + <span class="num">1</span>});</span>
+<span class="line" data-ln="22">        max = Math.<span class="fn">max</span>(max, nextVal);</span>
+<span class="line" data-ln="23">        <span class="ty">int</span> currLo = heap.<span class="fn">peek</span>()[<span class="num">0</span>];</span>
+<span class="line" data-ln="24">        <span class="kw">if</span> (max - currLo &lt; bestHi - bestLo) {</span>
+<span class="line" data-ln="25">            bestLo = currLo; bestHi = max;</span>
+<span class="line" data-ln="26">        }</span>
+<span class="line" data-ln="27">    }</span>
+<span class="line" data-ln="28">    <span class="kw">return new int</span>[]{bestLo, bestHi};</span>
+<span class="line" data-ln="29">}</span></pre>
+    <div class="legend">
+      <div class="chip"><span class="sw" style="border-color: var(--list-0); color: var(--list-0);"></span>list 0</div>
+      <div class="chip"><span class="sw" style="border-color: var(--list-1); color: var(--list-1);"></span>list 1</div>
+      <div class="chip"><span class="sw" style="border-color: var(--list-2); color: var(--list-2);"></span>list 2</div>
+      <div class="chip"><span class="sw" style="background: var(--warn); border-color: var(--warn);"></span>min</div>
+      <div class="chip"><span class="sw" style="background: var(--purple); border-color: var(--purple);"></span>max</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Lists · Frontier · Range</h2>
+
+    <div class="section">
+      <div class="section-title">Input Lists (nodes in the current heap are highlighted)</div>
+      <div class="lists-stack" id="lists-stack"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Min-Heap (sorted view, min = frontier's min)</div>
+      <div class="heap-view" id="heap-view"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Range on number line (0..30)</div>
+      <div class="pill-row">
+        <div class="pill-small min"><span class="k">min</span><span class="v" id="pill-min">—</span></div>
+        <div class="pill-small max"><span class="k">max</span><span class="v" id="pill-max">—</span></div>
+        <div class="pill-small range"><span class="k">curr range</span><span class="v" id="pill-range">—</span></div>
+        <div class="pill-small width"><span class="k">width</span><span class="v" id="pill-width">—</span></div>
+        <div class="pill-small best"><span class="k">best</span><span class="v" id="pill-best">—</span></div>
+      </div>
+      <div class="range-vis">
+        <div class="range-track" id="range-track">
+          <div class="range-best" id="range-best"></div>
+          <div class="range-current" id="range-current"></div>
+          <div class="range-marker min" id="range-min">m</div>
+          <div class="range-marker max" id="range-max">M</div>
+          <div class="range-label min" id="range-min-lbl">min</div>
+          <div class="range-label max" id="range-max-lbl">max</div>
+        </div>
+        <div id="range-ticks"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Step log</h2>
+    <div class="step-log" id="step-log"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="description">
+    <span class="tag" id="phase-tag">INIT</span>
+    <span id="step-desc">Press Next to begin. lists = [[4,10,15,24,26], [0,9,12,20], [5,18,22,30]]. Expected: [20, 24].</span>
+  </div>
+  <div class="controls">
+    <button id="btn-reset">⟲ Reset</button>
+    <button id="btn-prev">← Prev</button>
+    <button id="btn-next">Next →</button>
+    <button id="btn-play">▶ Play</button>
+    <span class="step-count" id="step-count">0 / 0</span>
+  </div>
+</footer>
+
+<script>
+'use strict';
+
+const rawLists = [[4,10,15,24,26], [0,9,12,20], [5,18,22,30]];
+const K = rawLists.length;
+const AXIS_MIN = 0, AXIS_MAX = 30;
+
+function buildSteps() {
+  const steps = [];
+  const headIdx = Array(K).fill(0); // current idx of head in each list
+  // consumed: boolean per node per list — "already popped from heap"
+  const consumed = rawLists.map(l => Array(l.length).fill(false));
+  // inHeap: boolean per node per list — "currently in heap"
+  const inHeap = rawLists.map(l => Array(l.length).fill(false));
+  let heap = []; // [{val, listId, idx}]
+  let max = -Infinity;
+  const log = [];
+  let bestLo = null, bestHi = null;
+
+  function snapshot(extra) {
+    return {
+      ln: extra.ln,
+      phase: extra.phase,
+      desc: extra.desc,
+      consumed: consumed.map(a => a.slice()),
+      inHeap: inHeap.map(a => a.slice()),
+      heap: heap.slice(),
+      max,
+      bestLo,
+      bestHi,
+      log: log.slice(),
+      activeLog: extra.activeLog ?? log.length - 1,
+      activePop: extra.activePop ?? null,
+      activePush: extra.activePush ?? null,
+      done: extra.done || false,
+    };
+  }
+
+  function sortHeap() { heap.sort((a, b) => a.val - b.val); }
+
+  log.push('Start.');
+  steps.push(snapshot({ ln: 1, phase: 'INIT', desc: 'lists = [[4,10,15,24,26], [0,9,12,20], [5,18,22,30]]. Target: smallest range covering at least one element from each list.' }));
+
+  // Seeding
+  for (let i = 0; i < K; i++) {
+    const val = rawLists[i][0];
+    heap.push({ val, listId: i, idx: 0 });
+    inHeap[i][0] = true;
+    sortHeap();
+    max = Math.max(max, val);
+    log.push(`Seed list ${i}: push ${val}. max = ${max}.`);
+    steps.push(snapshot({
+      ln: 9,
+      phase: 'SEED',
+      desc: `Push head of list ${i} (${val}). Heap = {${heap.map(h => h.val).join(', ')}}. max = ${max}.`,
+      activePush: { listId: i, idx: 0 },
+    }));
+  }
+
+  bestLo = heap[0].val;
+  bestHi = max;
+  log.push(`Initial range: [${bestLo}, ${bestHi}], width = ${bestHi - bestLo}.`);
+  steps.push(snapshot({
+    ln: 12,
+    phase: 'SEED DONE',
+    desc: `All lists seeded. Current frontier: {${heap.map(h => h.val).join(', ')}}. Initial range = [${bestLo}, ${bestHi}], width = ${bestHi - bestLo}. This is our starting best.`,
+  }));
+
+  // Main loop
+  while (true) {
+    const top = heap[0];
+    steps.push(snapshot({
+      ln: 14,
+      phase: 'ITER',
+      desc: `heap.peek() = ${top.val} (list ${top.listId}). This is the current frontier's min.`,
+      activePop: { listId: top.listId, idx: top.idx },
+    }));
+
+    const popped = heap.shift();
+    sortHeap();
+    consumed[popped.listId][popped.idx] = true;
+    inHeap[popped.listId][popped.idx] = false;
+    log.push(`Pop ${popped.val} (list ${popped.listId}).`);
+    steps.push(snapshot({
+      ln: 15,
+      phase: 'POP',
+      desc: `Poll min: ${popped.val} from list ${popped.listId} at idx ${popped.idx}. Heap size now ${heap.length}.`,
+      activePop: { listId: popped.listId, idx: popped.idx },
+    }));
+
+    const nextIdx = popped.idx + 1;
+    const hasNext = nextIdx < rawLists[popped.listId].length;
+
+    steps.push(snapshot({
+      ln: 17,
+      phase: 'CHECK NEXT',
+      desc: hasNext
+        ? `List ${popped.listId} has a next element: ${rawLists[popped.listId][nextIdx]}. Push it.`
+        : `List ${popped.listId} is exhausted. We can no longer cover it, so break.`,
+    }));
+
+    if (!hasNext) {
+      log.push(`List ${popped.listId} exhausted → break.`);
+      steps.push(snapshot({ ln: 18, phase: 'BREAK', desc: `break out of loop.` }));
+      break;
+    }
+
+    const nextVal = rawLists[popped.listId][nextIdx];
+    heap.push({ val: nextVal, listId: popped.listId, idx: nextIdx });
+    inHeap[popped.listId][nextIdx] = true;
+    sortHeap();
+    const oldMax = max;
+    max = Math.max(max, nextVal);
+    log.push(`Push ${nextVal} (list ${popped.listId}). max ${oldMax === max ? 'stays ' + max : 'updates ' + oldMax + ' → ' + max}.`);
+    steps.push(snapshot({
+      ln: 21,
+      phase: 'PUSH',
+      desc: `Push ${nextVal} (list ${popped.listId}). Heap = {${heap.map(h => h.val).join(', ')}}. max ${oldMax === max ? 'stays ' + max : 'updated: ' + oldMax + ' → ' + max}.`,
+      activePush: { listId: popped.listId, idx: nextIdx },
+    }));
+
+    const currLo = heap[0].val;
+    const currHi = max;
+    const width = currHi - currLo;
+    const bestWidth = bestHi - bestLo;
+    const improved = width < bestWidth;
+    log.push(`range = [${currLo}, ${currHi}], width = ${width}. ${improved ? 'BETTER ✓' : 'not better'}.`);
+    steps.push(snapshot({
+      ln: 24,
+      phase: 'EVALUATE',
+      desc: `Current range = [${currLo}, ${currHi}], width = ${width}. Best so far = [${bestLo}, ${bestHi}], width = ${bestWidth}. ${improved ? 'UPDATE best →' : 'Keep best.'}`,
+    }));
+
+    if (improved) {
+      bestLo = currLo;
+      bestHi = currHi;
+      log.push(`best ← [${bestLo}, ${bestHi}].`);
+      steps.push(snapshot({
+        ln: 25,
+        phase: 'UPDATE BEST',
+        desc: `Update best = [${bestLo}, ${bestHi}].`,
+      }));
+    }
+  }
+
+  steps.push(snapshot({
+    ln: 28,
+    phase: 'DONE',
+    desc: `Return [${bestLo}, ${bestHi}]. ✓`,
+    done: true,
+  }));
+
+  return steps;
+}
+
+const steps = buildSteps();
+
+function render(idx) {
+  const s = steps[idx];
+
+  // Code highlight
+  document.querySelectorAll('pre.code .line').forEach(el => {
+    el.classList.toggle('active', Number(el.dataset.ln) === s.ln);
+  });
+
+  // Phase + desc
+  document.getElementById('phase-tag').textContent = s.phase;
+  document.getElementById('step-desc').textContent = s.desc;
+
+  // Lists
+  const listsRoot = document.getElementById('lists-stack');
+  listsRoot.innerHTML = '';
+  for (let i = 0; i < K; i++) {
+    const row = document.createElement('div');
+    row.className = 'list-row';
+    const lbl = document.createElement('div');
+    lbl.className = `list-label l${i}`;
+    lbl.textContent = `list ${i}`;
+    row.appendChild(lbl);
+    const nodes = document.createElement('div');
+    nodes.className = 'list-nodes';
+    for (let j = 0; j < rawLists[i].length; j++) {
+      const nd = document.createElement('div');
+      nd.className = `node l${i}`;
+      if (s.consumed[i][j]) nd.classList.add('consumed');
+      if (s.inHeap[i][j]) nd.classList.add('in-heap');
+      // min/max highlights among in-heap nodes
+      if (s.inHeap[i][j]) {
+        if (s.heap.length > 0 && s.heap[0].listId === i && s.heap[0].idx === j) nd.classList.add('is-min');
+        if (rawLists[i][j] === s.max && !nd.classList.contains('is-min')) nd.classList.add('is-max');
+      }
+      if (s.activePop && s.activePop.listId === i && s.activePop.idx === j) nd.classList.add('is-min');
+      if (s.activePush && s.activePush.listId === i && s.activePush.idx === j) nd.classList.add('is-max');
+      nd.textContent = rawLists[i][j];
+      nodes.appendChild(nd);
+      if (j < rawLists[i].length - 1) {
+        const arr = document.createElement('div');
+        arr.className = 'arrow';
+        arr.textContent = '→';
+        nodes.appendChild(arr);
+      }
+    }
+    row.appendChild(nodes);
+    listsRoot.appendChild(row);
+  }
+
+  // Heap
+  const heapRoot = document.getElementById('heap-view');
+  heapRoot.innerHTML = '';
+  if (s.heap.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'heap-empty';
+    empty.textContent = '(empty)';
+    heapRoot.appendChild(empty);
+  } else {
+    const row = document.createElement('div');
+    row.className = 'heap-row';
+    s.heap.forEach((h, i) => {
+      const nd = document.createElement('div');
+      nd.className = `node l${h.listId}`;
+      if (i === 0) nd.classList.add('is-min');
+      if (h.val === s.max && i !== 0) nd.classList.add('is-max');
+      nd.textContent = h.val;
+      row.appendChild(nd);
+    });
+    heapRoot.appendChild(row);
+  }
+
+  // Pills
+  const min = s.heap.length ? s.heap[0].val : null;
+  document.getElementById('pill-min').textContent = min ?? '—';
+  document.getElementById('pill-max').textContent = isFinite(s.max) ? s.max : '—';
+  if (min != null && isFinite(s.max)) {
+    document.getElementById('pill-range').textContent = `[${min}, ${s.max}]`;
+    document.getElementById('pill-width').textContent = (s.max - min);
+  } else {
+    document.getElementById('pill-range').textContent = '—';
+    document.getElementById('pill-width').textContent = '—';
+  }
+  if (s.bestLo != null) {
+    document.getElementById('pill-best').textContent = `[${s.bestLo}, ${s.bestHi}] (w=${s.bestHi - s.bestLo})`;
+  } else {
+    document.getElementById('pill-best').textContent = '—';
+  }
+
+  // Number line
+  function pct(v) { return ((v - AXIS_MIN) / (AXIS_MAX - AXIS_MIN)) * 100; }
+  const bestEl = document.getElementById('range-best');
+  const currEl = document.getElementById('range-current');
+  const minMk = document.getElementById('range-min');
+  const maxMk = document.getElementById('range-max');
+  const minLbl = document.getElementById('range-min-lbl');
+  const maxLbl = document.getElementById('range-max-lbl');
+
+  if (s.bestLo != null) {
+    bestEl.style.left = pct(s.bestLo) + '%';
+    bestEl.style.width = (pct(s.bestHi) - pct(s.bestLo)) + '%';
+    bestEl.style.display = '';
+  } else {
+    bestEl.style.display = 'none';
+  }
+  if (min != null && isFinite(s.max)) {
+    currEl.style.left = pct(min) + '%';
+    currEl.style.width = (pct(s.max) - pct(min)) + '%';
+    currEl.style.display = '';
+    minMk.style.left = pct(min) + '%';
+    maxMk.style.left = pct(s.max) + '%';
+    minLbl.style.left = pct(min) + '%';
+    minLbl.textContent = `${min}`;
+    maxLbl.style.left = pct(s.max) + '%';
+    maxLbl.textContent = `${s.max}`;
+    minMk.style.display = '';
+    maxMk.style.display = '';
+    minLbl.style.display = '';
+    maxLbl.style.display = '';
+  } else {
+    currEl.style.display = 'none';
+    minMk.style.display = 'none';
+    maxMk.style.display = 'none';
+    minLbl.style.display = 'none';
+    maxLbl.style.display = 'none';
+  }
+
+  // Log
+  const logRoot = document.getElementById('step-log');
+  logRoot.innerHTML = '';
+  s.log.forEach((entry, i) => {
+    const el = document.createElement('div');
+    el.className = 'entry';
+    if (i === s.activeLog) el.classList.add('active');
+    else el.classList.add('done');
+    el.innerHTML = `<div class="num">#${i + 1}</div><div class="body">${entry.replace(/BETTER ✓/g, '<span class="ok">BETTER ✓</span>').replace(/break/g, '<span class="mn">break</span>')}</div>`;
+    logRoot.appendChild(el);
+  });
+  const active = logRoot.querySelector('.entry.active');
+  if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+  // Counter
+  document.getElementById('step-count').textContent = `${idx + 1} / ${steps.length}`;
+  document.getElementById('btn-prev').disabled = idx === 0;
+  document.getElementById('btn-next').disabled = idx === steps.length - 1;
+}
+
+let curr = 0;
+let playing = false;
+let playTimer = null;
+
+function next() { if (curr < steps.length - 1) { curr++; render(curr); } else { stopPlay(); } }
+function prev() { if (curr > 0) { curr--; render(curr); } }
+function reset() { stopPlay(); curr = 0; render(curr); }
+function startPlay() {
+  playing = true;
+  document.getElementById('btn-play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => { next(); if (curr === steps.length - 1) stopPlay(); }, 850);
+}
+function stopPlay() {
+  playing = false;
+  document.getElementById('btn-play').textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+function togglePlay() { if (playing) stopPlay(); else startPlay(); }
+
+document.getElementById('btn-next').addEventListener('click', () => { stopPlay(); next(); });
+document.getElementById('btn-prev').addEventListener('click', () => { stopPlay(); prev(); });
+document.getElementById('btn-reset').addEventListener('click', reset);
+document.getElementById('btn-play').addEventListener('click', togglePlay);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { stopPlay(); next(); }
+  else if (e.key === 'ArrowLeft') { stopPlay(); prev(); }
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+// Add axis ticks
+const ticksRoot = document.getElementById('range-ticks');
+for (let v = 0; v <= 30; v += 5) {
+  const t = document.createElement('div');
+  t.className = 'range-tick';
+  t.style.left = ((v / 30) * 100) + '%';
+  t.textContent = v;
+  ticksRoot.appendChild(t);
+}
+
+render(0);
+</script>
+</body>
+</html>
