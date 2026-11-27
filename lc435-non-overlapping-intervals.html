@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 435 · Non-overlapping Intervals · Sort by End + Greedy</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657; --yellow: #d29922; --purple: #bc8cff;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.55rem 0.9rem; gap: 0.45rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.0rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.75rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.75rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 8px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-line { background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+  .legend .sw-pending { background: rgba(255,255,255,0.05); border-color: var(--fg-muted); }
+  .legend .sw-curr { background: rgba(255,166,87,0.22); border-color: var(--orange); }
+  .legend .sw-kept { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .legend .sw-rm { background: rgba(248,81,73,0.2); border-color: var(--red); }
+  main.stage { display: grid; grid-template-columns: 1.1fr 1.3fr 0.8fr; gap: 0.55rem; min-height: 0; }
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.5rem 0.65rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.3rem; font-size: 0.7rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.68rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .k { color: var(--accent); } pre.code .f { color: var(--purple); }
+  pre.code .s { color: var(--green); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px; transition: all 0.25s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); }
+
+  .mid { display: flex; flex-direction: column; gap: 0.6rem; justify-content: center; flex: 1; padding: 0.3rem; min-height: 0; }
+  .timeline { position: relative; background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.8rem; }
+  .timeline .tl-label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; display: flex; justify-content: space-between; }
+  .axis { position: relative; height: 24px; margin: 0.2rem 0 0.4rem; }
+  .axis-line { position: absolute; left: 0; right: 0; top: 12px; height: 1px; background: var(--border); }
+  .axis .tick { position: absolute; top: 8px; width: 1px; height: 8px; background: var(--fg-muted); }
+  .axis .label { position: absolute; top: 18px; font-family: monospace; font-size: 0.56rem;
+    color: var(--fg-muted); transform: translateX(-50%); }
+  .axis .marker { position: absolute; top: 2px; bottom: 2px; width: 2px; background: var(--purple);
+    box-shadow: 0 0 8px rgba(188,140,255,0.6); transition: left 0.35s; }
+  .axis .marker-label { position: absolute; top: -14px; transform: translateX(-50%);
+    font-family: monospace; font-size: 0.6rem; color: var(--purple); font-weight: 700; white-space: nowrap; }
+  .rows { position: relative; min-height: 18px; }
+  .row { position: relative; height: 24px; margin-bottom: 4px; }
+  .bar { position: absolute; top: 4px; height: 16px; border-radius: 3px; border: 1.5px solid; transition: all 0.4s;
+    display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.6rem; color: var(--fg); }
+  .bar.pending { background: rgba(255,255,255,0.04); border-color: var(--fg-muted); opacity: 0.6; }
+  .bar.curr { background: rgba(255,166,87,0.22); border-color: var(--orange); font-weight: 700; transform: translateY(-1px); box-shadow: 0 0 8px rgba(255,166,87,0.3); }
+  .bar.kept { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .bar.removed { background: rgba(248,81,73,0.18); border-color: var(--red); opacity: 0.55;
+    text-decoration: line-through; }
+
+  .state-card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.7rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+  .state-card .grp { display: flex; flex-direction: column; gap: 2px; }
+  .state-card .lbl { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .state-card .val { font-family: monospace; font-size: 0.9rem; }
+  .state-card .val .pur { color: var(--purple); }
+  .state-card .val .org { color: var(--orange); }
+  .state-card .flag { font-size: 0.68rem; padding: 2px 10px; border-radius: 4px; font-family: monospace; font-weight: 700; }
+  .flag.keep { background: rgba(63,185,80,0.18); color: var(--green); border: 1px solid var(--green); }
+  .flag.rm { background: rgba(248,81,73,0.18); color: var(--red); border: 1px solid var(--red); }
+  .flag.open { background: rgba(255,255,255,0.05); color: var(--fg-muted); border: 1px solid var(--border); }
+
+  .right { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.45rem 0.55rem; }
+  .card .label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .card .val { font-family: monospace; font-size: 0.95rem; color: var(--accent); margin-top: 2px; }
+  .output { flex: 1; overflow-y: auto; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .output .lbl { font-size: 0.58rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+  .output .out-list { display: flex; flex-direction: column; gap: 4px; }
+  .out-item { padding: 0.35rem 0.55rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    font-family: monospace; font-size: 0.78rem; color: var(--fg); transition: all 0.3s; }
+  .out-item.kept { border-color: var(--green); background: rgba(63,185,80,0.14); }
+  .out-item.rm { border-color: var(--red); background: rgba(248,81,73,0.12); text-decoration: line-through; opacity: 0.7; }
+  .out-item.fresh { transform: scale(1.03); }
+
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.55rem; align-items: center; }
+  .log { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.45rem 0.7rem; font-family: monospace; font-size: 0.74rem; min-height: 2.2rem; display: flex; align-items: center; }
+  .log .hl { color: var(--orange); } .log .gh { color: var(--green); }
+  .log .nl { color: var(--red); } .log .ps { color: var(--accent); } .log .p { color: var(--purple); }
+  .controls { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+  .controls button { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.32rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.73rem; font-family: inherit; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .speed { color: var(--fg-dim); font-size: 0.68rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); padding: 0.18rem; font-size: 0.7rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.7rem; margin-left: 0.4rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 435 · Non-overlapping Intervals · Sort by End + Greedy</h1>
+    <div class="sub">intervals = <code>[[1,2],[2,3],[3,4],[1,3]]</code> · sort by <code>end</code> ASC, keep if <code>start ≥ lastEnd</code> else remove</div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> current code line</span>
+    <span class="chip"><span class="swatch sw-pending"></span> pending</span>
+    <span class="chip"><span class="swatch sw-curr"></span> curr (testing)</span>
+    <span class="chip"><span class="swatch sw-kept"></span> kept</span>
+    <span class="chip"><span class="swatch sw-rm"></span> removed</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public</span> <span class="k">int</span> <span class="f">eraseOverlapIntervals</span>(<span class="k">int</span>[][] intervals) {</span>
+<span class="line" id="l-sort">    Arrays.sort(intervals, (a, b) -&gt; Integer.compare(a[1], b[1]));</span>
+<span class="line" id="l-count">    <span class="k">int</span> count = 0;</span>
+<span class="line" id="l-last">    <span class="k">int</span> lastEnd = Integer.MIN_VALUE;</span>
+<span class="line" id="l-for">    <span class="k">for</span> (<span class="k">int</span>[] iv : intervals) {</span>
+<span class="line" id="l-if">        <span class="k">if</span> (iv[0] &gt;= lastEnd) {</span>
+<span class="line" id="l-keep">            lastEnd = iv[1];</span>
+<span class="line" id="l-else">        } <span class="k">else</span> {</span>
+<span class="line" id="l-rm">            count++;</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line" id="l-ret">    <span class="k">return</span> count;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Interval timeline</h2>
+    <div class="mid">
+      <div class="timeline">
+        <div class="tl-label"><span>INPUT order</span><span data-role="pre-sort-label">(unsorted)</span></div>
+        <div class="axis" data-role="axis-input"></div>
+        <div class="rows" data-role="rows-input"></div>
+      </div>
+      <div class="state-card">
+        <div class="grp"><span class="lbl">curr</span><span class="val"><span class="org" data-role="v-curr">—</span></span></div>
+        <div class="grp"><span class="lbl">lastEnd</span><span class="val"><span class="pur" data-role="v-last">—∞</span></span></div>
+        <div class="flag open" data-role="flag">—</div>
+      </div>
+      <div class="timeline">
+        <div class="tl-label"><span>SORTED by end ASC (walk)</span><span data-role="step-pos">—</span></div>
+        <div class="axis" data-role="axis-sorted"></div>
+        <div class="rows" data-role="rows-sorted"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>State &amp; decisions</h2>
+    <div class="cards">
+      <div class="card"><div class="label">count (removed)</div><div class="val" data-role="v-count">0</div></div>
+      <div class="card"><div class="label">kept</div><div class="val" data-role="v-kept">0</div></div>
+    </div>
+    <div class="output">
+      <div class="lbl">per-interval decisions</div>
+      <div class="out-list" data-role="out"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+const RAW = [[1,2],[2,3],[3,4],[1,3]];
+const SORTED = RAW.slice().sort((a, b) => a[1] - b[1]);
+// For ties on end, SORTED above uses Array.prototype.sort stability (TimSort) which keeps input order.
+// RAW indices 1 and 3 both have end=3; stable sort keeps [2,3] before [1,3].
+const N = SORTED.length;
+
+const AX_MIN = 0, AX_MAX = 5;
+function pct(x) { return ((x - AX_MIN) / (AX_MAX - AX_MIN)) * 100; }
+
+const frames = [];
+let decisions = new Array(N).fill(null); // 'keep' | 'remove' per SORTED index
+let count = 0;
+let lastEnd = -Infinity;          // kept as symbolic; renderer shows "−∞" until updated
+let currIdx = -1;                 // index into SORTED currently under test
+let flagState = 'open';           // 'keep' | 'rm' | 'open'
+let justUpdatedLast = false;      // flash marker
+
+function snap(log, codeLine = null) {
+  frames.push({
+    decisions: decisions.slice(),
+    count, lastEnd,
+    currIdx,
+    flag: flagState,
+    justUpdatedLast,
+    log, codeLine,
+  });
+}
+
+snap(`Initial state. Input RAW: [${RAW.map(r => '[' + r.join(',') + ']').join(', ')}]. Sorting by end ASC.`, "l-sort");
+snap(`After sort: [${SORTED.map(r => '[' + r.join(',') + ']').join(', ')}] (ends 2, 3, 3, 4).`, "l-sort");
+snap(`<span class="gh">count = 0</span>, <span class="p">lastEnd = Integer.MIN_VALUE</span> (shown as −∞).`, "l-last");
+
+for (let k = 0; k < N; k++) {
+  currIdx = k;
+  flagState = 'open';
+  justUpdatedLast = false;
+  const iv = SORTED[k];
+  const prevLast = lastEnd === -Infinity ? '−∞' : lastEnd;
+  snap(`<span class="hl">iv = [${iv[0]},${iv[1]}]</span>. Compare iv[0] = ${iv[0]} vs lastEnd = ${prevLast}.`, "l-for");
+
+  if (iv[0] >= lastEnd) {
+    flagState = 'keep';
+    decisions[k] = 'keep';
+    snap(`<span class="gh">${iv[0]} &ge; ${prevLast}</span> → <span class="gh">KEEP</span>. Update lastEnd.`, "l-if");
+    lastEnd = iv[1];
+    justUpdatedLast = true;
+    snap(`<span class="gh">lastEnd = iv[1] = ${iv[1]}</span>.`, "l-keep");
+  } else {
+    flagState = 'rm';
+    decisions[k] = 'remove';
+    snap(`<span class="nl">${iv[0]} &lt; ${prevLast}</span> → overlaps with last kept → <span class="nl">REMOVE</span>.`, "l-if");
+    count++;
+    snap(`<span class="nl">count++ → count = ${count}</span>. lastEnd unchanged.`, "l-rm");
+  }
+}
+
+currIdx = -1;
+flagState = 'open';
+justUpdatedLast = false;
+snap(`<span class="gh">Done.</span> return count = <span class="gh">${count}</span>.`, "l-ret");
+
+// ====== Renderers ======
+function renderAxis(el) {
+  el.innerHTML = '';
+  const line = document.createElement('div'); line.className = 'axis-line';
+  el.appendChild(line);
+  for (let v = AX_MIN; v <= AX_MAX; v += 1) {
+    const t = document.createElement('div'); t.className = 'tick';
+    t.style.left = pct(v) + '%';
+    el.appendChild(t);
+    const l = document.createElement('div'); l.className = 'label';
+    l.style.left = pct(v) + '%';
+    l.textContent = v;
+    el.appendChild(l);
+  }
+}
+
+function renderBar(row, interval, cls, labelText) {
+  const bar = document.createElement('div');
+  bar.className = 'bar ' + cls;
+  bar.style.left = pct(interval[0]) + '%';
+  bar.style.width = Math.max(pct(interval[1]) - pct(interval[0]), 3) + '%';
+  bar.textContent = labelText || `[${interval[0]},${interval[1]}]`;
+  row.appendChild(bar);
+}
+
+function renderAll(f) {
+  // input (RAW) order
+  const rowsIn = document.querySelector('[data-role="rows-input"]');
+  rowsIn.innerHTML = '';
+  RAW.forEach((iv, idx) => {
+    const r = document.createElement('div'); r.className = 'row';
+    // find its index in SORTED for state lookup
+    // (SORTED is a different ordering; same ref might be different object after sort because we used .slice())
+    // simpler: match by value equality on both fields
+    let sIdx = -1;
+    for (let k = 0; k < N; k++) {
+      if (SORTED[k][0] === iv[0] && SORTED[k][1] === iv[1]) {
+        // careful about duplicates — but for this input no duplicates
+        if (SORTED[k].__used__ !== true) {
+          sIdx = k;
+          break;
+        }
+      }
+    }
+    const dec = sIdx >= 0 ? f.decisions[sIdx] : null;
+    let cls = 'pending';
+    if (f.currIdx === sIdx) { cls = 'curr'; }
+    else if (dec === 'keep') { cls = 'kept'; }
+    else if (dec === 'remove') { cls = 'removed'; }
+    renderBar(r, iv, cls);
+    rowsIn.appendChild(r);
+  });
+
+  // sorted walk order
+  const rowsS = document.querySelector('[data-role="rows-sorted"]');
+  rowsS.innerHTML = '';
+  SORTED.forEach((iv, idx) => {
+    const r = document.createElement('div'); r.className = 'row';
+    let cls = 'pending';
+    if (f.currIdx === idx) { cls = 'curr'; }
+    else if (f.decisions[idx] === 'keep') { cls = 'kept'; }
+    else if (f.decisions[idx] === 'remove') { cls = 'removed'; }
+    renderBar(r, iv, cls);
+    rowsS.appendChild(r);
+  });
+
+  // lastEnd marker on sorted axis
+  const axisS = document.querySelector('[data-role="axis-sorted"]');
+  // remove any existing marker
+  axisS.querySelectorAll('.marker, .marker-label').forEach(e => e.remove());
+  if (f.lastEnd !== -Infinity && f.lastEnd >= AX_MIN && f.lastEnd <= AX_MAX) {
+    const m = document.createElement('div'); m.className = 'marker';
+    m.style.left = pct(f.lastEnd) + '%';
+    axisS.appendChild(m);
+    const ml = document.createElement('div'); ml.className = 'marker-label';
+    ml.style.left = pct(f.lastEnd) + '%';
+    ml.textContent = `lastEnd=${f.lastEnd}`;
+    axisS.appendChild(ml);
+  }
+
+  // state card
+  const vCurr = document.querySelector('[data-role="v-curr"]');
+  if (f.currIdx >= 0) {
+    vCurr.textContent = `[${SORTED[f.currIdx][0]}, ${SORTED[f.currIdx][1]}]`;
+  } else {
+    vCurr.textContent = '—';
+  }
+  document.querySelector('[data-role="v-last"]').textContent = f.lastEnd === -Infinity ? '−∞' : f.lastEnd;
+  const flag = document.querySelector('[data-role="flag"]');
+  flag.className = 'flag ' + f.flag;
+  if (f.flag === 'keep') { flag.textContent = 'KEEP → update lastEnd'; }
+  else if (f.flag === 'rm') { flag.textContent = 'REMOVE → count++'; }
+  else { flag.textContent = 'standby'; }
+
+  document.querySelector('[data-role="v-count"]').textContent = f.count;
+  const kept = f.decisions.filter(d => d === 'keep').length;
+  document.querySelector('[data-role="v-kept"]').textContent = kept;
+
+  document.querySelector('[data-role="step-pos"]').textContent =
+    f.currIdx >= 0 ? `i = ${f.currIdx}` : '(done)';
+
+  // decisions list
+  const out = document.querySelector('[data-role="out"]');
+  out.innerHTML = '';
+  SORTED.forEach((iv, idx) => {
+    const it = document.createElement('div'); it.className = 'out-item';
+    it.textContent = `[${iv[0]}, ${iv[1]}] — ${f.decisions[idx] ? f.decisions[idx].toUpperCase() : 'pending'}`;
+    if (f.decisions[idx] === 'keep') { it.classList.add('kept'); }
+    if (f.decisions[idx] === 'remove') { it.classList.add('rm'); }
+    if (idx === f.currIdx) { it.classList.add('fresh'); }
+    out.appendChild(it);
+  });
+}
+
+function highlightCode(id) {
+  document.querySelectorAll('pre.code .line.active').forEach(el => el.classList.remove('active'));
+  if (id) { document.getElementById(id)?.classList.add('active'); }
+}
+
+class Engine {
+  constructor() {
+    this.i = 0; this.playing = false; this.interval = null;
+    this.speed = parseInt(document.querySelector('[data-act="speed"]').value, 10);
+    document.querySelector('[data-act="next"]').onclick = () => this.step(1);
+    document.querySelector('[data-act="prev"]').onclick = () => this.step(-1);
+    document.querySelector('[data-act="reset"]').onclick = () => { this.pause(); this.i = 0; this.render(); };
+    this.playBtn = document.querySelector('[data-act="play"]');
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+      this.speed = parseInt(e.target.value, 10);
+      if (this.playing) { this.pause(); this.play(); }
+    });
+    this.counter = document.querySelector('[data-role="counter"]');
+    renderAxis(document.querySelector('[data-role="axis-input"]'));
+    renderAxis(document.querySelector('[data-role="axis-sorted"]'));
+    this.render();
+  }
+  step(d) { const n = this.i + d; if (n < 0 || n >= frames.length) { return; } this.i = n; this.render(); }
+  play() {
+    if (this.i >= frames.length - 1) { this.i = 0; }
+    this.playing = true; this.playBtn.textContent = '❚❚ Pause';
+    this.interval = setInterval(() => {
+      if (this.i >= frames.length - 1) { this.pause(); return; }
+      this.i++; this.render();
+    }, this.speed);
+  }
+  pause() { this.playing = false; this.playBtn.textContent = '▶ Play';
+    if (this.interval) { clearInterval(this.interval); this.interval = null; } }
+  render() {
+    const f = frames[this.i];
+    renderAll(f);
+    document.querySelector('[data-role="log"]').innerHTML = f.log;
+    highlightCode(f.codeLine);
+    this.counter.textContent = `step ${this.i} / ${frames.length - 1}`;
+  }
+}
+window.addEventListener('load', () => { new Engine(); });
+</script>
+</body>
+</html>
