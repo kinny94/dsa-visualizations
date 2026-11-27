@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 253 · Meeting Rooms II · Min-Heap of End Times</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657; --yellow: #d29922; --purple: #bc8cff; --cyan: #39d2c7;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.55rem 0.9rem; gap: 0.45rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.0rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.75rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.75rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 8px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-line { background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+  .legend .sw-pending { background: rgba(255,255,255,0.05); border-color: var(--fg-muted); }
+  .legend .sw-curr { background: rgba(255,166,87,0.25); border-color: var(--orange); }
+  .legend .sw-room1 { background: rgba(63,185,80,0.22); border-color: var(--green); }
+  .legend .sw-room2 { background: rgba(57,210,199,0.22); border-color: var(--cyan); }
+  .legend .sw-room3 { background: rgba(188,140,255,0.22); border-color: var(--purple); }
+  main.stage { display: grid; grid-template-columns: 1fr 1.3fr 0.9fr; gap: 0.55rem; min-height: 0; }
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.5rem 0.65rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.3rem; font-size: 0.7rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.68rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .k { color: var(--accent); } pre.code .f { color: var(--purple); }
+  pre.code .s { color: var(--green); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px; transition: all 0.25s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); }
+
+  .mid { display: flex; flex-direction: column; gap: 0.7rem; justify-content: center; flex: 1; padding: 0.3rem; min-height: 0; }
+  .timeline { position: relative; background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.8rem; }
+  .tl-label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; display: flex; justify-content: space-between; align-items: center; }
+  .axis { position: relative; height: 24px; margin: 0.2rem 0 0.4rem; }
+  .axis-line { position: absolute; left: 0; right: 0; top: 12px; height: 1px; background: var(--border); }
+  .axis .tick { position: absolute; top: 8px; width: 1px; height: 8px; background: var(--fg-muted); }
+  .axis .label { position: absolute; top: 18px; font-family: monospace; font-size: 0.56rem;
+    color: var(--fg-muted); transform: translateX(-50%); }
+  .rows { position: relative; min-height: 18px; }
+  .row { position: relative; height: 24px; margin-bottom: 4px; }
+  .bar { position: absolute; top: 4px; height: 16px; border-radius: 3px; border: 1.5px solid; transition: all 0.4s;
+    display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.6rem; color: var(--fg); }
+  .bar.pending { background: rgba(255,255,255,0.04); border-color: var(--fg-muted); opacity: 0.6; }
+  .bar.curr { background: rgba(255,166,87,0.25); border-color: var(--orange); font-weight: 700; transform: translateY(-1px); box-shadow: 0 0 8px rgba(255,166,87,0.3); }
+  .bar.room1 { background: rgba(63,185,80,0.22); border-color: var(--green); }
+  .bar.room2 { background: rgba(57,210,199,0.22); border-color: var(--cyan); }
+  .bar.room3 { background: rgba(188,140,255,0.22); border-color: var(--purple); }
+
+  .heap-view { display: flex; gap: 6px; align-items: center; min-height: 54px; justify-content: center; flex-wrap: wrap; padding: 0.3rem 0; }
+  .heap-item { padding: 0.4rem 0.55rem; background: var(--bg); border: 1.5px solid var(--purple); border-radius: 5px;
+    display: flex; flex-direction: column; align-items: center; font-family: monospace; font-size: 0.72rem;
+    transition: all 0.3s; min-width: 58px; }
+  .heap-item .lbl { color: var(--fg-muted); font-size: 0.55rem; }
+  .heap-item .val { color: var(--purple); font-size: 0.95rem; font-weight: 700; }
+  .heap-item.top { box-shadow: 0 0 12px rgba(188,140,255,0.5); background: rgba(188,140,255,0.15); border-color: var(--yellow); }
+  .heap-item.top .val { color: var(--yellow); }
+  .heap-item.popped { border-color: var(--red); background: rgba(248,81,73,0.15); opacity: 0.5; text-decoration: line-through; }
+  .heap-item.pushed { border-color: var(--green); background: rgba(63,185,80,0.18); transform: scale(1.1); }
+  .heap-empty { color: var(--fg-muted); font-style: italic; font-size: 0.72rem; }
+
+  .state-card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.7rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+  .state-card .grp { display: flex; flex-direction: column; gap: 2px; }
+  .state-card .lbl { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .state-card .val { font-family: monospace; font-size: 0.9rem; }
+  .state-card .val .org { color: var(--orange); }
+  .state-card .val .pur { color: var(--purple); }
+  .state-card .flag { font-size: 0.68rem; padding: 2px 10px; border-radius: 4px; font-family: monospace; font-weight: 700; }
+  .flag.reuse { background: rgba(63,185,80,0.18); color: var(--green); border: 1px solid var(--green); }
+  .flag.new { background: rgba(188,140,255,0.2); color: var(--purple); border: 1px solid var(--purple); }
+  .flag.open { background: rgba(255,255,255,0.05); color: var(--fg-muted); border: 1px solid var(--border); }
+
+  .right { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.45rem 0.55rem; }
+  .card .label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .card .val { font-family: monospace; font-size: 0.95rem; color: var(--accent); margin-top: 2px; }
+  .card .val.big { font-size: 1.25rem; color: var(--green); }
+  .output { flex: 1; overflow-y: auto; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .output .lbl { font-size: 0.58rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+  .output .out-list { display: flex; flex-direction: column; gap: 4px; }
+  .out-item { padding: 0.35rem 0.55rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    font-family: monospace; font-size: 0.76rem; transition: all 0.3s; display: flex; justify-content: space-between; align-items: center; }
+  .out-item .tag { font-size: 0.6rem; padding: 1px 6px; border-radius: 3px; }
+  .out-item.room1 { border-color: var(--green); background: rgba(63,185,80,0.12); }
+  .out-item.room1 .tag { background: rgba(63,185,80,0.2); color: var(--green); border: 1px solid var(--green); }
+  .out-item.room2 { border-color: var(--cyan); background: rgba(57,210,199,0.12); }
+  .out-item.room2 .tag { background: rgba(57,210,199,0.2); color: var(--cyan); border: 1px solid var(--cyan); }
+  .out-item.room3 { border-color: var(--purple); background: rgba(188,140,255,0.1); }
+  .out-item.room3 .tag { background: rgba(188,140,255,0.2); color: var(--purple); border: 1px solid var(--purple); }
+  .out-item.fresh { transform: scale(1.03); }
+
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.55rem; align-items: center; }
+  .log { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.45rem 0.7rem; font-family: monospace; font-size: 0.74rem; min-height: 2.2rem; display: flex; align-items: center; }
+  .log .hl { color: var(--orange); } .log .gh { color: var(--green); }
+  .log .nl { color: var(--red); } .log .ps { color: var(--accent); } .log .p { color: var(--purple); }
+  .controls { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+  .controls button { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.32rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.73rem; font-family: inherit; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .speed { color: var(--fg-dim); font-size: 0.68rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); padding: 0.18rem; font-size: 0.7rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.7rem; margin-left: 0.4rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 253 · Meeting Rooms II · Min-Heap of End Times</h1>
+    <div class="sub">intervals = <code>[[0,30],[5,10],[15,20]]</code> · sort by start, min-heap of ends; reuse room (pop) iff <code>heap.peek() &le; iv.start</code>; always push <code>iv.end</code></div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> code line</span>
+    <span class="chip"><span class="swatch sw-pending"></span> pending</span>
+    <span class="chip"><span class="swatch sw-curr"></span> curr</span>
+    <span class="chip"><span class="swatch sw-room1"></span> room 1</span>
+    <span class="chip"><span class="swatch sw-room2"></span> room 2</span>
+    <span class="chip"><span class="swatch sw-room3"></span> room 3</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public</span> <span class="k">int</span> <span class="f">minMeetingRooms</span>(<span class="k">int</span>[][] intervals) {</span>
+<span class="line" id="l-sort">    Arrays.sort(intervals, (a, b) -&gt; Integer.compare(a[0], b[0]));</span>
+<span class="line" id="l-heap">    PriorityQueue&lt;Integer&gt; heap = <span class="k">new</span> PriorityQueue&lt;&gt;();</span>
+<span class="line" id="l-for">    <span class="k">for</span> (<span class="k">int</span>[] iv : intervals) {</span>
+<span class="line" id="l-if">        <span class="k">if</span> (!heap.isEmpty() &amp;&amp; heap.peek() &lt;= iv[0]) {</span>
+<span class="line" id="l-poll">            heap.poll();</span>
+<span class="line">        }</span>
+<span class="line" id="l-offer">        heap.offer(iv[1]);</span>
+<span class="line">    }</span>
+<span class="line" id="l-ret">    <span class="k">return</span> heap.size();</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Meeting timeline · heap</h2>
+    <div class="mid">
+      <div class="timeline">
+        <div class="tl-label"><span>MEETINGS (sorted by start)</span></div>
+        <div class="axis" data-role="axis"></div>
+        <div class="rows" data-role="rows"></div>
+      </div>
+      <div class="state-card">
+        <div class="grp"><span class="lbl">curr</span><span class="val"><span class="org" data-role="v-curr">—</span></span></div>
+        <div class="grp"><span class="lbl">heap.peek()</span><span class="val"><span class="pur" data-role="v-peek">—</span></span></div>
+        <div class="flag open" data-role="flag">—</div>
+      </div>
+      <div class="timeline">
+        <div class="tl-label"><span>MIN-HEAP (end times = active rooms)</span><span data-role="heap-size">size = 0</span></div>
+        <div class="heap-view" data-role="heap-view">
+          <div class="heap-empty">(empty)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>State &amp; rooms</h2>
+    <div class="cards">
+      <div class="card"><div class="label">meetings done</div><div class="val" data-role="v-done">0</div></div>
+      <div class="card"><div class="label">rooms</div><div class="val big" data-role="v-rooms">0</div></div>
+    </div>
+    <div class="output">
+      <div class="lbl">meeting → room assignment</div>
+      <div class="out-list" data-role="out"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+const RAW = [[0,30],[5,10],[15,20]];
+const SORTED = RAW.slice().sort((a, b) => a[0] - b[0]);
+const N = SORTED.length;
+
+const AX_MIN = 0, AX_MAX = 32;
+function pct(x) { return ((x - AX_MIN) / (AX_MAX - AX_MIN)) * 100; }
+
+const frames = [];
+let heap = []; // array of {endVal, meetingIdx, roomId}
+let assignments = new Array(N).fill(null); // room id (1-based)
+let currIdx = -1;
+let flagState = 'open';
+let lastPopped = null;
+let lastPushed = null;
+let nextRoomId = 1;
+
+function heapOffer(endVal, meetingIdx, roomId) {
+  heap.push({endVal, meetingIdx, roomId});
+  heap.sort((a, b) => a.endVal - b.endVal);
+}
+function heapPoll() {
+  return heap.shift();
+}
+
+function snap(log, codeLine = null) {
+  frames.push({
+    heap: heap.map(h => ({...h})),
+    assignments: assignments.slice(),
+    currIdx,
+    flag: flagState,
+    lastPopped, lastPushed,
+    log, codeLine,
+  });
+}
+
+snap(`Initial state. Sort by start: [${SORTED.map(r => '[' + r.join(',') + ']').join(', ')}].`, "l-sort");
+snap(`<span class="gh">heap = new PriorityQueue&lt;&gt;() (min-heap by end)</span>. Empty.`, "l-heap");
+
+for (let k = 0; k < N; k++) {
+  currIdx = k;
+  flagState = 'open';
+  lastPopped = null;
+  lastPushed = null;
+  const iv = SORTED[k];
+  snap(`<span class="hl">iv = [${iv[0]}, ${iv[1]}]</span>. Evaluate: can we reuse a room?`, "l-for");
+
+  const peek = heap.length ? heap[0] : null;
+  if (peek && peek.endVal <= iv[0]) {
+    flagState = 'reuse';
+    snap(`heap.peek() = ${peek.endVal} <span class="gh">&le;</span> iv.start = ${iv[0]} → reuse room ${peek.roomId}.`, "l-if");
+    const popped = heapPoll();
+    lastPopped = popped;
+    snap(`<span class="nl">heap.poll()</span> removes end=${popped.endVal} (room ${popped.roomId} freed). heap size = ${heap.length}.`, "l-poll");
+
+    // assign same roomId to this meeting
+    const reuseId = popped.roomId;
+    heapOffer(iv[1], k, reuseId);
+    assignments[k] = reuseId;
+    lastPushed = {endVal: iv[1], meetingIdx: k, roomId: reuseId};
+    snap(`<span class="gh">heap.offer(${iv[1]})</span> — room ${reuseId} rebooked, now holds meeting [${iv[0]},${iv[1]}]. heap size = ${heap.length}.`, "l-offer");
+  } else {
+    flagState = 'new';
+    const peekStr = peek ? peek.endVal : '(empty)';
+    snap(`heap.peek() = ${peekStr} <span class="nl">&gt;</span> iv.start = ${iv[0]} (or heap empty) → need a NEW room.`, "l-if");
+    const newId = nextRoomId++;
+    heapOffer(iv[1], k, newId);
+    assignments[k] = newId;
+    lastPushed = {endVal: iv[1], meetingIdx: k, roomId: newId};
+    snap(`<span class="gh">heap.offer(${iv[1]})</span> — new room ${newId}. heap size = ${heap.length}.`, "l-offer");
+  }
+}
+
+currIdx = -1;
+flagState = 'open';
+lastPopped = null;
+lastPushed = null;
+snap(`<span class="gh">Done.</span> return heap.size() = <span class="gh">${heap.length}</span>.`, "l-ret");
+
+// ====== Renderers ======
+function renderAxis(el) {
+  el.innerHTML = '';
+  const line = document.createElement('div'); line.className = 'axis-line';
+  el.appendChild(line);
+  for (let v = 0; v <= 30; v += 5) {
+    const t = document.createElement('div'); t.className = 'tick';
+    t.style.left = pct(v) + '%';
+    el.appendChild(t);
+    const l = document.createElement('div'); l.className = 'label';
+    l.style.left = pct(v) + '%';
+    l.textContent = v;
+    el.appendChild(l);
+  }
+}
+
+function renderBar(row, interval, cls, labelText) {
+  const bar = document.createElement('div');
+  bar.className = 'bar ' + cls;
+  bar.style.left = pct(interval[0]) + '%';
+  bar.style.width = Math.max(pct(interval[1]) - pct(interval[0]), 3) + '%';
+  bar.textContent = labelText || `[${interval[0]},${interval[1]}]`;
+  row.appendChild(bar);
+}
+
+function renderAll(f) {
+  const rows = document.querySelector('[data-role="rows"]');
+  rows.innerHTML = '';
+  SORTED.forEach((iv, idx) => {
+    const r = document.createElement('div'); r.className = 'row';
+    let cls = 'pending';
+    if (idx === f.currIdx) { cls = 'curr'; }
+    else if (f.assignments[idx] === 1) { cls = 'room1'; }
+    else if (f.assignments[idx] === 2) { cls = 'room2'; }
+    else if (f.assignments[idx] === 3) { cls = 'room3'; }
+    renderBar(r, iv, cls);
+    rows.appendChild(r);
+  });
+
+  const hv = document.querySelector('[data-role="heap-view"]');
+  hv.innerHTML = '';
+  if (f.heap.length === 0 && !f.lastPopped) {
+    const e = document.createElement('div'); e.className = 'heap-empty'; e.textContent = '(empty)';
+    hv.appendChild(e);
+  } else {
+    // show popped (if any) first, then current heap
+    if (f.lastPopped) {
+      const it = document.createElement('div'); it.className = 'heap-item popped';
+      it.innerHTML = `<span class="lbl">room ${f.lastPopped.roomId}</span><span class="val">${f.lastPopped.endVal}</span>`;
+      hv.appendChild(it);
+    }
+    f.heap.forEach((h, pos) => {
+      const it = document.createElement('div'); it.className = 'heap-item' + (pos === 0 ? ' top' : '');
+      if (f.lastPushed && h.meetingIdx === f.lastPushed.meetingIdx) {
+        it.classList.add('pushed');
+      }
+      it.innerHTML = `<span class="lbl">room ${h.roomId}</span><span class="val">${h.endVal}</span>`;
+      hv.appendChild(it);
+    });
+  }
+
+  // state card
+  const vCurr = document.querySelector('[data-role="v-curr"]');
+  if (f.currIdx >= 0) {
+    vCurr.textContent = `[${SORTED[f.currIdx][0]}, ${SORTED[f.currIdx][1]}]`;
+  } else {
+    vCurr.textContent = '—';
+  }
+  const vPeek = document.querySelector('[data-role="v-peek"]');
+  if (f.heap.length > 0) {
+    vPeek.textContent = f.heap[0].endVal;
+  } else {
+    vPeek.textContent = '—';
+  }
+  const flag = document.querySelector('[data-role="flag"]');
+  flag.className = 'flag ' + f.flag;
+  if (f.flag === 'reuse') { flag.textContent = 'REUSE room'; }
+  else if (f.flag === 'new') { flag.textContent = 'NEW room'; }
+  else { flag.textContent = 'standby'; }
+
+  // right cards
+  const done = f.assignments.filter(a => a !== null).length;
+  document.querySelector('[data-role="v-done"]').textContent = done;
+  document.querySelector('[data-role="v-rooms"]').textContent = f.heap.length;
+  document.querySelector('[data-role="heap-size"]').textContent = `size = ${f.heap.length}`;
+
+  // out list
+  const out = document.querySelector('[data-role="out"]');
+  out.innerHTML = '';
+  SORTED.forEach((iv, idx) => {
+    const it = document.createElement('div'); it.className = 'out-item';
+    const room = f.assignments[idx];
+    if (room) {
+      it.classList.add('room' + room);
+      it.innerHTML = `<span>[${iv[0]}, ${iv[1]}]</span><span class="tag">room ${room}</span>`;
+    } else {
+      it.innerHTML = `<span>[${iv[0]}, ${iv[1]}]</span><span class="tag" style="color: var(--fg-muted); border: 1px solid var(--border);">pending</span>`;
+    }
+    if (idx === f.currIdx) { it.classList.add('fresh'); }
+    out.appendChild(it);
+  });
+}
+
+function highlightCode(id) {
+  document.querySelectorAll('pre.code .line.active').forEach(el => el.classList.remove('active'));
+  if (id) { document.getElementById(id)?.classList.add('active'); }
+}
+
+class Engine {
+  constructor() {
+    this.i = 0; this.playing = false; this.interval = null;
+    this.speed = parseInt(document.querySelector('[data-act="speed"]').value, 10);
+    document.querySelector('[data-act="next"]').onclick = () => this.step(1);
+    document.querySelector('[data-act="prev"]').onclick = () => this.step(-1);
+    document.querySelector('[data-act="reset"]').onclick = () => { this.pause(); this.i = 0; this.render(); };
+    this.playBtn = document.querySelector('[data-act="play"]');
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+      this.speed = parseInt(e.target.value, 10);
+      if (this.playing) { this.pause(); this.play(); }
+    });
+    this.counter = document.querySelector('[data-role="counter"]');
+    renderAxis(document.querySelector('[data-role="axis"]'));
+    this.render();
+  }
+  step(d) { const n = this.i + d; if (n < 0 || n >= frames.length) { return; } this.i = n; this.render(); }
+  play() {
+    if (this.i >= frames.length - 1) { this.i = 0; }
+    this.playing = true; this.playBtn.textContent = '❚❚ Pause';
+    this.interval = setInterval(() => {
+      if (this.i >= frames.length - 1) { this.pause(); return; }
+      this.i++; this.render();
+    }, this.speed);
+  }
+  pause() { this.playing = false; this.playBtn.textContent = '▶ Play';
+    if (this.interval) { clearInterval(this.interval); this.interval = null; } }
+  render() {
+    const f = frames[this.i];
+    renderAll(f);
+    document.querySelector('[data-role="log"]').innerHTML = f.log;
+    highlightCode(f.codeLine);
+    this.counter.textContent = `step ${this.i} / ${frames.length - 1}`;
+  }
+}
+window.addEventListener('load', () => { new Engine(); });
+</script>
+</body>
+</html>
