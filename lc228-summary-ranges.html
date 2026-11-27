@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 228 · Summary Ranges · Two-Pointer Walk</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657; --yellow: #d29922; --purple: #bc8cff;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.55rem 0.9rem; gap: 0.45rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.0rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.75rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.75rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 11px; height: 11px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-line { background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+  .legend .sw-start { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .legend .sw-end { background: rgba(255,166,87,0.2); border-color: var(--orange); }
+  .legend .sw-range { background: rgba(188,140,255,0.15); border-color: var(--purple); }
+  .legend .sw-seal { background: rgba(248,81,73,0.18); border-color: var(--red); }
+  main.stage { display: grid; grid-template-columns: 1.1fr 1.3fr 0.8fr; gap: 0.55rem; min-height: 0; }
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.5rem 0.65rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.3rem; font-size: 0.7rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.68rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .k { color: var(--accent); } pre.code .f { color: var(--purple); }
+  pre.code .s { color: var(--green); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px; transition: all 0.25s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); }
+
+  .mid { display: flex; flex-direction: column; gap: 0.9rem; justify-content: center; flex: 1; padding: 0.3rem; }
+  .arr-wrap { position: relative; padding: 2.2rem 0.4rem 1.7rem; }
+  .arr-strip { display: flex; gap: 4px; justify-content: center; }
+  .cell { min-width: 48px; height: 48px; display: flex; align-items: center; justify-content: center;
+    font-family: monospace; font-size: 0.95rem; background: var(--bg-code); border: 1.5px solid var(--border);
+    border-radius: 4px; position: relative; transition: all 0.3s; }
+  .cell.in-range { border-color: var(--purple); background: rgba(188,140,255,0.08); }
+  .cell.start { border-color: var(--green); background: rgba(63,185,80,0.18); }
+  .cell.end { border-color: var(--orange); background: rgba(255,166,87,0.18); font-weight: 700; }
+  .cell.start.end { background: linear-gradient(135deg, rgba(63,185,80,0.18), rgba(255,166,87,0.18)); border-color: var(--yellow); }
+  .cell.sealed { border-color: var(--red); background: rgba(248,81,73,0.12); opacity: 0.55; }
+  .cell .idx { position: absolute; top: -18px; font-size: 0.6rem; color: var(--fg-muted); }
+  .cell .tag { position: absolute; bottom: -20px; font-size: 0.6rem; font-family: monospace; font-weight: 700; }
+  .cell .tag.start-tag { color: var(--green); }
+  .cell .tag.end-tag { color: var(--orange); }
+  .range-overlay { position: absolute; top: 1.9rem; height: 50px; border: 2px dashed var(--purple);
+    border-radius: 6px; background: rgba(188,140,255,0.06); pointer-events: none;
+    transition: all 0.35s ease; }
+
+  .range-card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.55rem 0.7rem; display: flex; gap: 1rem; align-items: center; justify-content: center;
+    min-height: 60px; }
+  .range-card .lbl { font-size: 0.6rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .range-card .pair { display: flex; gap: 0.35rem; align-items: center; font-family: monospace; font-size: 1rem; }
+  .range-card .pair .sv { color: var(--green); font-weight: 700; }
+  .range-card .pair .ev { color: var(--orange); font-weight: 700; }
+  .range-card .pair .arr { color: var(--fg-muted); }
+  .range-card .flag { font-size: 0.7rem; padding: 2px 8px; border-radius: 4px; font-family: monospace; }
+  .range-card .flag.sing { background: rgba(255,166,87,0.18); color: var(--orange); border: 1px solid var(--orange); }
+  .range-card .flag.rng { background: rgba(188,140,255,0.18); color: var(--purple); border: 1px solid var(--purple); }
+  .range-card .flag.open { background: rgba(255,255,255,0.05); color: var(--fg-muted); border: 1px solid var(--border); }
+
+  .right { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.45rem 0.55rem; }
+  .card .label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .card .val { font-family: monospace; font-size: 1rem; color: var(--accent); margin-top: 2px; }
+  .output { flex: 1; overflow-y: auto; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .output .lbl { font-size: 0.58rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+  .output .out-list { display: flex; flex-direction: column; gap: 4px; }
+  .out-item { padding: 0.35rem 0.55rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    font-family: monospace; font-size: 0.8rem; color: var(--fg); transition: all 0.3s; }
+  .out-item.fresh { border-color: var(--green); background: rgba(63,185,80,0.14); transform: scale(1.03); }
+
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.55rem; align-items: center; }
+  .log { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.45rem 0.7rem; font-family: monospace; font-size: 0.74rem; min-height: 2.2rem; display: flex; align-items: center; }
+  .log .hl { color: var(--orange); } .log .gh { color: var(--green); }
+  .log .nl { color: var(--red); } .log .ps { color: var(--accent); } .log .p { color: var(--purple); }
+  .controls { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+  .controls button { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.32rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.73rem; font-family: inherit; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .speed { color: var(--fg-dim); font-size: 0.68rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); padding: 0.18rem; font-size: 0.7rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.7rem; margin-left: 0.4rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 228 · Summary Ranges · Two-Pointer Walk</h1>
+    <div class="sub">nums = <code>[0, 1, 2, 4, 5, 7]</code> · outer <code>i</code> walks ranges, inner extends while <code>nums[i+1] == nums[i] + 1</code></div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> current code line</span>
+    <span class="chip"><span class="swatch sw-start"></span> start</span>
+    <span class="chip"><span class="swatch sw-end"></span> end (= i)</span>
+    <span class="chip"><span class="swatch sw-range"></span> range being built</span>
+    <span class="chip"><span class="swatch sw-seal"></span> sealed</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public</span> List&lt;String&gt; <span class="f">summaryRanges</span>(<span class="k">int</span>[] nums) {</span>
+<span class="line" id="l-res">    List&lt;String&gt; result = <span class="k">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" id="l-n">    <span class="k">int</span> n = nums.length;</span>
+<span class="line" id="l-i0">    <span class="k">int</span> i = 0;</span>
+<span class="line" id="l-outer">    <span class="k">while</span> (i &lt; n) {</span>
+<span class="line" id="l-start">        <span class="k">int</span> start = i;</span>
+<span class="line" id="l-inner">        <span class="k">while</span> (i + 1 &lt; n &amp;&amp; nums[i + 1] == nums[i] + 1) {</span>
+<span class="line" id="l-inc">            i++;</span>
+<span class="line">        }</span>
+<span class="line" id="l-if"><span class="c">        </span><span class="k">if</span> (start == i) {</span>
+<span class="line" id="l-single">            result.add(String.valueOf(nums[start]));</span>
+<span class="line" id="l-else">        } <span class="k">else</span> {</span>
+<span class="line" id="l-rng">            result.add(nums[start] + <span class="s">"-&gt;"</span> + nums[i]);</span>
+<span class="line">        }</span>
+<span class="line" id="l-step">        i++;</span>
+<span class="line">    }</span>
+<span class="line" id="l-ret">    <span class="k">return</span> result;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Array · range window</h2>
+    <div class="mid">
+      <div class="arr-wrap">
+        <div class="arr-strip" data-role="arr"></div>
+        <div class="range-overlay" data-role="range" style="display:none"></div>
+      </div>
+      <div class="range-card">
+        <div><div class="lbl">current range</div>
+          <div class="pair" data-role="pair"><span class="sv">—</span><span class="arr">→</span><span class="ev">—</span></div>
+        </div>
+        <div class="flag open" data-role="flag">no range open</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>State &amp; result</h2>
+    <div class="cards">
+      <div class="card"><div class="label">i</div><div class="val" data-role="v-i">—</div></div>
+      <div class="card"><div class="label">start</div><div class="val" data-role="v-start">—</div></div>
+    </div>
+    <div class="output">
+      <div class="lbl">result</div>
+      <div class="out-list" data-role="out"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+const NUMS = [0, 1, 2, 4, 5, 7];
+const N = NUMS.length;
+
+const frames = [];
+let result = [];
+let currentI = -1;
+let start = -1;
+let sealedRanges = [];       // array of [startIdx, endIdx] pairs
+let freshOut = null;
+
+function snap(log, codeLine = null) {
+  frames.push({
+    i: currentI,
+    start,
+    result: result.slice(),
+    sealedRanges: sealedRanges.map(r => r.slice()),
+    freshOut,
+    log, codeLine,
+  });
+}
+
+snap(`Initial state. <span class="hl">i = 0</span>, result = []. Outer loop will walk each range.`, "l-i0");
+
+let i = 0;
+while (i < N) {
+  currentI = i;
+  snap(`Outer loop · <span class="hl">i = ${i}</span> &lt; n = ${N}. Enter next range.`, "l-outer");
+
+  start = i;
+  snap(`<span class="gh">start = i = ${start}</span>. Current range begins at nums[${start}] = ${NUMS[start]}.`, "l-start");
+
+  // Inner loop
+  while (i + 1 < N && NUMS[i + 1] === NUMS[i] + 1) {
+    currentI = i;
+    snap(`Inner check · i+1 = ${i+1} &lt; n &amp;&amp; nums[${i+1}] = ${NUMS[i+1]} == nums[${i}] + 1 = ${NUMS[i]+1} <span class="gh">✓ extend</span>.`, "l-inner");
+    i++;
+    currentI = i;
+    snap(`i++ → <span class="hl">i = ${i}</span>. Range so far: [${NUMS[start]} → ${NUMS[i]}].`, "l-inc");
+  }
+  // Inner halt reason
+  if (i + 1 >= N) {
+    snap(`Inner check · i+1 = ${i+1} &lt; n = ${N} is <span class="nl">false</span> → end of array. Inner loop exits.`, "l-inner");
+  } else {
+    snap(`Inner check · nums[${i+1}] = ${NUMS[i+1]} ≠ nums[${i}] + 1 = ${NUMS[i]+1} <span class="nl">✗ gap</span>. Inner loop exits.`, "l-inner");
+  }
+
+  // Seal
+  snap(`Seal check: <span class="gh">start = ${start}</span>, <span class="hl">i = ${i}</span>.`, "l-if");
+  if (start === i) {
+    snap(`start == i → range is a <span class="hl">singleton</span>.`, "l-if");
+    const s = String(NUMS[start]);
+    result.push(s);
+    freshOut = result.length - 1;
+    sealedRanges.push([start, i]);
+    snap(`result.add(<span class="gh">"${s}"</span>). result = [${result.map(x => `"${x}"`).join(", ")}].`, "l-single");
+  } else {
+    snap(`start ≠ i → range is <span class="p">a→b</span>.`, "l-else");
+    const s = NUMS[start] + "->" + NUMS[i];
+    result.push(s);
+    freshOut = result.length - 1;
+    sealedRanges.push([start, i]);
+    snap(`result.add(<span class="gh">"${s}"</span>). result = [${result.map(x => `"${x}"`).join(", ")}].`, "l-rng");
+  }
+
+  // step
+  i++;
+  currentI = i;
+  start = -1;
+  freshOut = null;
+  snap(`i++ → <span class="hl">i = ${i}</span>. Move to the next range's starting position.`, "l-step");
+}
+
+currentI = -1;
+start = -1;
+snap(`Outer condition i &lt; n fails (i = ${i}, n = ${N}). <span class="gh">Done.</span> return result = [${result.map(x => `"${x}"`).join(", ")}].`, "l-ret");
+
+// ====== Renderers ======
+function renderAll(f) {
+  const arr = document.querySelector('[data-role="arr"]');
+  arr.innerHTML = '';
+  NUMS.forEach((v, idx) => {
+    const c = document.createElement('div'); c.className = 'cell';
+    // sealed ranges
+    const sealed = f.sealedRanges.find(r => idx >= r[0] && idx <= r[1]);
+    if (sealed) { c.classList.add('sealed'); }
+    // active range
+    if (f.start >= 0 && idx >= f.start && idx <= f.i) {
+      c.classList.add('in-range');
+    }
+    if (f.start >= 0 && idx === f.start) { c.classList.add('start'); }
+    if (f.start >= 0 && idx === f.i) { c.classList.add('end'); }
+
+    const l = document.createElement('span'); l.className = 'idx'; l.textContent = idx;
+    c.appendChild(l); c.appendChild(document.createTextNode(String(v)));
+
+    // bottom tags
+    if (f.start >= 0 && idx === f.start) {
+      const t = document.createElement('span'); t.className = 'tag start-tag'; t.textContent = 'start';
+      c.appendChild(t);
+    }
+    if (f.start >= 0 && idx === f.i && f.start !== f.i) {
+      const t = document.createElement('span'); t.className = 'tag end-tag'; t.textContent = 'i';
+      c.appendChild(t);
+    }
+    if (f.start >= 0 && idx === f.i && f.start === f.i) {
+      const t = document.createElement('span'); t.className = 'tag end-tag'; t.textContent = 'i';
+      c.appendChild(t);
+    }
+    arr.appendChild(c);
+  });
+
+  const over = document.querySelector('[data-role="range"]');
+  if (f.start >= 0 && f.i >= f.start) {
+    const first = arr.children[f.start];
+    const last = arr.children[f.i];
+    if (first && last) {
+      const rA = arr.getBoundingClientRect();
+      const r1 = first.getBoundingClientRect();
+      const r2 = last.getBoundingClientRect();
+      over.style.display = 'block';
+      over.style.left = (r1.left - rA.left - 4) + 'px';
+      over.style.width = (r2.right - r1.left + 8) + 'px';
+    }
+  } else { over.style.display = 'none'; }
+
+  const pair = document.querySelector('[data-role="pair"]');
+  const flag = document.querySelector('[data-role="flag"]');
+  if (f.start >= 0) {
+    const sv = NUMS[f.start];
+    const ev = NUMS[f.i];
+    pair.innerHTML = `<span class="sv">${sv}</span><span class="arr">→</span><span class="ev">${ev}</span>`;
+    if (sv === ev) {
+      flag.className = 'flag sing'; flag.textContent = 'singleton';
+    } else {
+      flag.className = 'flag rng'; flag.textContent = 'range';
+    }
+  } else {
+    pair.innerHTML = `<span class="sv">—</span><span class="arr">→</span><span class="ev">—</span>`;
+    flag.className = 'flag open'; flag.textContent = 'no range open';
+  }
+
+  document.querySelector('[data-role="v-i"]').textContent = f.i >= 0 ? f.i : '—';
+  document.querySelector('[data-role="v-start"]').textContent = f.start >= 0 ? f.start : '—';
+
+  const out = document.querySelector('[data-role="out"]');
+  out.innerHTML = '';
+  if (f.result.length === 0) {
+    const empty = document.createElement('div'); empty.className = 'out-item';
+    empty.style.color = 'var(--fg-muted)'; empty.style.fontStyle = 'italic';
+    empty.textContent = '(empty)';
+    out.appendChild(empty);
+  } else {
+    f.result.forEach((v, idx) => {
+      const it = document.createElement('div'); it.className = 'out-item';
+      it.textContent = `"${v}"`;
+      if (idx === f.freshOut) { it.classList.add('fresh'); }
+      out.appendChild(it);
+    });
+  }
+}
+
+function highlightCode(id) {
+  document.querySelectorAll('pre.code .line.active').forEach(el => el.classList.remove('active'));
+  if (id) { document.getElementById(id)?.classList.add('active'); }
+}
+
+class Engine {
+  constructor() {
+    this.i = 0; this.playing = false; this.interval = null;
+    this.speed = parseInt(document.querySelector('[data-act="speed"]').value, 10);
+    document.querySelector('[data-act="next"]').onclick = () => this.step(1);
+    document.querySelector('[data-act="prev"]').onclick = () => this.step(-1);
+    document.querySelector('[data-act="reset"]').onclick = () => { this.pause(); this.i = 0; this.render(); };
+    this.playBtn = document.querySelector('[data-act="play"]');
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+      this.speed = parseInt(e.target.value, 10);
+      if (this.playing) { this.pause(); this.play(); }
+    });
+    this.counter = document.querySelector('[data-role="counter"]');
+    this.render();
+  }
+  step(d) { const n = this.i + d; if (n < 0 || n >= frames.length) { return; } this.i = n; this.render(); }
+  play() {
+    if (this.i >= frames.length - 1) { this.i = 0; }
+    this.playing = true; this.playBtn.textContent = '❚❚ Pause';
+    this.interval = setInterval(() => {
+      if (this.i >= frames.length - 1) { this.pause(); return; }
+      this.i++; this.render();
+    }, this.speed);
+  }
+  pause() { this.playing = false; this.playBtn.textContent = '▶ Play';
+    if (this.interval) { clearInterval(this.interval); this.interval = null; } }
+  render() {
+    const f = frames[this.i];
+    renderAll(f);
+    document.querySelector('[data-role="log"]').innerHTML = f.log;
+    highlightCode(f.codeLine);
+    this.counter.textContent = `step ${this.i} / ${frames.length - 1}`;
+  }
+}
+window.addEventListener('load', () => { new Engine(); });
+</script>
+</body>
+</html>
