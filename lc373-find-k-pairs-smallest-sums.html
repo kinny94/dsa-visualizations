@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 373 · Find K Pairs with Smallest Sums · Min-Heap Frontier</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --border: #30363d;
+    --border-soft: #21262d;
+    --heap: #9ad4ff;
+    --picked: #4de88c;
+    --seeded: #ffb347;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    height: 100vh; padding: 0.55rem 0.8rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 11px; height: 11px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-seed { background: rgba(255,179,71,0.18); border-color: var(--seeded); }
+  .legend .sw-heap { background: rgba(154,212,255,0.18); border-color: var(--heap); }
+  .legend .sw-pick { background: rgba(77,232,140,0.22); border-color: var(--picked); }
+  .legend .sw-line { background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(380px, 1.05fr) minmax(360px, 1.35fr) minmax(280px, 0.95fr);
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1150px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.55rem 0.7rem; display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+  .col { display: flex; flex-direction: column; gap: 0.55rem; min-height: 0; min-width: 0; }
+
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.72rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: 'Monaco', 'Menlo', monospace;
+  }
+  pre.code .line { display: block; padding: 0 0.3rem; border-left: 2px solid transparent; white-space: pre; color: #c9d1d9; }
+  pre.code .line.active { background: rgba(210,153,34,0.15); border-left-color: var(--yellow); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+
+  /* Middle: grid + inputs */
+  .inputs-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; font-family: 'Monaco', monospace; font-size: 0.78rem; }
+  .inputs-row .lbl { color: var(--fg-muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; margin-right: 4px; }
+  .inputs-row code { background: var(--bg-code); padding: 2px 6px; border-radius: 3px; color: var(--orange); }
+
+  .grid-wrap { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+  table.grid { border-collapse: separate; border-spacing: 4px; font-family: 'Monaco', monospace; font-size: 0.78rem; }
+  table.grid th {
+    color: var(--fg-muted); font-weight: 600; padding: 3px 6px; font-size: 0.72rem;
+    text-align: center;
+  }
+  table.grid th.corner { background: transparent; }
+  table.grid th.row-head { color: var(--seeded); }
+  table.grid th.col-head { color: var(--heap); }
+  table.grid td {
+    width: 52px; height: 42px; text-align: center; padding: 4px 6px;
+    background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 4px;
+    color: var(--fg-dim); font-size: 0.78rem; transition: all 0.3s;
+    position: relative;
+  }
+  table.grid td .cell-ij { display: block; font-size: 0.6rem; color: var(--fg-muted); line-height: 1; }
+  table.grid td.seeded { background: rgba(255,179,71,0.15); border-color: var(--seeded); color: var(--seeded); }
+  table.grid td.in-heap { background: rgba(154,212,255,0.15); border-color: var(--heap); color: var(--heap); }
+  table.grid td.picked { background: rgba(77,232,140,0.22); border-color: var(--picked); color: var(--picked); font-weight: bold; }
+  table.grid td.current { outline: 2px solid var(--yellow); outline-offset: -2px; }
+
+  .result-wrap { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 4px; padding: 0.45rem 0.6rem; }
+  .result-wrap .rtitle { color: var(--accent-2); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .result-list { display: flex; gap: 6px; flex-wrap: wrap; font-family: 'Monaco', monospace; font-size: 0.78rem; }
+  .result-chip {
+    padding: 3px 9px; border-radius: 4px; border: 1px solid var(--border);
+    background: var(--bg-elev); color: var(--fg-dim);
+  }
+  .result-chip.filled { background: rgba(77,232,140,0.12); border-color: var(--picked); color: var(--picked); }
+  .result-chip.just { background: rgba(77,232,140,0.28); border-color: var(--picked); color: var(--picked); font-weight: bold; }
+
+  /* Right: heap */
+  .heap-wrap { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 3px; padding-right: 2px; }
+  .heap-row {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;
+    padding: 4px 8px; border-radius: 4px; font-family: 'Monaco', monospace; font-size: 0.74rem;
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    transition: all 0.25s;
+  }
+  .heap-row.top { background: rgba(154,212,255,0.12); border-color: var(--heap); }
+  .heap-row.just-pushed { background: rgba(255,179,71,0.14); border-color: var(--seeded); }
+  .heap-row.about-to-pop { background: rgba(77,232,140,0.2); border-color: var(--picked); }
+  .heap-row span { text-align: center; color: var(--fg); }
+  .heap-row .label { color: var(--fg-muted); font-size: 0.66rem; }
+  .heap-head {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;
+    padding: 2px 8px; font-family: 'Monaco', monospace; font-size: 0.64rem;
+    color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px;
+  }
+  .heap-empty { color: var(--fg-muted); font-style: italic; text-align: center; padding: 6px; font-size: 0.74rem; }
+
+  .pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 999px; font-family: 'Monaco', monospace; font-size: 10.5px;
+  }
+  .pill .pill-k { color: var(--fg-muted); font-size: 9.5px; text-transform: uppercase; letter-spacing: 1px; }
+  .pill .pill-v { font-weight: bold; color: var(--orange); }
+  .pill.heap  .pill-v { color: var(--heap); }
+  .pill.count .pill-v { color: var(--picked); }
+
+  /* Bottom bar */
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; align-items: center; }
+  .log {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.5rem 0.75rem; font-family: monospace; font-size: 0.78rem; color: var(--fg);
+    min-height: 2.4rem; display: flex; align-items: center;
+  }
+  .log .hl { color: var(--orange); }
+  .log .gh { color: var(--green); }
+  .log .ps { color: var(--accent); }
+  .log code { background: var(--bg-code); padding: 1px 5px; border-radius: 3px; color: var(--orange); }
+  .controls { display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.35rem 0.65rem; border-radius: 4px; cursor: pointer; font-size: 0.75rem;
+    font-family: inherit; transition: all 0.15s;
+  }
+  .controls button:hover:not(:disabled) { background: var(--border-soft); border-color: var(--accent); color: var(--accent); }
+  .controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls .primary:hover:not(:disabled) { background: #7dbbff; }
+  .speed { display: flex; gap: 0.2rem; align-items: center; color: var(--fg-dim); font-size: 0.7rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 0.2rem; font-size: 0.72rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.72rem; margin-left: 0.5rem; }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 373 · Find K Pairs with Smallest Sums · Min-Heap Frontier</h1>
+    <div class="sub">
+      input <code>nums1=[1,7,11]</code>, <code>nums2=[2,4,6]</code>, <code>k=5</code> · seed first column, pop-and-push-right so every cell is reachable by exactly one path
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> current code line</span>
+    <span class="chip"><span class="swatch sw-seed"></span> seeded / just pushed</span>
+    <span class="chip"><span class="swatch sw-heap"></span> in heap</span>
+    <span class="chip"><span class="swatch sw-pick"></span> picked into result</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm (Java)</h2>
+    <pre class="code" id="code"></pre>
+  </section>
+
+  <section class="col">
+    <div class="panel">
+      <h2>Grid: nums1 × nums2 (cell value = sum)</h2>
+      <div class="inputs-row">
+        <span><span class="lbl">nums1</span><code id="n1">[1, 7, 11]</code></span>
+        <span><span class="lbl">nums2</span><code id="n2">[2, 4, 6]</code></span>
+        <span><span class="lbl">k</span><code id="kv">5</code></span>
+      </div>
+      <div class="pills">
+        <span class="pill heap"><span class="pill-k">heap size</span><span class="pill-v" id="heapSizeV">0</span></span>
+        <span class="pill count"><span class="pill-k">picked</span><span class="pill-v" id="pickedV">0</span></span>
+      </div>
+      <div class="grid-wrap">
+        <div id="gridHost"></div>
+        <div class="result-wrap">
+          <div class="rtitle">result</div>
+          <div class="result-list" id="resultList"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Min-heap (sorted display)</h2>
+    <div class="heap-head">
+      <span>sum</span><span>i</span><span>j</span>
+    </div>
+    <div class="heap-wrap" id="heap"></div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" id="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button id="reset">↺ Reset</button>
+    <button id="prev">◀ Prev</button>
+    <button id="play" class="primary">▶ Play</button>
+    <button id="next">Next ▶</button>
+    <span class="speed">Speed <select id="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" id="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// ---------- CODE PANEL ----------
+const CODE = [
+  /* 1*/  'public List<List<Integer>> kSmallestPairs(int[] nums1, int[] nums2, int k) {',
+  /* 2*/  '    List<List<Integer>> result = new ArrayList<>();',
+  /* 3*/  '    PriorityQueue<int[]> minHeap = new PriorityQueue<>(',
+  /* 4*/  '        (a, b) -> Integer.compare(a[2], b[2]));',
+  /* 5*/  '',
+  /* 6*/  '    // seed: one entry per row, column 0',
+  /* 7*/  '    for (int i = 0; i < Math.min(nums1.length, k); i++) {',
+  /* 8*/  '        minHeap.offer(new int[]{i, 0, nums1[i] + nums2[0]});',
+  /* 9*/  '    }',
+  /*10*/  '',
+  /*11*/  '    while (!minHeap.isEmpty() && result.size() < k) {',
+  /*12*/  '        int[] curr = minHeap.poll();',
+  /*13*/  '        int i = curr[0], j = curr[1];',
+  /*14*/  '        result.add(Arrays.asList(nums1[i], nums2[j]));',
+  /*15*/  '',
+  /*16*/  '        // push the right neighbor, if any',
+  /*17*/  '        if (j + 1 < nums2.length) {',
+  /*18*/  '            minHeap.offer(new int[]{i, j + 1, nums1[i] + nums2[j + 1]});',
+  /*19*/  '        }',
+  /*20*/  '    }',
+  /*21*/  '    return result;',
+  /*22*/  '}',
+];
+
+const codeEl = document.getElementById('code');
+CODE.forEach((text, idx) => {
+  const ln = idx + 1;
+  const span = document.createElement('span');
+  span.className = 'line';
+  span.dataset.line = ln;
+  const num = ln.toString().padStart(2, ' ');
+  span.innerHTML = `<span class="c">${num}</span>  ${escapeHtml(text || ' ')}`;
+  codeEl.appendChild(span);
+});
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+// ---------- SIMULATION ----------
+const NUMS1 = [1, 7, 11];
+const NUMS2 = [2, 4, 6];
+const K = 5;
+
+const steps = [];
+let heap = [];        // array of {i, j, sum}
+let result = [];      // array of [u, v]
+let cellState = {};   // "i,j" -> 'seeded' | 'in-heap' | 'picked'
+
+function snapshot(opts) {
+  steps.push({
+    heap: heap.map(e => ({ ...e })),
+    result: result.map(p => p.slice()),
+    cellState: { ...cellState },
+    currentCell: opts.currentCell ?? null,  // {i, j}
+    justPushed:  opts.justPushed  ?? null,  // {i, j}
+    aboutToPop:  opts.aboutToPop  ?? null,  // {i, j, sum}
+    justFilled:  opts.justFilled  ?? -1,    // result index just filled
+    highlight:   opts.highlight ?? [],
+    kind:        opts.kind,
+    log:         opts.log,
+  });
+}
+
+function heapPush(entry) {
+  heap.push(entry);
+  heap.sort((a, b) => a.sum - b.sum);
+}
+function heapPoll() { return heap.shift(); }
+
+// init
+snapshot({
+  kind: 'init',
+  highlight: [2, 3, 4],
+  log: 'Build empty <code>result</code> and empty <code>minHeap</code> ordered by sum. Click Next to seed.',
+});
+
+// Seed
+const seedCount = Math.min(NUMS1.length, K);
+for (let i = 0; i < seedCount; i++) {
+  const sum = NUMS1[i] + NUMS2[0];
+  heapPush({ i, j: 0, sum });
+  cellState[`${i},0`] = 'in-heap';
+  snapshot({
+    kind: 'seed',
+    justPushed: { i, j: 0 },
+    highlight: [7, 8],
+    log: `<span class="ps">seed</span>: push <code>(i=${i}, j=0, sum=${NUMS1[i]} + ${NUMS2[0]} = ${sum})</code>.`,
+  });
+}
+
+// Main loop
+while (heap.length > 0 && result.length < K) {
+  const top = heap[0];
+  // Step: about to pop
+  snapshot({
+    kind: 'peek-pop',
+    aboutToPop: { ...top },
+    currentCell: { i: top.i, j: top.j },
+    highlight: [11, 12],
+    log: `<span class="ps">while</span>: heap non-empty &amp; <code>result.size (${result.length}) &lt; k (${K})</code> → pop top <code>(i=${top.i}, j=${top.j}, sum=${top.sum})</code>.`,
+  });
+
+  const curr = heapPoll();
+  const { i, j, sum } = curr;
+  cellState[`${i},${j}`] = 'picked';
+  result.push([NUMS1[i], NUMS2[j]]);
+  snapshot({
+    kind: 'add-result',
+    currentCell: { i, j },
+    justFilled: result.length - 1,
+    highlight: [13, 14],
+    log: `<span class="gh">result.add([${NUMS1[i]}, ${NUMS2[j]}])</span>. picked ${result.length}/${K}.`,
+  });
+
+  if (j + 1 < NUMS2.length) {
+    const nsum = NUMS1[i] + NUMS2[j + 1];
+    heapPush({ i, j: j + 1, sum: nsum });
+    cellState[`${i},${j+1}`] = 'in-heap';
+    snapshot({
+      kind: 'push-right',
+      justPushed: { i, j: j + 1 },
+      currentCell: { i, j },
+      highlight: [17, 18],
+      log: `<span class="ps">push right</span>: <code>(i=${i}, j=${j+1}, sum=${NUMS1[i]} + ${NUMS2[j+1]} = ${nsum})</code>.`,
+    });
+  } else {
+    snapshot({
+      kind: 'no-push',
+      currentCell: { i, j },
+      highlight: [17],
+      log: `no push: <code>j+1 = ${j+1}</code> is out of bounds (<code>nums2.length = ${NUMS2.length}</code>). row <code>i=${i}</code> is exhausted.`,
+    });
+  }
+}
+
+snapshot({
+  kind: 'done',
+  highlight: [21],
+  log: `done. <code>result.size = ${result.length}</code> → return <span class="gh">[${result.map(p => `[${p.join(',')}]`).join(', ')}]</span>.`,
+});
+
+// ---------- RENDER ----------
+const gridHost = document.getElementById('gridHost');
+const heapEl = document.getElementById('heap');
+const resultListEl = document.getElementById('resultList');
+const logEl = document.getElementById('log');
+const counterEl = document.getElementById('counter');
+const heapSizeV = document.getElementById('heapSizeV');
+const pickedV = document.getElementById('pickedV');
+
+// Build grid skeleton
+function buildGrid() {
+  const t = document.createElement('table');
+  t.className = 'grid';
+  // header row: corner + nums2 cols
+  const thead = document.createElement('tr');
+  const corner = document.createElement('th');
+  corner.className = 'corner';
+  corner.innerHTML = '<span style="color:var(--fg-muted); font-size:0.66rem;">i\\j</span>';
+  thead.appendChild(corner);
+  NUMS2.forEach((v, j) => {
+    const th = document.createElement('th');
+    th.className = 'col-head';
+    th.innerHTML = `j=${j}<br><span style="font-size:0.66rem; color:var(--fg-muted)">${v}</span>`;
+    thead.appendChild(th);
+  });
+  t.appendChild(thead);
+  NUMS1.forEach((u, i) => {
+    const tr = document.createElement('tr');
+    const rh = document.createElement('th');
+    rh.className = 'row-head';
+    rh.innerHTML = `i=${i}<br><span style="font-size:0.66rem; color:var(--fg-muted)">${u}</span>`;
+    tr.appendChild(rh);
+    NUMS2.forEach((v, j) => {
+      const td = document.createElement('td');
+      td.dataset.cell = `${i},${j}`;
+      td.innerHTML = `${u + v}<span class="cell-ij">(${i},${j})</span>`;
+      tr.appendChild(td);
+    });
+    t.appendChild(tr);
+  });
+  gridHost.innerHTML = '';
+  gridHost.appendChild(t);
+}
+buildGrid();
+
+function renderGrid(step) {
+  document.querySelectorAll('td[data-cell]').forEach(td => {
+    td.classList.remove('seeded', 'in-heap', 'picked', 'current');
+    const state = step.cellState[td.dataset.cell];
+    if (state) td.classList.add(state);
+  });
+  if (step.currentCell) {
+    const td = document.querySelector(`td[data-cell="${step.currentCell.i},${step.currentCell.j}"]`);
+    if (td) td.classList.add('current');
+  }
+  if (step.justPushed) {
+    const td = document.querySelector(`td[data-cell="${step.justPushed.i},${step.justPushed.j}"]`);
+    if (td) td.classList.add('seeded');
+  }
+}
+
+function renderHeap(step) {
+  heapEl.innerHTML = '';
+  if (step.heap.length === 0) {
+    const d = document.createElement('div');
+    d.className = 'heap-empty';
+    d.textContent = '(empty)';
+    heapEl.appendChild(d);
+    return;
+  }
+  step.heap.forEach((entry, idx) => {
+    const row = document.createElement('div');
+    row.className = 'heap-row';
+    if (idx === 0) row.classList.add('top');
+    if (step.justPushed && step.justPushed.i === entry.i && step.justPushed.j === entry.j) {
+      row.classList.add('just-pushed');
+    }
+    if (step.aboutToPop && step.aboutToPop.i === entry.i && step.aboutToPop.j === entry.j) {
+      row.classList.add('about-to-pop');
+    }
+    row.innerHTML = `<span>${entry.sum}</span><span>${entry.i}</span><span>${entry.j}</span>`;
+    heapEl.appendChild(row);
+  });
+}
+
+function renderResult(step) {
+  resultListEl.innerHTML = '';
+  for (let i = 0; i < K; i++) {
+    const chip = document.createElement('span');
+    chip.className = 'result-chip';
+    if (i < step.result.length) {
+      chip.classList.add('filled');
+      chip.textContent = `[${step.result[i].join(',')}]`;
+    } else {
+      chip.textContent = '·';
+    }
+    if (i === step.justFilled) chip.classList.add('just');
+    resultListEl.appendChild(chip);
+  }
+}
+
+function renderStep(i) {
+  const s = steps[i];
+  renderGrid(s);
+  renderHeap(s);
+  renderResult(s);
+
+  heapSizeV.textContent = s.heap.length;
+  pickedV.textContent = s.result.length;
+
+  document.querySelectorAll('pre.code .line').forEach(el => el.classList.remove('active'));
+  (s.highlight || []).forEach(ln => {
+    const el = document.querySelector(`pre.code .line[data-line="${ln}"]`);
+    if (el) el.classList.add('active');
+  });
+
+  logEl.innerHTML = s.log || '';
+  counterEl.textContent = `step ${i} / ${steps.length - 1}`;
+}
+
+// ---------- CONTROLS ----------
+let current = 0;
+let playing = false;
+let playTimer = null;
+const speedSel = document.getElementById('speed');
+const prevBtn = document.getElementById('prev');
+const nextBtn = document.getElementById('next');
+const playBtn = document.getElementById('play');
+const resetBtn = document.getElementById('reset');
+
+function go(i) {
+  current = Math.max(0, Math.min(steps.length - 1, i));
+  renderStep(current);
+  updateButtons();
+}
+function updateButtons() {
+  prevBtn.disabled = current === 0;
+  nextBtn.disabled = current === steps.length - 1;
+}
+function play() {
+  if (current === steps.length - 1) go(0);
+  playing = true;
+  playBtn.textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (current >= steps.length - 1) { pause(); return; }
+    go(current + 1);
+  }, parseInt(speedSel.value, 10));
+}
+function pause() {
+  playing = false;
+  playBtn.textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+
+prevBtn.addEventListener('click', () => { pause(); go(current - 1); });
+nextBtn.addEventListener('click', () => { pause(); go(current + 1); });
+playBtn.addEventListener('click', () => { playing ? pause() : play(); });
+resetBtn.addEventListener('click', () => { pause(); go(0); });
+speedSel.addEventListener('change', () => { if (playing) { pause(); play(); } });
+
+renderStep(0);
+updateButtons();
+</script>
+</body>
+</html>
