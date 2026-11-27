@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 421 — Maximum XOR of Two Numbers in an Array</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 12px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f172a; color: #e2e8f0;
+    height: 100vh; overflow: hidden;
+  }
+  h1 { font-size: 15px; margin: 0 0 8px 0; color: #38bdf8; }
+  .wrap { display: grid; grid-template-columns: 440px 1fr 340px; gap: 10px; height: calc(100vh - 36px); }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  pre.code { background: #0b1220; border-radius: 4px; padding: 8px; margin: 0; font-size: 10.5px; line-height: 1.4; overflow: auto; flex: 1; font-family: "SF Mono", Menlo, monospace; }
+  .line { display: block; padding: 0 4px; border-left: 2px solid transparent; }
+  .line.hl { background: #1e3a5f; border-left-color: #38bdf8; }
+  .banner { padding: 6px 10px; border-radius: 4px; background: #0b1220; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
+  .banner .ph { display: inline-block; padding: 2px 8px; border-radius: 3px; margin-right: 8px; font-size: 11px; }
+  .ph.BUILD { background: #7c3aed; color: #fff; }
+  .ph.QUERY { background: #0ea5e9; color: #000; }
+  .ph.OPP { background: #10b981; color: #000; }
+  .ph.SAME { background: #f59e0b; color: #000; }
+  .ph.DONE { background: #22c55e; color: #000; }
+  .strip { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .num-pill { padding: 3px 8px; background: #334155; border-radius: 4px; font-size: 11px; font-family: "SF Mono", monospace; color: #cbd5e1; border: 1px solid #475569; }
+  .num-pill.inserting { background: #7c3aed; color: #fff; border-color: #a78bfa; }
+  .num-pill.inserted { background: #475569; color: #94a3b8; }
+  .num-pill.querying { background: #f59e0b; color: #000; border-color: #fde047; }
+  .num-pill.queried { background: #0ea5e9; color: #000; }
+  .num-pill.winner { background: #10b981; color: #000; font-weight: 700; border-color: #86efac; }
+  .bit-strip { display: flex; gap: 3px; margin-bottom: 8px; align-items: center; }
+  .bit-strip .label { color: #64748b; font-size: 10px; margin-right: 4px; min-width: 40px; }
+  .bit-box { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; background: #334155; border: 1px solid #475569; border-radius: 3px; font-family: "SF Mono", monospace; font-size: 13px; font-weight: 700; }
+  .bit-box.cursor { background: #f59e0b; color: #000; border-color: #fde047; }
+  .bit-box.opp { background: #10b981; color: #000; border-color: #86efac; }
+  .bit-box.same { background: #f97316; color: #000; border-color: #fdba74; }
+  .bit-box.set-one { background: #22c55e; color: #000; font-weight: 700; }
+  .bit-box.set-zero { background: #475569; color: #94a3b8; }
+  svg { width: 100%; flex: 1; background: #0b1220; border-radius: 4px; }
+  .node-circ { fill: #334155; stroke: #64748b; stroke-width: 1.5; transition: all 0.15s; }
+  .node-circ.cursor { fill: #f59e0b; stroke: #fde047; }
+  .node-circ.on-path { fill: #0ea5e9; stroke: #7dd3fc; }
+  .node-circ.just-created { fill: #a78bfa; stroke: #c4b5fd; }
+  .node-circ.visited { fill: #334155; stroke: #475569; }
+  .node-label { fill: #e2e8f0; font-family: "SF Mono", monospace; font-size: 11px; text-anchor: middle; dominant-baseline: central; font-weight: 700; }
+  .edge { stroke: #64748b; stroke-width: 1.5; fill: none; }
+  .edge.active { stroke: #f59e0b; stroke-width: 2.5; }
+  .edge.opp { stroke: #10b981; stroke-width: 3; }
+  .edge.same { stroke: #f97316; stroke-width: 2.5; stroke-dasharray: 4 3; }
+  .state { background: #0b1220; border-radius: 4px; padding: 6px 10px; margin-bottom: 6px; font-size: 11px; }
+  .state .lbl { color: #94a3b8; }
+  .state .val { color: #fde047; font-family: "SF Mono", monospace; font-weight: 600; margin-left: 6px; }
+  .state .val.ok { color: #10b981; }
+  .state .val.big { font-size: 15px; }
+  .log { flex: 1; overflow: auto; background: #0b1220; border-radius: 4px; padding: 6px 8px; font-size: 10px; font-family: "SF Mono", monospace; }
+  .log-entry { padding: 2px 0; border-bottom: 1px dotted #1e293b; color: #94a3b8; }
+  .log-entry.recent { color: #fde047; }
+  .controls { display: flex; gap: 6px; margin-bottom: 8px; }
+  button { background: #334155; color: #e2e8f0; border: 1px solid #475569; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 11px; font-weight: 600; }
+  button:hover { background: #475569; }
+  .progress { font-size: 10px; color: #94a3b8; margin-left: auto; align-self: center; }
+  .pill-row { display: flex; gap: 4px; align-items: center; margin-bottom: 6px; font-size: 11px; color: #94a3b8; }
+  .pill-row .label { color: #64748b; font-size: 10px; margin-right: 2px; min-width: 50px; }
+</style>
+</head>
+<body>
+<h1>LC 421 — Maximum XOR of Two Numbers in an Array &nbsp;<span style="font-size: 11px; color: #94a3b8; font-weight: normal;">nums=[3, 10, 5, 25, 2, 8] · 5-bit view</span></h1>
+<div class="wrap">
+
+  <div class="panel">
+    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Java solution (bit-Trie)</div>
+    <pre class="code" id="code"></pre>
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <button id="btnPrev">◀ Prev</button>
+      <button id="btnPlay">▶ Play</button>
+      <button id="btnNext">Next ▶</button>
+      <button id="btnReset">↻ Reset</button>
+      <div class="progress" id="progress">0 / 0</div>
+    </div>
+    <div class="banner" id="banner"><span class="ph BUILD" id="phTag">BUILD</span><span id="phText">—</span></div>
+    <div class="pill-row"><span class="label">nums</span><div class="strip" id="numsStrip" style="margin: 0;"></div></div>
+    <div class="bit-strip"><span class="label">num bits</span><div id="numBits" style="display: flex; gap: 3px;"></div></div>
+    <div class="bit-strip"><span class="label">xor bits</span><div id="xorBits" style="display: flex; gap: 3px;"></div></div>
+    <svg id="tree" viewBox="0 0 800 420" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="state"><span class="lbl">phase</span><span class="val" id="sPhase">—</span></div>
+    <div class="state"><span class="lbl">current num</span><span class="val" id="sNum">—</span></div>
+    <div class="state"><span class="lbl">bit k</span><span class="val" id="sBit">—</span></div>
+    <div class="state"><span class="lbl">current xor</span><span class="val" id="sXor">0</span></div>
+    <div class="state"><span class="lbl">MAX</span><span class="val ok big" id="sMax">0</span></div>
+    <div class="state"><span class="lbl">best pair</span><span class="val ok" id="sPair">—</span></div>
+    <div style="font-size: 11px; color: #94a3b8; margin: 4px 0 2px 0;">rolling log</div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+const CODE = [
+  "class Solution {",
+  "    private final TrieNode root = new TrieNode();",
+  "",
+  "    public int findMaximumXOR(int[] nums) {",
+  "        for (int num : nums) {",
+  "            insert(num);",
+  "        }",
+  "        int max = 0;",
+  "        for (int num : nums) {",
+  "            max = Math.max(max, queryMaxXor(num));",
+  "        }",
+  "        return max;",
+  "    }",
+  "",
+  "    private void insert(int num) {",
+  "        TrieNode curr = root;",
+  "        for (int k = BITS; k >= 0; k--) {",
+  "            int bit = (num >> k) & 1;",
+  "            if (curr.children[bit] == null) {",
+  "                curr.children[bit] = new TrieNode();",
+  "            }",
+  "            curr = curr.children[bit];",
+  "        }",
+  "    }",
+  "",
+  "    private int queryMaxXor(int num) {",
+  "        TrieNode curr = root;",
+  "        int xor = 0;",
+  "        for (int k = BITS; k >= 0; k--) {",
+  "            int bit = (num >> k) & 1;",
+  "            int opposite = 1 - bit;",
+  "            if (curr.children[opposite] != null) {",
+  "                xor |= (1 << k);",
+  "                curr = curr.children[opposite];",
+  "            } else {",
+  "                curr = curr.children[bit];",
+  "            }",
+  "        }",
+  "        return xor;",
+  "    }",
+  "",
+  "    private static class TrieNode {",
+  "        TrieNode[] children = new TrieNode[2];",
+  "    }",
+  "}"
+];
+
+const nums = [3, 10, 5, 25, 2, 8];
+const BITS = 4; // 5-bit view (k from 4 down to 0)
+
+function bits(n) {
+  const arr = [];
+  for (let k = BITS; k >= 0; k--) arr.push((n >> k) & 1);
+  return arr;
+}
+
+const events = [];
+function ev(d) { events.push(d); }
+
+const trie = [];
+let nid = 0;
+const ROOT = nid++;
+trie.push({ id: ROOT, parent: null, bit: null, depth: 0 });
+
+function snap() { return trie.map(n => ({...n})); }
+
+function insertNum(num, numIdx) {
+  const b = bits(num);
+  ev({ phase: "BUILD", phTag: "BUILD", text: `insert(${num}) → bits ${b.join("")}`, line: 5,
+       numsState: nums.map((_, i) => i < numIdx ? 1 : (i === numIdx ? 0 : -1)),
+       numBits: b, numBitIdx: -1, numBitState: null,
+       xorBits: Array(BITS+1).fill(null), xorBitIdx: -1,
+       currentNum: num, currentBit: null, currentXor: 0, max: 0, pair: null,
+       trie: snap(), activeNode: ROOT });
+
+  let curr = ROOT;
+  for (let i = 0; i < b.length; i++) {
+    const k = BITS - i;
+    const bit = b[i];
+    let child = trie.find(n => n.parent === curr && n.bit === bit);
+    if (!child) {
+      const newId = nid++;
+      trie.push({ id: newId, parent: curr, bit, depth: i + 1, justCreated: true });
+      child = trie[trie.length - 1];
+      ev({ phase: "BUILD", phTag: "BUILD", text: `  bit k=${k}: ${bit} → create node`, line: 19,
+           numsState: nums.map((_, j) => j < numIdx ? 1 : (j === numIdx ? 0 : -1)),
+           numBits: b, numBitIdx: i, numBitState: "cursor",
+           xorBits: Array(BITS+1).fill(null), xorBitIdx: -1,
+           currentNum: num, currentBit: k, currentXor: 0, max: 0, pair: null,
+           trie: snap(), activeNode: child.id, justCreated: child.id });
+    } else {
+      ev({ phase: "BUILD", phTag: "BUILD", text: `  bit k=${k}: ${bit} → child exists`, line: 22,
+           numsState: nums.map((_, j) => j < numIdx ? 1 : (j === numIdx ? 0 : -1)),
+           numBits: b, numBitIdx: i, numBitState: "cursor",
+           xorBits: Array(BITS+1).fill(null), xorBitIdx: -1,
+           currentNum: num, currentBit: k, currentXor: 0, max: 0, pair: null,
+           trie: snap(), activeNode: child.id });
+    }
+    trie.forEach(n => { if (n.justCreated && n.id !== child.id) n.justCreated = false; });
+    curr = child.id;
+  }
+  trie.forEach(n => n.justCreated = false);
+  ev({ phase: "BUILD", phTag: "BUILD", text: `  insert(${num}) done`, line: 23,
+       numsState: nums.map((_, j) => j <= numIdx ? 1 : -1),
+       numBits: b, numBitIdx: BITS, numBitState: "cursor",
+       xorBits: Array(BITS+1).fill(null), xorBitIdx: -1,
+       currentNum: num, currentBit: 0, currentXor: 0, max: 0, pair: null,
+       trie: snap(), activeNode: curr });
+}
+
+for (let i = 0; i < nums.length; i++) insertNum(nums[i], i);
+
+// Query phase
+let maxXor = 0;
+let bestA = null, bestB = null;
+
+function findMatchingNum(path) {
+  // Given a path of bits from root, find which num in nums matches
+  for (const n of nums) {
+    const b = bits(n);
+    let ok = true;
+    for (let i = 0; i < path.length; i++) {
+      if (b[i] !== path[i]) { ok = false; break; }
+    }
+    if (ok) return n;
+  }
+  return null;
+}
+
+for (let qi = 0; qi < nums.length; qi++) {
+  const num = nums[qi];
+  const b = bits(num);
+  const xorBitsArr = Array(BITS+1).fill(null);
+
+  ev({ phase: "QUERY", phTag: "QUERY", text: `queryMaxXor(${num})`, line: 25,
+       numsState: nums.map((_, j) => j < qi ? 1 : (j === qi ? 0 : -1)).map((v, j) => j === qi ? "querying" : v),
+       numBits: b, numBitIdx: -1, numBitState: null,
+       xorBits: xorBitsArr.slice(), xorBitIdx: -1,
+       currentNum: num, currentBit: null, currentXor: 0, max: maxXor, pair: bestA !== null ? `${bestA} ^ ${bestB} = ${maxXor}` : null,
+       trie: snap(), activeNode: ROOT });
+
+  let curr = ROOT;
+  let xor = 0;
+  const path = [];
+  for (let i = 0; i < b.length; i++) {
+    const k = BITS - i;
+    const bit = b[i];
+    const opposite = 1 - bit;
+
+    ev({ phase: "QUERY", phTag: "QUERY", text: `  k=${k}: bit=${bit}, opposite=${opposite}`, line: 30,
+         numsState: nums.map((_, j) => j === qi ? "querying" : (j < qi ? "queried" : -1)),
+         numBits: b, numBitIdx: i, numBitState: "cursor",
+         xorBits: xorBitsArr.slice(), xorBitIdx: i - 1,
+         currentNum: num, currentBit: k, currentXor: xor, max: maxXor, pair: bestA !== null ? `${bestA} ^ ${bestB} = ${maxXor}` : null,
+         trie: snap(), activeNode: curr });
+
+    const oppChild = trie.find(n => n.parent === curr && n.bit === opposite);
+    const sameChild = trie.find(n => n.parent === curr && n.bit === bit);
+
+    if (oppChild) {
+      xor |= (1 << k);
+      xorBitsArr[i] = 1;
+      path.push(opposite);
+      ev({ phase: "OPP", phTag: "OPP", text: `  opposite ${opposite} available → xor |= (1<<${k}), xor=${xor}`, line: 33,
+           numsState: nums.map((_, j) => j === qi ? "querying" : (j < qi ? "queried" : -1)),
+           numBits: b, numBitIdx: i, numBitState: "opp",
+           xorBits: xorBitsArr.slice(), xorBitIdx: i,
+           currentNum: num, currentBit: k, currentXor: xor, max: maxXor, pair: bestA !== null ? `${bestA} ^ ${bestB} = ${maxXor}` : null,
+           trie: snap(), activeNode: oppChild.id });
+      curr = oppChild.id;
+    } else {
+      xorBitsArr[i] = 0;
+      path.push(bit);
+      ev({ phase: "SAME", phTag: "SAME", text: `  opposite unavailable → take same ${bit}, xor bit=0`, line: 35,
+           numsState: nums.map((_, j) => j === qi ? "querying" : (j < qi ? "queried" : -1)),
+           numBits: b, numBitIdx: i, numBitState: "same",
+           xorBits: xorBitsArr.slice(), xorBitIdx: i,
+           currentNum: num, currentBit: k, currentXor: xor, max: maxXor, pair: bestA !== null ? `${bestA} ^ ${bestB} = ${maxXor}` : null,
+           trie: snap(), activeNode: sameChild.id });
+      curr = sameChild.id;
+    }
+  }
+
+  const partner = findMatchingNum(path);
+  if (xor > maxXor) {
+    maxXor = xor;
+    bestA = num;
+    bestB = partner;
+    ev({ phase: "QUERY", phTag: "QUERY", text: `  xor=${xor} > prev max → NEW MAX. pair ${num} ^ ${partner} = ${xor}`, line: 10,
+         numsState: nums.map((_, j) => j === qi ? "winner" : (j < qi ? "queried" : -1)),
+         numBits: b, numBitIdx: BITS, numBitState: "opp",
+         xorBits: xorBitsArr.slice(), xorBitIdx: BITS,
+         currentNum: num, currentBit: 0, currentXor: xor, max: maxXor, pair: `${bestA} ^ ${bestB} = ${maxXor}`,
+         trie: snap(), activeNode: curr });
+  } else {
+    ev({ phase: "QUERY", phTag: "QUERY", text: `  xor=${xor} ≤ max=${maxXor}, no update`, line: 10,
+         numsState: nums.map((_, j) => j === qi ? "queried" : (j < qi ? "queried" : -1)),
+         numBits: b, numBitIdx: BITS, numBitState: "opp",
+         xorBits: xorBitsArr.slice(), xorBitIdx: BITS,
+         currentNum: num, currentBit: 0, currentXor: xor, max: maxXor, pair: bestA !== null ? `${bestA} ^ ${bestB} = ${maxXor}` : null,
+         trie: snap(), activeNode: curr });
+  }
+}
+
+ev({ phase: "DONE", phTag: "DONE", text: `return max = ${maxXor} (${bestA} ^ ${bestB})`, line: 12,
+     numsState: nums.map(n => (n === bestA || n === bestB) ? "winner" : "queried"),
+     numBits: [], numBitIdx: -1, numBitState: null,
+     xorBits: bits(maxXor), xorBitIdx: BITS,
+     currentNum: null, currentBit: null, currentXor: maxXor, max: maxXor, pair: `${bestA} ^ ${bestB} = ${maxXor}`,
+     trie: snap(), activeNode: ROOT });
+
+// render
+let eIdx = 0, playing = false, timer = null;
+
+const codeEl = document.getElementById("code");
+codeEl.innerHTML = CODE.map((l, i) => `<span class="line" id="ln${i}">${l.replace(/ /g, "&nbsp;") || "&nbsp;"}</span>`).join("\n");
+
+function renderCode(ln) {
+  CODE.forEach((_, i) => document.getElementById("ln" + i).classList.toggle("hl", i === ln));
+}
+
+function renderStrip(elId, values, states) {
+  const el = document.getElementById(elId);
+  el.innerHTML = values.map((v, i) => {
+    let cls = "num-pill";
+    const s = states[i];
+    if (s === 0) cls += elId === "numsStrip" ? " inserting" : " querying";
+    else if (s === 1) cls += " inserted";
+    else if (s === "querying") cls += " querying";
+    else if (s === "queried") cls += " queried";
+    else if (s === "winner") cls += " winner";
+    return `<div class="${cls}">${v}</div>`;
+  }).join("");
+}
+
+function renderBits(elId, bitsArr, idx, state) {
+  const el = document.getElementById(elId);
+  el.innerHTML = (bitsArr || []).map((b, i) => {
+    let cls = "bit-box";
+    if (b === null) {
+      return `<div class="${cls}" style="opacity:0.3">·</div>`;
+    }
+    if (elId === "xorBits") {
+      cls += b === 1 ? " set-one" : " set-zero";
+    } else {
+      if (i === idx) {
+        if (state === "cursor") cls += " cursor";
+        else if (state === "opp") cls += " opp";
+        else if (state === "same") cls += " same";
+      } else if (i < idx) cls += " opp";
+    }
+    return `<div class="${cls}">${b}</div>`;
+  }).join("");
+}
+
+function layoutTree(snap) {
+  const kids = {};
+  snap.forEach(n => { if (n.parent !== null) { kids[n.parent] = kids[n.parent] || []; kids[n.parent].push(n.id); }});
+  const widths = {}, pos = {};
+  function cw(id) {
+    const ks = kids[id] || [];
+    if (!ks.length) { widths[id] = 1; return 1; }
+    let w = 0; for (const k of ks) w += cw(k);
+    widths[id] = w; return w;
+  }
+  cw(ROOT);
+  function place(id, d, x, w) {
+    pos[id] = { x: x + w / 2, y: 30 + d * 65 };
+    const ks = kids[id] || [];
+    let cx = x;
+    for (const k of ks) { place(k, d+1, cx, widths[k]); cx += widths[k]; }
+  }
+  place(ROOT, 0, 0, widths[ROOT]);
+  const W = 800;
+  const total = Math.max(1, widths[ROOT]);
+  Object.values(pos).forEach(p => { p.x = 30 + p.x * (W - 60) / total; });
+  return pos;
+}
+
+function renderTree(snap, activeId, justId) {
+  const svg = document.getElementById("tree");
+  const pos = layoutTree(snap);
+  const parts = [];
+  for (const n of snap) {
+    if (n.parent !== null && pos[n.parent] && pos[n.id]) {
+      let cls = "edge";
+      if (n.id === activeId) cls += " active";
+      parts.push(`<line class="${cls}" x1="${pos[n.parent].x}" y1="${pos[n.parent].y}" x2="${pos[n.id].x}" y2="${pos[n.id].y}" />`);
+    }
+  }
+  for (const n of snap) {
+    const p = pos[n.id];
+    if (!p) continue;
+    let cls = "node-circ";
+    if (n.id === activeId) cls += " cursor";
+    else if (n.id === justId || n.justCreated) cls += " just-created";
+    else cls += " on-path";
+    const label = n.id === ROOT ? "·" : String(n.bit);
+    parts.push(`<circle class="${cls}" cx="${p.x}" cy="${p.y}" r="14" />`);
+    parts.push(`<text class="node-label" x="${p.x}" y="${p.y}">${label}</text>`);
+  }
+  svg.innerHTML = parts.join("");
+}
+
+function renderLog(upto) {
+  const el = document.getElementById("log");
+  const start = Math.max(0, upto - 16);
+  el.innerHTML = events.slice(start, upto + 1).map((e, i) => {
+    const actual = start + i;
+    const cls = actual === upto ? "log-entry recent" : "log-entry";
+    return `<div class="${cls}">[${actual}] ${e.text}</div>`;
+  }).join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+function render(i) {
+  const e = events[i];
+  document.getElementById("progress").textContent = `${i + 1} / ${events.length}`;
+  document.getElementById("phTag").className = "ph " + e.phTag;
+  document.getElementById("phTag").textContent = e.phTag;
+  document.getElementById("phText").textContent = e.text;
+  renderCode(e.line);
+  renderStrip("numsStrip", nums, e.numsState);
+  renderBits("numBits", e.numBits || [], e.numBitIdx ?? -1, e.numBitState);
+  renderBits("xorBits", e.xorBits || [], e.xorBitIdx ?? -1, null);
+  renderTree(e.trie || [], e.activeNode, e.justCreated);
+  document.getElementById("sPhase").textContent = e.phase;
+  document.getElementById("sNum").textContent = e.currentNum ?? "—";
+  document.getElementById("sBit").textContent = e.currentBit ?? "—";
+  document.getElementById("sXor").textContent = (e.currentXor ?? 0) + (e.currentXor ? ` (${(e.currentXor).toString(2)})` : "");
+  document.getElementById("sMax").textContent = (e.max ?? 0) + (e.max ? ` (${(e.max).toString(2)})` : "");
+  document.getElementById("sPair").textContent = e.pair || "—";
+  renderLog(i);
+}
+
+document.getElementById("btnNext").onclick = () => { if (eIdx < events.length - 1) { eIdx++; render(eIdx); }};
+document.getElementById("btnPrev").onclick = () => { if (eIdx > 0) { eIdx--; render(eIdx); }};
+document.getElementById("btnReset").onclick = () => { eIdx = 0; render(0); if (playing) toggle(); };
+function toggle() {
+  playing = !playing;
+  document.getElementById("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Play";
+  if (playing) {
+    timer = setInterval(() => {
+      if (eIdx < events.length - 1) { eIdx++; render(eIdx); }
+      else { playing = false; clearInterval(timer); document.getElementById("btnPlay").textContent = "▶ Play"; }
+    }, 500);
+  } else clearInterval(timer);
+}
+document.getElementById("btnPlay").onclick = toggle;
+render(0);
+</script>
+</body>
+</html>
