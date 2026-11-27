@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 378 — Kth Smallest in Sorted Matrix (Binary Search + Staircase Walk)</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111a2e;
+    --panel-2: #0f172a;
+    --border: #1f2a44;
+    --border-2: #273350;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --muted-2: #64748b;
+    --accent: #38bdf8;
+    --accent-2: #0ea5e9;
+    --good: #34d399;
+    --bad: #f87171;
+    --warn: #fbbf24;
+    --purple: #a78bfa;
+    --pink: #f472b6;
+    --walker: #fbbf24;
+    --counted: #34d399;
+    --rejected: #475569;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; height: 100vh; overflow: hidden; }
+  header { padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--panel-2); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: 0.3px; }
+  header .meta { font-size: 11px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+  main { display: grid; grid-template-columns: 1fr 1.1fr 1fr; gap: 10px; padding: 10px; height: calc(100vh - 110px); }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow: auto; display: flex; flex-direction: column; }
+  .panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 0 0 10px 0; font-weight: 600; }
+  pre.code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; line-height: 1.55; margin: 0; white-space: pre; color: var(--text); }
+  pre.code .line { padding: 1px 6px; margin: 0; display: block; border-left: 3px solid transparent; transition: all 0.15s; }
+  pre.code .line.active { background: rgba(56, 189, 248, 0.14); border-left-color: var(--accent); color: #fff; }
+  pre.code .kw { color: #c084fc; }
+  pre.code .ty { color: #60a5fa; }
+  pre.code .fn { color: #fbbf24; }
+  pre.code .str { color: #86efac; }
+  pre.code .num { color: #f472b6; }
+  pre.code .cm { color: #475569; font-style: italic; }
+
+  .matrix-wrap { display: flex; flex-direction: column; gap: 14px; }
+  .bs-state { display: flex; gap: 8px; flex-wrap: wrap; }
+  .bs-state .pill { background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 6px; padding: 5px 10px; font-family: 'JetBrains Mono', monospace; font-size: 11px; display: flex; gap: 6px; align-items: center; }
+  .bs-state .pill .k { color: var(--muted); }
+  .bs-state .pill .v { color: var(--text); font-weight: 600; }
+  .bs-state .pill.lo .v { color: var(--accent); }
+  .bs-state .pill.hi .v { color: var(--pink); }
+  .bs-state .pill.mid .v { color: var(--warn); }
+  .bs-state .pill.target .v { color: var(--warn); }
+  .bs-state .pill.k-val .v { color: var(--purple); }
+  .bs-state .pill.count .v { color: var(--good); }
+  .bs-state .pill.iter .v { color: var(--purple); }
+
+  .matrix-grid { display: inline-grid; grid-template-columns: auto repeat(3, 1fr); gap: 4px; align-self: center; }
+  .cell { width: 54px; height: 54px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border-2); font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 15px; position: relative; transition: all 0.18s ease; }
+  .cell.header { background: transparent; border: none; color: var(--muted); font-size: 11px; font-weight: 500; height: 20px; width: 54px; }
+  .cell.row-header { height: 54px; }
+  .cell.walker { background: var(--walker); color: #0b1120; border-color: #fbbf24; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.4); transform: scale(1.06); z-index: 2; }
+  .cell.counted { background: rgba(52, 211, 153, 0.16); border-color: var(--good); color: var(--good); }
+  .cell.counted-current { background: rgba(52, 211, 153, 0.35); border-color: var(--good); color: #fff; }
+  .cell.rejected { background: rgba(71, 85, 105, 0.3); color: var(--rejected); border-color: var(--border); }
+  .cell .coord { position: absolute; bottom: 2px; right: 4px; font-size: 8px; color: var(--muted-2); font-weight: 400; }
+
+  .walker-info { background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 6px; padding: 8px 10px; font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+  .walker-info .row { display: flex; justify-content: space-between; padding: 2px 0; }
+  .walker-info .row .k { color: var(--muted); }
+  .walker-info .row .v { color: var(--text); font-weight: 600; }
+  .walker-info .verdict { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border-2); font-weight: 600; }
+  .walker-info .verdict.climb { color: var(--warn); }
+  .walker-info .verdict.count { color: var(--good); }
+  .walker-info .verdict.done { color: var(--muted); }
+
+  .numline-wrap { position: relative; padding: 32px 10px 28px 10px; background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 6px; margin-bottom: 10px; }
+  .numline { position: relative; height: 6px; background: var(--border); border-radius: 3px; }
+  .numline .range { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(56,189,248,0.3), rgba(244,114,182,0.3)); border-radius: 3px; }
+  .numline .marker { position: absolute; top: -5px; width: 18px; height: 18px; border-radius: 50%; transform: translateX(-50%); transition: left 0.3s; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; }
+  .numline .marker.lo { background: var(--accent); color: #0b1120; }
+  .numline .marker.hi { background: var(--pink); color: #0b1120; }
+  .numline .marker.mid { background: var(--warn); color: #0b1120; top: 14px; }
+  .numline .ticks { position: absolute; left: 0; right: 0; top: 18px; display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--muted-2); }
+  .numline .label { position: absolute; transform: translateX(-50%); font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600; top: -20px; }
+  .numline .label.lo { color: var(--accent); }
+  .numline .label.hi { color: var(--pink); }
+  .numline .label.mid { color: var(--warn); top: 34px; }
+
+  .trace { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+  .trace .row { padding: 6px 8px; border-bottom: 1px dashed var(--border); display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: baseline; }
+  .trace .row.active { background: rgba(56,189,248,0.1); border-left: 2px solid var(--accent); padding-left: 6px; }
+  .trace .row.done { opacity: 0.55; }
+  .trace .row .iter { color: var(--muted); font-size: 10px; }
+  .trace .row .body { color: var(--text); font-size: 10px; line-height: 1.5; }
+  .trace .row .body .lo { color: var(--accent); }
+  .trace .row .body .hi { color: var(--pink); }
+  .trace .row .body .mid { color: var(--warn); }
+  .trace .row .body .cnt { color: var(--good); }
+  .trace .row .body .decision { color: var(--purple); font-weight: 600; }
+
+  footer { padding: 10px 20px; border-top: 1px solid var(--border); background: var(--panel-2); display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; min-height: 60px; }
+  .description { font-size: 12px; color: var(--text); line-height: 1.5; font-family: 'JetBrains Mono', monospace; }
+  .description .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; background: rgba(167,139,250,0.2); color: var(--purple); font-size: 10px; font-weight: 700; margin-right: 6px; letter-spacing: 0.5px; }
+  .controls { display: flex; gap: 6px; align-items: center; }
+  .controls button { background: var(--panel); border: 1px solid var(--border-2); color: var(--text); padding: 6px 12px; font-size: 11px; border-radius: 5px; cursor: pointer; font-family: inherit; font-weight: 500; transition: all 0.15s; }
+  .controls button:hover:not(:disabled) { background: var(--accent); color: #0b1120; border-color: var(--accent); }
+  .controls button:disabled { opacity: 0.3; cursor: not-allowed; }
+  .controls .step-count { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); margin: 0 6px; min-width: 60px; text-align: center; }
+
+  .legend { display: flex; gap: 10px; align-items: center; font-size: 10px; color: var(--muted); font-family: 'JetBrains Mono', monospace; margin-top: 10px; flex-wrap: wrap; }
+  .legend .chip { display: inline-flex; align-items: center; gap: 4px; }
+  .legend .chip .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>LC 378 — Kth Smallest Element in a Sorted Matrix</h1>
+  <div class="meta">Binary Search on Value · O(n log(max − min)) time · O(1) space</div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Java — the two layers</h2>
+    <pre class="code" id="code"><span class="line" data-ln="1"><span class="kw">public int</span> <span class="fn">kthSmallest</span>(<span class="ty">int</span>[][] matrix, <span class="ty">int</span> k) {</span>
+<span class="line" data-ln="2">    <span class="ty">int</span> n = matrix.length;</span>
+<span class="line" data-ln="3">    <span class="ty">int</span> lo = matrix[<span class="num">0</span>][<span class="num">0</span>];</span>
+<span class="line" data-ln="4">    <span class="ty">int</span> hi = matrix[n-<span class="num">1</span>][n-<span class="num">1</span>];</span>
+<span class="line" data-ln="5">    <span class="kw">while</span> (lo &lt; hi) {</span>
+<span class="line" data-ln="6">        <span class="ty">int</span> mid = lo + (hi - lo) / <span class="num">2</span>;</span>
+<span class="line" data-ln="7">        <span class="ty">int</span> cnt = <span class="fn">countLE</span>(matrix, mid, n);</span>
+<span class="line" data-ln="8">        <span class="kw">if</span> (cnt &lt; k) {</span>
+<span class="line" data-ln="9">            lo = mid + <span class="num">1</span>;    <span class="cm">// mid too small</span></span>
+<span class="line" data-ln="10">        } <span class="kw">else</span> {</span>
+<span class="line" data-ln="11">            hi = mid;        <span class="cm">// mid big enough — keep it</span></span>
+<span class="line" data-ln="12">        }</span>
+<span class="line" data-ln="13">    }</span>
+<span class="line" data-ln="14">    <span class="kw">return</span> lo;</span>
+<span class="line" data-ln="15">}</span>
+<span class="line" data-ln="16"> </span>
+<span class="line" data-ln="17"><span class="kw">private int</span> <span class="fn">countLE</span>(<span class="ty">int</span>[][] m, <span class="ty">int</span> v, <span class="ty">int</span> n) {</span>
+<span class="line" data-ln="18">    <span class="ty">int</span> row = n - <span class="num">1</span>, col = <span class="num">0</span>, cnt = <span class="num">0</span>;</span>
+<span class="line" data-ln="19">    <span class="kw">while</span> (row &gt;= <span class="num">0</span> &amp;&amp; col &lt; n) {</span>
+<span class="line" data-ln="20">        <span class="kw">if</span> (m[row][col] &gt; v) {</span>
+<span class="line" data-ln="21">            row--;           <span class="cm">// too big, climb up</span></span>
+<span class="line" data-ln="22">        } <span class="kw">else</span> {</span>
+<span class="line" data-ln="23">            cnt += row + <span class="num">1</span>; <span class="cm">// rows 0..row ≤ v</span></span>
+<span class="line" data-ln="24">            col++;           <span class="cm">// slide right</span></span>
+<span class="line" data-ln="25">        }</span>
+<span class="line" data-ln="26">    }</span>
+<span class="line" data-ln="27">    <span class="kw">return</span> cnt;</span>
+<span class="line" data-ln="28">}</span></pre>
+    <div class="legend">
+      <div class="chip"><span class="sw" style="background: var(--walker);"></span>walker</div>
+      <div class="chip"><span class="sw" style="background: rgba(52,211,153,0.35);"></span>counted (≤ v)</div>
+      <div class="chip"><span class="sw" style="background: rgba(71,85,105,0.3);"></span>rejected</div>
+    </div>
+  </section>
+
+  <section class="panel matrix-wrap">
+    <h2>Matrix + Walker — the <span style="color: var(--accent);">countLE(v)</span> primitive</h2>
+    <div class="bs-state">
+      <div class="pill iter"><span class="k">iter</span><span class="v" id="pill-iter">—</span></div>
+      <div class="pill target"><span class="k">target v</span><span class="v" id="pill-target">—</span></div>
+      <div class="pill count"><span class="k">count</span><span class="v" id="pill-count">0</span></div>
+      <div class="pill k-val"><span class="k">k</span><span class="v">8</span></div>
+    </div>
+    <div class="matrix-grid" id="grid"></div>
+    <div class="walker-info" id="walker-info">
+      <div class="row"><span class="k">walker</span><span class="v" id="wi-pos">—</span></div>
+      <div class="row"><span class="k">value</span><span class="v" id="wi-val">—</span></div>
+      <div class="row"><span class="k">compare</span><span class="v" id="wi-cmp">—</span></div>
+      <div class="verdict" id="wi-verdict">waiting…</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Binary Search — the outer loop</h2>
+    <div class="numline-wrap">
+      <div class="numline">
+        <div class="label mid" id="nl-mid-lbl">mid</div>
+        <div class="label lo" id="nl-lo-lbl">lo</div>
+        <div class="label hi" id="nl-hi-lbl">hi</div>
+        <div class="range" id="nl-range"></div>
+        <div class="marker lo" id="nl-lo">L</div>
+        <div class="marker hi" id="nl-hi">H</div>
+        <div class="marker mid" id="nl-mid">M</div>
+        <div class="ticks">
+          <div>1</div><div>3</div><div>5</div><div>7</div><div>9</div><div>11</div><div>13</div><div>15</div>
+        </div>
+      </div>
+    </div>
+    <div class="bs-state" style="margin-bottom: 10px;">
+      <div class="pill lo"><span class="k">lo</span><span class="v" id="pill-lo">1</span></div>
+      <div class="pill hi"><span class="k">hi</span><span class="v" id="pill-hi">15</span></div>
+      <div class="pill mid"><span class="k">mid</span><span class="v" id="pill-mid">—</span></div>
+    </div>
+    <h2 style="margin-top: 8px;">Iteration trace</h2>
+    <div class="trace" id="trace"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="description">
+    <span class="tag" id="phase-tag">INIT</span>
+    <span id="step-desc">Press Next to begin. Matrix = [[1,5,9],[10,11,13],[12,13,15]], k = 8.</span>
+  </div>
+  <div class="controls">
+    <button id="btn-reset">⟲ Reset</button>
+    <button id="btn-prev">← Prev</button>
+    <button id="btn-next">Next →</button>
+    <button id="btn-play">▶ Play</button>
+    <span class="step-count" id="step-count">0 / 0</span>
+  </div>
+</footer>
+
+<script>
+'use strict';
+
+const matrix = [[1,5,9],[10,11,13],[12,13,15]];
+const n = 3;
+const K = 8;
+
+function buildSteps() {
+  const steps = [];
+  let lo = matrix[0][0], hi = matrix[n-1][n-1];
+  let bsIter = 0;
+  const bsHistory = [];
+
+  steps.push({
+    phase: 'INIT',
+    ln: 3,
+    desc: `Initialize: lo = matrix[0][0] = 1, hi = matrix[2][2] = 15. We'll binary-search for the smallest value v where count(≤ v) ≥ k = 8.`,
+    bs: { lo, hi, mid: null, iter: 0, target: null, count: 0 },
+    walker: null,
+    cellStates: {},
+    bsHistory: [...bsHistory],
+    activeTrace: -1,
+  });
+
+  while (lo < hi) {
+    bsIter++;
+    const mid = lo + Math.floor((hi - lo) / 2);
+
+    steps.push({
+      phase: `BS ITER ${bsIter}`,
+      ln: 6,
+      desc: `BS iter ${bsIter}: lo=${lo}, hi=${hi}, mid = ⌊(lo+hi)/2⌋ = ${mid}. Now ask countLE: how many matrix cells are ≤ ${mid}?`,
+      bs: { lo, hi, mid, iter: bsIter, target: mid, count: 0 },
+      walker: null,
+      cellStates: {},
+      bsHistory: [...bsHistory, { iter: bsIter, lo, hi, mid, count: null, decision: 'computing…' }],
+      activeTrace: bsHistory.length,
+    });
+
+    let row = n - 1, col = 0, cnt = 0;
+    const cellStates = {};
+
+    steps.push({
+      phase: `BS ITER ${bsIter}`,
+      ln: 18,
+      desc: `Start staircase walk at bottom-left (row=${row}, col=${col}) = ${matrix[row][col]}. count = 0. From here: UP goes smaller, RIGHT goes bigger.`,
+      bs: { lo, hi, mid, iter: bsIter, target: mid, count: cnt },
+      walker: { row, col, action: 'start' },
+      cellStates: { ...cellStates },
+      bsHistory: [...bsHistory, { iter: bsIter, lo, hi, mid, count: null, decision: 'walking…' }],
+      activeTrace: bsHistory.length,
+    });
+
+    while (row >= 0 && col < n) {
+      const val = matrix[row][col];
+      if (val > mid) {
+        steps.push({
+          phase: `BS ITER ${bsIter}`,
+          ln: 20,
+          desc: `At (${row},${col}) = ${val}. Is ${val} > ${mid}? YES. Everything to the right in row ${row} is ≥ ${val} > ${mid}, so skip the rest of this row — climb up.`,
+          bs: { lo, hi, mid, iter: bsIter, target: mid, count: cnt },
+          walker: { row, col, action: 'climb', val, cmp: `${val} > ${mid}` },
+          cellStates: { ...cellStates },
+          bsHistory: [...bsHistory, { iter: bsIter, lo, hi, mid, count: null, decision: 'walking…' }],
+          activeTrace: bsHistory.length,
+        });
+        for (let c = col; c < n; c++) {
+          const key = `${row},${c}`;
+          if (!cellStates[key]) cellStates[key] = 'rejected';
+        }
+        row--;
+        steps.push({
+          phase: `BS ITER ${bsIter}`,
+          ln: 21,
+          desc: `row-- → row=${row}. ${row < 0 ? 'row dropped below 0 — this column contributes 0.' : `Next check: (${row},${col}) = ${matrix[row][col]}.`}`,
+          bs: { lo, hi, mid, iter: bsIter, target: mid, count: cnt },
+          walker: row >= 0 ? { row, col, action: 'moved-up' } : { row: -1, col, action: 'off-top' },
+          cellStates: { ...cellStates },
+          bsHistory: [...bsHistory, { iter: bsIter, lo, hi, mid, count: null, decision: 'walking…' }],
+          activeTrace: bsHistory.length,
+        });
+      } else {
+        const added = row + 1;
+        steps.push({
+          phase: `BS ITER ${bsIter}`,
+          ln: 22,
+          desc: `At (${row},${col}) = ${val}. Is ${val} > ${mid}? NO. Column ${col} is sorted ASC, so rows 0..${row} are all ≤ ${mid}. That's ${added} cell${added===1?'':'s'} to add.`,
+          bs: { lo, hi, mid, iter: bsIter, target: mid, count: cnt },
+          walker: { row, col, action: 'count', val, cmp: `${val} ≤ ${mid}` },
+          cellStates: { ...cellStates },
+          bsHistory: [...bsHistory, { iter: bsIter, lo, hi, mid, count: null, decision: 'walking…' }],
+          activeTrace: bsHistory.length,
+        });
+        for (let r = 0; r <= row; r++) {
+          cellStates[`${r},${col}`] = r === row ? 'counted-current' : 'counted';
+        }
+        cnt += added;
+        steps.push({
+          phase: `BS ITER ${bsIter}`,
+          ln: 23,
+          desc: `cnt += ${added} → cnt = ${cnt}. Then col++ to slide right.`,
+          bs: { lo, hi, mid, iter: bsIter, target: mid, count: cnt },
+          walker: { row, col, action: 'counted', val, cmp: `+${added}` },
+          cellStates: { ...cellStates },
+          bsHistory: [...bsHistory, { iter: bsIter, lo, hi, mid, count: null, decision: 'walking…' }],
+          activeTrace: bsHistory.length,
+        });
+        col++;
+        if (col < n && row >= 0) {
+          steps.push({
+            phase: `BS ITER ${bsIter}`,
+            ln: 24,
+            desc: `Walker slid right to (${row},${col}) = ${matrix[row][col]}. Row stayed at ${row} — NOT reset. That's what pins the walk to O(n).`,
+            bs: { lo, hi, mid, iter: bsIter, target: mid, count: cnt },
+            walker: { row, col, action: 'slid-right' },
+            cellStates: { ...cellStates },
+            bsHistory: [...bsHistory, { iter: bsIter, lo, hi, mid, count: null, decision: 'walking…' }],
+            activeTrace: bsHistory.length,
+          });
+        }
+      }
+    }
+
+    const decision = cnt < K
+      ? { text: `cnt=${cnt} < k=${K} → mid too small → lo = mid+1 = ${mid + 1}`, nextLo: mid + 1, nextHi: hi, line: 9 }
+      : { text: `cnt=${cnt} ≥ k=${K} → mid big enough → hi = mid = ${mid}`, nextLo: lo, nextHi: mid, line: 11 };
+
+    steps.push({
+      phase: `BS ITER ${bsIter}`,
+      ln: 7,
+      desc: `countLE(${mid}) returned ${cnt}.`,
+      bs: { lo, hi, mid, iter: bsIter, target: mid, count: cnt },
+      walker: null,
+      cellStates: { ...cellStates },
+      bsHistory: [...bsHistory, { iter: bsIter, lo, hi, mid, count: cnt, decision: 'deciding…' }],
+      activeTrace: bsHistory.length,
+    });
+
+    steps.push({
+      phase: `BS ITER ${bsIter}`,
+      ln: decision.line,
+      desc: decision.text,
+      bs: { lo: decision.nextLo, hi: decision.nextHi, mid, iter: bsIter, target: mid, count: cnt },
+      walker: null,
+      cellStates: { ...cellStates },
+      bsHistory: [...bsHistory, { iter: bsIter, lo, hi, mid, count: cnt, decision: decision.text }],
+      activeTrace: bsHistory.length,
+    });
+
+    bsHistory.push({ iter: bsIter, lo, hi, mid, count: cnt, decision: decision.text });
+    lo = decision.nextLo;
+    hi = decision.nextHi;
+  }
+
+  steps.push({
+    phase: 'DONE',
+    ln: 14,
+    desc: `Loop exits: lo == hi == ${lo}. Return lo = ${lo}. This is the 8th smallest ✓ (sorted flat: 1, 5, 9, 10, 11, 12, 13, 13, 15).`,
+    bs: { lo, hi, mid: null, iter: bsIter, target: null, count: null },
+    walker: null,
+    cellStates: {},
+    bsHistory: [...bsHistory],
+    activeTrace: -1,
+    done: true,
+  });
+
+  return steps;
+}
+
+const steps = buildSteps();
+
+function buildGrid() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  const corner = document.createElement('div');
+  corner.className = 'cell header';
+  grid.appendChild(corner);
+  for (let c = 0; c < n; c++) {
+    const h = document.createElement('div');
+    h.className = 'cell header';
+    h.textContent = `col ${c}`;
+    grid.appendChild(h);
+  }
+  for (let r = 0; r < n; r++) {
+    const rh = document.createElement('div');
+    rh.className = 'cell header row-header';
+    rh.textContent = `row ${r}`;
+    rh.style.display = 'flex';
+    rh.style.alignItems = 'center';
+    grid.appendChild(rh);
+    for (let c = 0; c < n; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.id = `cell-${r}-${c}`;
+      cell.innerHTML = `<span>${matrix[r][c]}</span><span class="coord">(${r},${c})</span>`;
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function valToPct(v) {
+  const minV = 1, maxV = 15;
+  return ((v - minV) / (maxV - minV)) * 100;
+}
+
+function render(idx) {
+  const s = steps[idx];
+
+  document.querySelectorAll('pre.code .line').forEach(el => {
+    el.classList.toggle('active', Number(el.dataset.ln) === s.ln);
+  });
+
+  document.getElementById('phase-tag').textContent = s.phase;
+  document.getElementById('step-desc').textContent = s.desc;
+
+  document.getElementById('pill-lo').textContent = s.bs.lo ?? '—';
+  document.getElementById('pill-hi').textContent = s.bs.hi ?? '—';
+  document.getElementById('pill-mid').textContent = s.bs.mid ?? '—';
+  document.getElementById('pill-iter').textContent = s.bs.iter || '—';
+  document.getElementById('pill-target').textContent = s.bs.target ?? '—';
+  document.getElementById('pill-count').textContent = s.bs.count ?? 0;
+
+  const loPct = valToPct(s.bs.lo);
+  const hiPct = valToPct(s.bs.hi);
+  document.getElementById('nl-lo').style.left = loPct + '%';
+  document.getElementById('nl-hi').style.left = hiPct + '%';
+  document.getElementById('nl-lo-lbl').style.left = loPct + '%';
+  document.getElementById('nl-hi-lbl').style.left = hiPct + '%';
+  document.getElementById('nl-lo-lbl').textContent = `lo=${s.bs.lo}`;
+  document.getElementById('nl-hi-lbl').textContent = `hi=${s.bs.hi}`;
+  const range = document.getElementById('nl-range');
+  range.style.left = loPct + '%';
+  range.style.width = Math.max(0, hiPct - loPct) + '%';
+  if (s.bs.mid != null) {
+    const midPct = valToPct(s.bs.mid);
+    document.getElementById('nl-mid').style.display = '';
+    document.getElementById('nl-mid-lbl').style.display = '';
+    document.getElementById('nl-mid').style.left = midPct + '%';
+    document.getElementById('nl-mid-lbl').style.left = midPct + '%';
+    document.getElementById('nl-mid-lbl').textContent = `mid=${s.bs.mid}`;
+  } else {
+    document.getElementById('nl-mid').style.display = 'none';
+    document.getElementById('nl-mid-lbl').style.display = 'none';
+  }
+
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const el = document.getElementById(`cell-${r}-${c}`);
+      el.classList.remove('walker', 'counted', 'counted-current', 'rejected');
+      const st = s.cellStates[`${r},${c}`];
+      if (st) el.classList.add(st);
+    }
+  }
+  if (s.walker && s.walker.row >= 0 && s.walker.col < n) {
+    const wel = document.getElementById(`cell-${s.walker.row}-${s.walker.col}`);
+    if (wel) wel.classList.add('walker');
+  }
+
+  if (s.walker) {
+    const r = s.walker.row, c = s.walker.col;
+    document.getElementById('wi-pos').textContent = r < 0 ? `(off top, col=${c})` : `(${r}, ${c})`;
+    document.getElementById('wi-val').textContent = (r >= 0 && c < n) ? matrix[r][c] : '—';
+    document.getElementById('wi-cmp').textContent = s.walker.cmp || '—';
+    const v = document.getElementById('wi-verdict');
+    v.className = 'verdict';
+    if (s.walker.action === 'climb') { v.classList.add('climb'); v.textContent = '→ climb up (row--)'; }
+    else if (s.walker.action === 'count') { v.classList.add('count'); v.textContent = `→ count rows 0..${r} (${r+1} cell${r+1===1?'':'s'})`; }
+    else if (s.walker.action === 'counted') { v.classList.add('count'); v.textContent = `→ added ${s.walker.cmp}`; }
+    else if (s.walker.action === 'slid-right') { v.classList.add('done'); v.textContent = '→ moved right (row preserved!)'; }
+    else if (s.walker.action === 'moved-up') { v.classList.add('done'); v.textContent = '→ climbed, continue loop'; }
+    else if (s.walker.action === 'off-top') { v.classList.add('done'); v.textContent = '→ off the top, column done'; }
+    else if (s.walker.action === 'start') { v.classList.add('done'); v.textContent = '→ bottom-left pivot: UP smaller, RIGHT bigger'; }
+    else { v.classList.add('done'); v.textContent = '—'; }
+  } else {
+    document.getElementById('wi-pos').textContent = '—';
+    document.getElementById('wi-val').textContent = '—';
+    document.getElementById('wi-cmp').textContent = '—';
+    const v = document.getElementById('wi-verdict');
+    v.className = 'verdict done';
+    v.textContent = s.done ? 'done ✓ returned ' + s.bs.lo : 'between walks';
+  }
+
+  const trace = document.getElementById('trace');
+  trace.innerHTML = '';
+  s.bsHistory.forEach((h, i) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    if (i === s.activeTrace) row.classList.add('active');
+    else row.classList.add('done');
+    const cntTxt = h.count == null ? '…' : h.count;
+    row.innerHTML = `
+      <div class="iter">#${h.iter}</div>
+      <div class="body">
+        <span class="lo">lo=${h.lo}</span>, <span class="hi">hi=${h.hi}</span>, <span class="mid">mid=${h.mid}</span><br>
+        <span class="cnt">cnt(≤${h.mid})=${cntTxt}</span> → <span class="decision">${h.decision}</span>
+      </div>
+    `;
+    trace.appendChild(row);
+  });
+  const activeRow = trace.querySelector('.row.active');
+  if (activeRow) activeRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+  document.getElementById('step-count').textContent = `${idx + 1} / ${steps.length}`;
+  document.getElementById('btn-prev').disabled = idx === 0;
+  document.getElementById('btn-next').disabled = idx === steps.length - 1;
+}
+
+let curr = 0;
+let playing = false;
+let playTimer = null;
+
+function next() { if (curr < steps.length - 1) { curr++; render(curr); } else { stopPlay(); } }
+function prev() { if (curr > 0) { curr--; render(curr); } }
+function reset() { stopPlay(); curr = 0; render(curr); }
+function startPlay() {
+  playing = true;
+  document.getElementById('btn-play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => { next(); if (curr === steps.length - 1) stopPlay(); }, 900);
+}
+function stopPlay() {
+  playing = false;
+  document.getElementById('btn-play').textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+function togglePlay() { if (playing) stopPlay(); else startPlay(); }
+
+document.getElementById('btn-next').addEventListener('click', () => { stopPlay(); next(); });
+document.getElementById('btn-prev').addEventListener('click', () => { stopPlay(); prev(); });
+document.getElementById('btn-reset').addEventListener('click', reset);
+document.getElementById('btn-play').addEventListener('click', togglePlay);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { stopPlay(); next(); }
+  else if (e.key === 'ArrowLeft') { stopPlay(); prev(); }
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+buildGrid();
+render(0);
+</script>
+</body>
+</html>
