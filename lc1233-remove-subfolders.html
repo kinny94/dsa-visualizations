@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>LC 1233 — Remove Sub-Folders</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel2: #1d212b;
+    --border: #262b37;
+    --fg: #e6e8ee;
+    --mut: #8b93a7;
+    --accent: #7cc4ff;
+    --accent2: #c58bff;
+    --ok: #74dca0;
+    --warn: #ffd166;
+    --bad: #ff8a8a;
+    --hl: #ffd16633;
+    --isend: #74dca0;
+    --dfs: #ff9770;
+    --pruned: #ff8a8a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap {
+    display: grid;
+    grid-template-columns: 1.0fr 1.7fr 0.9fr;
+    gap: 10px;
+    padding: 10px;
+    height: 100vh;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel h3 {
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mut);
+    border-bottom: 1px solid var(--border);
+    background: var(--panel2);
+  }
+  .panel .body {
+    padding: 10px 12px;
+    overflow: auto;
+    flex: 1;
+    min-height: 0;
+  }
+  pre.code {
+    margin: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre;
+  }
+  pre.code .line {
+    display: block;
+    padding: 0 8px;
+    border-left: 3px solid transparent;
+  }
+  pre.code .line.active {
+    background: var(--hl);
+    border-left-color: var(--warn);
+  }
+  pre.code .kw { color: #ff79c6; }
+  pre.code .ty { color: #8be9fd; }
+  pre.code .str { color: #f1fa8c; }
+  pre.code .cm { color: #6a7085; font-style: italic; }
+  pre.code .fn { color: #50fa7b; }
+  pre.code .num { color: #bd93f9; }
+
+  .controls {
+    display: flex;
+    gap: 6px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--panel2);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .controls button {
+    background: #2a2f3b;
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .controls button:hover:not(:disabled) { background: #343a48; }
+  .controls .step {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--mut);
+  }
+
+  .stage { display: flex; flex-direction: column; gap: 8px; }
+  .op-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .op-banner .tag {
+    background: #2a2f3b;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .op-banner .tag.build { color: var(--accent); }
+  .op-banner .tag.dfs { color: var(--dfs); }
+  .op-banner .tag.collect { color: var(--ok); }
+  .op-banner .tag.init { color: var(--mut); }
+  .op-banner .tag.done { color: var(--ok); }
+  .op-banner .word {
+    font-family: "SF Mono", Menlo, monospace;
+    color: var(--fg);
+  }
+  .op-banner .result {
+    margin-left: auto;
+    font-family: "SF Mono", Menlo, monospace;
+  }
+
+  .folders-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 8px 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11.5px;
+    align-items: center;
+  }
+  .folders-strip .label {
+    color: var(--mut);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-right: 3px;
+  }
+  .folders-strip .f {
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #202532;
+  }
+  .folders-strip .f.inserting {
+    background: #2a1e38;
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+  .folders-strip .f.inserted {
+    background: #1a2a1f;
+    border-color: #3a5a44;
+    color: var(--mut);
+  }
+  .folders-strip .f.kept {
+    background: #1a2e24;
+    border-color: var(--ok);
+    color: var(--ok);
+    font-weight: 700;
+  }
+  .folders-strip .f.pruned {
+    background: #2a1619;
+    border-color: var(--pruned);
+    color: var(--pruned);
+    text-decoration: line-through;
+    opacity: 0.6;
+  }
+
+  .tree-wrap {
+    flex: 1;
+    min-height: 0;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    overflow: auto;
+  }
+  svg { display: block; width: 100%; height: 100%; }
+
+  .node-rect {
+    fill: #232834;
+    stroke: var(--border);
+    stroke-width: 1.5;
+    rx: 6;
+  }
+  .node-rect.cursor {
+    stroke: var(--warn);
+    stroke-width: 3;
+    fill: #3a2a1a;
+  }
+  .node-rect.visited {
+    stroke: var(--accent);
+    fill: #1a2638;
+  }
+  .node-rect.isend {
+    stroke: var(--isend);
+    stroke-width: 2.5;
+  }
+  .node-rect.just-created {
+    stroke: var(--accent2);
+    stroke-width: 3;
+    fill: #2a1e38;
+  }
+  .node-rect.dfs-active {
+    stroke: var(--dfs);
+    stroke-width: 3;
+    fill: #3a2419;
+  }
+  .node-rect.collected {
+    stroke: var(--ok);
+    stroke-width: 3.5;
+    fill: #1a2e24;
+  }
+  .node-rect.pruned {
+    stroke: var(--pruned);
+    stroke-width: 1.5;
+    opacity: 0.4;
+  }
+  .node-label {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    fill: var(--fg);
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .node-root-label {
+    font-size: 10px;
+    fill: var(--mut);
+    text-anchor: middle;
+  }
+  .edge {
+    stroke: #3a4155;
+    stroke-width: 1.5;
+    fill: none;
+  }
+  .edge.active {
+    stroke: var(--warn);
+    stroke-width: 2.5;
+  }
+  .edge.dfs {
+    stroke: var(--dfs);
+    stroke-width: 2.5;
+    stroke-dasharray: 5 3;
+  }
+  .edge.pruned {
+    stroke: var(--pruned);
+    stroke-width: 1.5;
+    opacity: 0.4;
+    stroke-dasharray: 3 3;
+  }
+  .isend-badge {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    fill: var(--isend);
+    text-anchor: middle;
+    font-weight: 700;
+  }
+
+  .right {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .card .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mut);
+    margin-bottom: 4px;
+  }
+  .card .val {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 12.5px;
+    color: var(--fg);
+  }
+  .card .val.ok { color: var(--ok); }
+  .result-list {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .result-list .item {
+    padding: 2px 6px;
+    background: #1a2e24;
+    border: 1px solid #3a5a44;
+    border-radius: 3px;
+    margin: 2px 0;
+    color: var(--ok);
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11.5px;
+  }
+  .stack {
+    max-height: 120px;
+    overflow: auto;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .stack .frame {
+    padding: 3px 6px;
+    border-left: 2px solid var(--border);
+    margin-bottom: 2px;
+    background: #202532;
+    border-radius: 3px;
+  }
+  .stack .frame.top {
+    border-left-color: var(--dfs);
+    background: #2a2016;
+    color: var(--dfs);
+  }
+  .log {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.55;
+    color: var(--fg);
+  }
+  .log .entry { padding: 2px 0; }
+  .log .entry.muted { color: var(--mut); }
+  .log .entry.ok { color: var(--ok); font-weight: 700; }
+  .log .entry.bad { color: var(--pruned); }
+  .log .entry.new { color: var(--accent2); }
+  .log .entry.dfs { color: var(--dfs); }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--mut);
+  }
+  .legend .sw { display: inline-flex; align-items: center; gap: 5px; }
+  .legend .dot {
+    width: 10px; height: 10px; border-radius: 2px;
+    display: inline-block;
+    border: 1.5px solid var(--border);
+  }
+  .legend .dot.dfs { border-color: var(--dfs); background: #3a2419; }
+  .legend .dot.collected { border-color: var(--ok); background: #1a2e24; }
+  .legend .dot.isend { border-color: var(--isend); background: #232834; }
+  .legend .dot.pruned { border-color: var(--pruned); background: #232834; opacity: 0.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- CODE -->
+  <div class="panel">
+    <h3>Java — Token-level Trie</h3>
+    <div class="body" style="padding: 0;">
+<pre class="code" id="code"><span class="line" data-l="1"><span class="kw">class</span> <span class="ty">Solution</span> {</span>
+<span class="line" data-l="2">  <span class="kw">private final</span> <span class="ty">TrieNode</span> root = <span class="kw">new</span> <span class="ty">TrieNode</span>();</span>
+<span class="line" data-l="3"></span>
+<span class="line" data-l="4">  <span class="kw">public</span> <span class="ty">List</span>&lt;<span class="ty">String</span>&gt; <span class="fn">removeSubfolders</span>(<span class="ty">String</span>[] folder) {</span>
+<span class="line" data-l="5">    <span class="kw">for</span> (<span class="ty">String</span> f : folder) <span class="fn">insert</span>(f);</span>
+<span class="line" data-l="6">    <span class="ty">List</span>&lt;<span class="ty">String</span>&gt; result = <span class="kw">new</span> <span class="ty">ArrayList</span>&lt;&gt;();</span>
+<span class="line" data-l="7">    <span class="fn">dfs</span>(root, result);</span>
+<span class="line" data-l="8">    <span class="kw">return</span> result;</span>
+<span class="line" data-l="9">  }</span>
+<span class="line" data-l="10"></span>
+<span class="line" data-l="11">  <span class="kw">private void</span> <span class="fn">insert</span>(<span class="ty">String</span> f) {</span>
+<span class="line" data-l="12">    <span class="ty">TrieNode</span> curr = root;</span>
+<span class="line" data-l="13">    <span class="ty">String</span>[] tokens = f.split(<span class="str">"/"</span>);</span>
+<span class="line" data-l="14">    <span class="kw">for</span> (<span class="kw">int</span> i = <span class="num">1</span>; i &lt; tokens.length; i++) {</span>
+<span class="line" data-l="15">      curr.children.putIfAbsent(tokens[i], <span class="kw">new</span> <span class="ty">TrieNode</span>());</span>
+<span class="line" data-l="16">      curr = curr.children.get(tokens[i]);</span>
+<span class="line" data-l="17">    }</span>
+<span class="line" data-l="18">    curr.isEnd = <span class="kw">true</span>;</span>
+<span class="line" data-l="19">    curr.path = f;</span>
+<span class="line" data-l="20">  }</span>
+<span class="line" data-l="21"></span>
+<span class="line" data-l="22">  <span class="kw">private void</span> <span class="fn">dfs</span>(<span class="ty">TrieNode</span> node, <span class="ty">List</span>&lt;<span class="ty">String</span>&gt; result) {</span>
+<span class="line" data-l="23">    <span class="kw">if</span> (node.isEnd) {</span>
+<span class="line" data-l="24">      result.add(node.path);</span>
+<span class="line" data-l="25">      <span class="kw">return</span>;</span>
+<span class="line" data-l="26">    }</span>
+<span class="line" data-l="27">    <span class="kw">for</span> (<span class="ty">TrieNode</span> child : node.children.values()) {</span>
+<span class="line" data-l="28">      <span class="fn">dfs</span>(child, result);</span>
+<span class="line" data-l="29">    }</span>
+<span class="line" data-l="30">  }</span>
+<span class="line" data-l="31"></span>
+<span class="line" data-l="32">  <span class="kw">private static class</span> <span class="ty">TrieNode</span> {</span>
+<span class="line" data-l="33">    <span class="ty">Map</span>&lt;<span class="ty">String</span>, <span class="ty">TrieNode</span>&gt; children = <span class="kw">new</span> <span class="ty">HashMap</span>&lt;&gt;();</span>
+<span class="line" data-l="34">    <span class="kw">boolean</span> isEnd = <span class="kw">false</span>;</span>
+<span class="line" data-l="35">    <span class="ty">String</span> path = <span class="kw">null</span>;</span>
+<span class="line" data-l="36">  }</span>
+<span class="line" data-l="37">}</span></pre>
+    </div>
+    <div class="controls">
+      <button id="btn-prev">◀ Prev</button>
+      <button id="btn-play">▶ Play</button>
+      <button id="btn-next">Next ▶</button>
+      <button id="btn-reset">↻ Reset</button>
+      <span class="step" id="step-label">0 / 0</span>
+    </div>
+  </div>
+
+  <!-- STAGE -->
+  <div class="panel">
+    <h3>Stage — DFS with Prune-at-isEnd</h3>
+    <div class="body stage">
+      <div class="op-banner" id="op-banner">
+        <span class="tag init" id="op-tag">INIT</span>
+        <span class="word" id="op-word">—</span>
+        <span class="result" id="op-result"></span>
+      </div>
+      <div class="folders-strip" id="folders-strip">
+        <span class="label">folders:</span>
+      </div>
+      <div class="tree-wrap">
+        <svg id="tree" viewBox="0 0 900 460" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="legend">
+        <span class="sw"><span class="dot dfs"></span>DFS active</span>
+        <span class="sw"><span class="dot isend"></span>isEnd (★ folder endpoint)</span>
+        <span class="sw"><span class="dot collected"></span>collected (kept)</span>
+        <span class="sw"><span class="dot pruned"></span>pruned (sub-folder)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="panel">
+    <h3>State & Result</h3>
+    <div class="body right">
+      <div class="card">
+        <div class="lbl">Current Phase</div>
+        <div class="val" id="s-phase">—</div>
+      </div>
+      <div class="card">
+        <div class="lbl">Current Node</div>
+        <div class="val" id="s-node">—</div>
+      </div>
+      <div class="card">
+        <div class="lbl">Call Stack</div>
+        <div class="stack" id="stack"></div>
+      </div>
+      <div class="result-list" id="result-list">
+        <div class="lbl" style="font-size:10px; text-transform:uppercase; letter-spacing:0.08em; color:var(--mut); margin-bottom:6px;">Result</div>
+      </div>
+      <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:0;">
+        <div class="lbl">Log</div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Trie model (token-level)
+// ============================================================
+let nextId = 1;
+function newNodeId() { return nextId++; }
+
+const nodes = {};
+const rootId = newNodeId();
+nodes[rootId] = { id: rootId, label: null, parentId: null, isEnd: false, path: null, children: {} };
+
+function snapshotNodes() {
+  const out = {};
+  for (const id in nodes) {
+    const n = nodes[id];
+    out[id] = { id: n.id, label: n.label, parentId: n.parentId, isEnd: n.isEnd, path: n.path, children: { ...n.children } };
+  }
+  return out;
+}
+
+const steps = [];
+function addStep(s) {
+  steps.push({
+    ...s,
+    snapshot: snapshotNodes(),
+    cursorPath: s.cursorPath ? [...s.cursorPath] : [],
+    stackFrames: s.stackFrames ? [...s.stackFrames] : [],
+    collectedIds: s.collectedIds ? new Set(s.collectedIds) : new Set(),
+    prunedIds: s.prunedIds ? new Set(s.prunedIds) : new Set(),
+    result: s.result ? [...s.result] : [],
+    insertedFolders: s.insertedFolders ? [...s.insertedFolders] : [],
+  });
+}
+
+const folders = ["/a", "/a/b", "/c/d", "/c/d/e", "/c/f"];
+const insertedFolders = [];
+
+addStep({
+  phase: 'init', highlightLine: 2, note: 'new Solution — root created',
+  insertedFolders: [], result: [],
+});
+
+function insertDemo(f) {
+  const tokens = f.split("/");
+  addStep({
+    phase: 'build', highlightLine: 11, note: `insert("${f}") — tokens = [${tokens.map(t => `"${t}"`).join(', ')}]`,
+    cursorPath: [rootId], insertedFolders: [...insertedFolders], result: [],
+    activeFolder: f,
+  });
+  let curr = rootId;
+  const path = [rootId];
+  for (let i = 1; i < tokens.length; i++) {
+    const tk = tokens[i];
+    const exists = nodes[curr].children[tk] !== undefined;
+    if (!exists) {
+      const newId = newNodeId();
+      nodes[newId] = { id: newId, label: tk, parentId: curr, isEnd: false, path: null, children: {} };
+      nodes[curr].children[tk] = newId;
+      addStep({
+        phase: 'build', highlightLine: 15, note: `  create node "${tk}"`,
+        cursorPath: [...path], insertedFolders: [...insertedFolders], result: [],
+        createdNodeId: newId,
+        activeFolder: f,
+      });
+    }
+    curr = nodes[curr].children[tk];
+    path.push(curr);
+    addStep({
+      phase: 'build', highlightLine: 16, note: `  descend into "${tk}"`,
+      cursorPath: [...path], insertedFolders: [...insertedFolders], result: [],
+      activeFolder: f,
+    });
+  }
+  nodes[curr].isEnd = true;
+  nodes[curr].path = f;
+  insertedFolders.push(f);
+  addStep({
+    phase: 'build', highlightLine: 18, note: `  isEnd=true, path="${f}"`,
+    cursorPath: [...path], insertedFolders: [...insertedFolders], result: [],
+    activeFolder: f,
+  });
+}
+
+for (const f of folders) {
+  insertDemo(f);
+}
+
+addStep({
+  phase: 'build', highlightLine: 7, note: `all folders inserted. Begin DFS from root.`,
+  cursorPath: [rootId], insertedFolders: [...insertedFolders], result: [],
+});
+
+// DFS phase
+const callStack = [];
+const result = [];
+const collectedIds = new Set();
+const prunedIds = new Set();
+
+function dfs(nodeId, path) {
+  callStack.push({ nodeId });
+  addStep({
+    phase: 'dfs', highlightLine: 22, note: `→ dfs(node=${label(nodeId)})`,
+    cursorPath: [...path],
+    stackFrames: callStack.map(f => ({ nodeId: f.nodeId })),
+    collectedIds: new Set(collectedIds), prunedIds: new Set(prunedIds),
+    result: [...result], insertedFolders: [...insertedFolders],
+  });
+
+  if (nodes[nodeId].isEnd) {
+    result.push(nodes[nodeId].path);
+    collectedIds.add(nodeId);
+    addStep({
+      phase: 'collect', highlightLine: 24, note: `  node.isEnd=true → result.add("${nodes[nodeId].path}"), RETURN (prune subtree)`,
+      cursorPath: [...path],
+      stackFrames: callStack.map(f => ({ nodeId: f.nodeId })),
+      collectedIds: new Set(collectedIds), prunedIds: new Set(prunedIds),
+      result: [...result], insertedFolders: [...insertedFolders],
+      collectedNodeId: nodeId,
+    });
+    // Mark all descendants as pruned
+    markPruned(nodeId);
+    addStep({
+      phase: 'dfs', highlightLine: 25, note: `  subtree under ${label(nodeId)} marked pruned (sub-folders)`,
+      cursorPath: [...path],
+      stackFrames: callStack.map(f => ({ nodeId: f.nodeId })),
+      collectedIds: new Set(collectedIds), prunedIds: new Set(prunedIds),
+      result: [...result], insertedFolders: [...insertedFolders],
+    });
+    callStack.pop();
+    return;
+  }
+
+  const labels = Object.keys(nodes[nodeId].children).sort();
+  for (const lbl of labels) {
+    const childId = nodes[nodeId].children[lbl];
+    addStep({
+      phase: 'dfs', highlightLine: 28, note: `  recurse into child "${lbl}"`,
+      cursorPath: [...path, childId],
+      stackFrames: callStack.map(f => ({ nodeId: f.nodeId })),
+      collectedIds: new Set(collectedIds), prunedIds: new Set(prunedIds),
+      result: [...result], insertedFolders: [...insertedFolders],
+    });
+    dfs(childId, [...path, childId]);
+  }
+  callStack.pop();
+}
+
+function markPruned(nodeId) {
+  for (const l in nodes[nodeId].children) {
+    const c = nodes[nodeId].children[l];
+    prunedIds.add(c);
+    markPruned(c);
+  }
+}
+
+function label(id) {
+  const n = nodes[id];
+  return n.label == null ? 'root' : `"${n.label}"`;
+}
+
+dfs(rootId, [rootId]);
+
+addStep({
+  phase: 'done', highlightLine: 8, note: `DFS complete. Return result = [${result.map(r => `"${r}"`).join(', ')}]`,
+  cursorPath: [rootId],
+  collectedIds: new Set(collectedIds), prunedIds: new Set(prunedIds),
+  result: [...result], insertedFolders: [...insertedFolders],
+  final: true,
+});
+
+// ============================================================
+// Rendering
+// ============================================================
+const codeLines = document.querySelectorAll('#code .line');
+const stepLabel = document.getElementById('step-label');
+const opTag = document.getElementById('op-tag');
+const opWord = document.getElementById('op-word');
+const opResult = document.getElementById('op-result');
+const foldersStrip = document.getElementById('folders-strip');
+const svg = document.getElementById('tree');
+const sPhase = document.getElementById('s-phase');
+const sNode = document.getElementById('s-node');
+const stackEl = document.getElementById('stack');
+const resultList = document.getElementById('result-list');
+const log = document.getElementById('log');
+
+let curStep = 0;
+let playTimer = null;
+
+function layoutTree(snap) {
+  const positions = {};
+  const width = 860;
+  const height = 420;
+  const topPad = 28;
+
+  function leafCount(id) {
+    const n = snap[id];
+    const labels = Object.keys(n.children).sort();
+    if (labels.length === 0) return 1;
+    let c = 0;
+    for (const l of labels) c += leafCount(n.children[l]);
+    return c;
+  }
+  const totalLeaves = leafCount(rootId);
+
+  let maxDepth = 0;
+  function computeDepth(id, d) {
+    maxDepth = Math.max(maxDepth, d);
+    const n = snap[id];
+    for (const l in n.children) computeDepth(n.children[l], d + 1);
+  }
+  computeDepth(rootId, 0);
+
+  const ySpacing = maxDepth === 0 ? 0 : Math.min(85, (height - 60) / Math.max(1, maxDepth));
+  const xUnit = totalLeaves <= 1 ? 100 : (width - 60) / totalLeaves;
+
+  let xCursor = 30;
+  function assign(id, depth) {
+    const n = snap[id];
+    const labels = Object.keys(n.children).sort();
+    if (labels.length === 0) {
+      positions[id] = { x: xCursor + xUnit / 2, y: topPad + depth * ySpacing };
+      xCursor += xUnit;
+      return;
+    }
+    const startX = xCursor;
+    for (const l of labels) assign(n.children[l], depth + 1);
+    const endX = xCursor;
+    positions[id] = { x: (startX + endX) / 2, y: topPad + depth * ySpacing };
+  }
+  assign(rootId, 0);
+  return positions;
+}
+
+function renderStep() {
+  const st = steps[curStep];
+  const snap = st.snapshot;
+
+  codeLines.forEach((el) => el.classList.remove('active'));
+  const l = document.querySelector(`#code .line[data-l="${st.highlightLine}"]`);
+  if (l) l.classList.add('active');
+
+  opTag.className = 'tag ' + st.phase;
+  opTag.textContent = st.phase.toUpperCase();
+  if (st.activeFolder) opWord.textContent = `inserting "${st.activeFolder}"`;
+  else if (st.phase === 'dfs' || st.phase === 'collect') opWord.textContent = 'DFS traversal';
+  else if (st.phase === 'done') opWord.textContent = 'complete';
+  else opWord.textContent = '';
+  if (st.final) {
+    opResult.textContent = `[${st.result.map(r => `"${r}"`).join(', ')}]`;
+    opResult.style.color = 'var(--ok)';
+  } else {
+    opResult.textContent = '';
+    opResult.style.color = '';
+  }
+
+  // folders strip
+  foldersStrip.innerHTML = '<span class="label">folders:</span>';
+  for (const f of folders) {
+    const span = document.createElement('span');
+    span.className = 'f';
+    if (st.activeFolder === f) span.classList.add('inserting');
+    else if (st.insertedFolders.includes(f)) {
+      if (st.result.includes(f)) span.classList.add('kept');
+      else if (st.final || st.phase === 'collect' || st.phase === 'dfs' || st.phase === 'done') {
+        // Determine if pruned (any ancestor was collected)
+        const isPruned = folders.some(other =>
+          other !== f && st.result.includes(other) && f.startsWith(other + '/')
+        );
+        if (isPruned) span.classList.add('pruned');
+        else span.classList.add('inserted');
+      } else {
+        span.classList.add('inserted');
+      }
+    }
+    span.textContent = f;
+    foldersStrip.appendChild(span);
+  }
+
+  sPhase.textContent = st.phase;
+  const cursorId = st.cursorPath.length > 0 ? st.cursorPath[st.cursorPath.length - 1] : null;
+  sNode.textContent = cursorId !== null ? label(cursorId) : '—';
+
+  // Stack
+  stackEl.innerHTML = '';
+  if (st.stackFrames && st.stackFrames.length > 0) {
+    for (let i = 0; i < st.stackFrames.length; i++) {
+      const f = st.stackFrames[i];
+      const div = document.createElement('div');
+      div.className = 'frame' + (i === st.stackFrames.length - 1 ? ' top' : '');
+      const lbl = snap[f.nodeId]?.label;
+      div.textContent = `dfs(${lbl == null ? 'root' : `"${lbl}"`})`;
+      stackEl.appendChild(div);
+    }
+  } else {
+    stackEl.innerHTML = '<div class="frame" style="opacity:0.4">— empty —</div>';
+  }
+
+  // Result list
+  resultList.innerHTML = '<div class="lbl" style="font-size:10px; text-transform:uppercase; letter-spacing:0.08em; color:var(--mut); margin-bottom:6px;">Result</div>';
+  if (st.result.length === 0) {
+    const div = document.createElement('div');
+    div.style.cssText = 'color:var(--mut); font-size:11px; padding:2px 0;';
+    div.textContent = '(empty)';
+    resultList.appendChild(div);
+  } else {
+    for (const r of st.result) {
+      const div = document.createElement('div');
+      div.className = 'item';
+      div.textContent = r;
+      resultList.appendChild(div);
+    }
+  }
+
+  // Tree
+  const positions = layoutTree(snap);
+  const cursorSet = new Set(st.cursorPath);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '';
+
+  for (const id in snap) {
+    const n = snap[id];
+    if (n.parentId == null) continue;
+    const p = positions[n.parentId];
+    const c = positions[id];
+    const line = document.createElementNS(svgNS, 'line');
+    line.setAttribute('x1', p.x);
+    line.setAttribute('y1', p.y);
+    line.setAttribute('x2', c.x);
+    line.setAttribute('y2', c.y);
+    let cls = 'edge';
+    if (st.prunedIds.has(+id)) cls = 'edge pruned';
+    else if (cursorSet.has(+n.parentId) && cursorSet.has(+id)) cls = 'edge active';
+    line.setAttribute('class', cls);
+    svg.appendChild(line);
+  }
+
+  for (const id in snap) {
+    const n = snap[id];
+    const p = positions[id];
+    const labelText = n.label == null ? 'root' : n.label;
+    const w = Math.max(32, 10 + labelText.length * 7);
+    const rect = document.createElementNS(svgNS, 'rect');
+    rect.setAttribute('x', p.x - w / 2);
+    rect.setAttribute('y', p.y - 13);
+    rect.setAttribute('width', w);
+    rect.setAttribute('height', 26);
+    rect.setAttribute('rx', 6);
+    let cls = 'node-rect';
+    if (st.collectedIds.has(+id)) cls += ' collected';
+    else if (st.prunedIds.has(+id)) cls += ' pruned';
+    else if (+id === cursorId && (st.phase === 'dfs' || st.phase === 'collect')) cls += ' dfs-active';
+    else if (+id === cursorId && st.phase === 'build') cls += ' cursor';
+    else if (cursorSet.has(+id)) cls += ' visited';
+    if (st.createdNodeId === +id) cls += ' just-created';
+    if (n.isEnd) cls += ' isend';
+    rect.setAttribute('class', cls);
+    svg.appendChild(rect);
+
+    const txt = document.createElementNS(svgNS, 'text');
+    txt.setAttribute('x', p.x);
+    txt.setAttribute('y', p.y);
+    txt.setAttribute('class', n.label == null ? 'node-root-label' : 'node-label');
+    txt.textContent = labelText;
+    svg.appendChild(txt);
+
+    if (n.isEnd) {
+      const star = document.createElementNS(svgNS, 'text');
+      star.setAttribute('x', p.x + w / 2 + 6);
+      star.setAttribute('y', p.y - 8);
+      star.setAttribute('class', 'isend-badge');
+      star.textContent = '★';
+      svg.appendChild(star);
+    }
+  }
+
+  stepLabel.textContent = `${curStep + 1} / ${steps.length}`;
+  renderLog();
+}
+
+function renderLog() {
+  const start = Math.max(0, curStep - 50);
+  log.innerHTML = '';
+  for (let i = start; i <= curStep; i++) {
+    const s = steps[i];
+    const div = document.createElement('div');
+    let cls = 'entry' + (i < curStep ? ' muted' : '');
+    if (s.phase === 'collect') cls = 'entry ok';
+    else if (s.phase === 'dfs') cls = 'entry dfs';
+    else if (s.createdNodeId) cls = 'entry new';
+    else if (s.final) cls = 'entry ok';
+    div.className = cls;
+    div.textContent = `[${String(i + 1).padStart(3, ' ')}] ${s.note}`;
+    log.appendChild(div);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function next() {
+  if (curStep < steps.length - 1) { curStep++; renderStep(); }
+  else stopPlay();
+}
+function prev() {
+  if (curStep > 0) { curStep--; renderStep(); }
+}
+function reset() { stopPlay(); curStep = 0; renderStep(); }
+function play() {
+  if (playTimer) return stopPlay();
+  document.getElementById('btn-play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (curStep >= steps.length - 1) { stopPlay(); return; }
+    next();
+  }, 500);
+}
+function stopPlay() {
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+  document.getElementById('btn-play').textContent = '▶ Play';
+}
+document.getElementById('btn-prev').onclick = prev;
+document.getElementById('btn-next').onclick = next;
+document.getElementById('btn-play').onclick = play;
+document.getElementById('btn-reset').onclick = reset;
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') next();
+  else if (e.key === 'ArrowLeft') prev();
+  else if (e.key === ' ') { e.preventDefault(); play(); }
+});
+
+renderStep();
+</script>
+</body>
+</html>
