@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 3043 — Longest Common Prefix of Two Arrays</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 12px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f172a; color: #e2e8f0;
+    height: 100vh; overflow: hidden;
+  }
+  h1 { font-size: 15px; margin: 0 0 8px 0; color: #38bdf8; }
+  .wrap { display: grid; grid-template-columns: 420px 1fr 320px; gap: 10px; height: calc(100vh - 36px); }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  pre.code { background: #0b1220; border-radius: 4px; padding: 8px; margin: 0; font-size: 11px; line-height: 1.45; overflow: auto; flex: 1; font-family: "SF Mono", Menlo, monospace; }
+  .line { display: block; padding: 0 4px; border-left: 2px solid transparent; }
+  .line.hl { background: #1e3a5f; border-left-color: #38bdf8; }
+  .banner { padding: 6px 10px; border-radius: 4px; background: #0b1220; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
+  .banner .ph { display: inline-block; padding: 2px 8px; border-radius: 3px; margin-right: 8px; font-size: 11px; }
+  .ph.BUILD { background: #7c3aed; color: #fff; }
+  .ph.WALK { background: #f59e0b; color: #000; }
+  .ph.MATCH { background: #10b981; color: #000; }
+  .ph.MISS { background: #ef4444; color: #fff; }
+  .ph.DONE { background: #0ea5e9; color: #000; }
+  .strip { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .num-pill { padding: 3px 8px; background: #334155; border-radius: 4px; font-size: 11px; font-family: "SF Mono", monospace; color: #cbd5e1; border: 1px solid #475569; }
+  .num-pill.inserting { background: #7c3aed; color: #fff; border-color: #a78bfa; }
+  .num-pill.inserted { background: #475569; color: #94a3b8; }
+  .num-pill.walking { background: #f59e0b; color: #000; border-color: #fde047; }
+  .num-pill.walked { background: #0ea5e9; color: #000; }
+  .char-strip { display: flex; gap: 3px; margin-bottom: 8px; }
+  .char-box { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; background: #334155; border: 1px solid #475569; border-radius: 3px; font-family: "SF Mono", monospace; font-size: 12px; font-weight: 600; }
+  .char-box.cursor { background: #f59e0b; color: #000; border-color: #fde047; }
+  .char-box.matched { background: #10b981; color: #000; }
+  .char-box.miss { background: #ef4444; color: #fff; }
+  svg { width: 100%; flex: 1; background: #0b1220; border-radius: 4px; }
+  .node-circ { fill: #334155; stroke: #64748b; stroke-width: 1.5; transition: all 0.15s; }
+  .node-circ.cursor { fill: #f59e0b; stroke: #fde047; }
+  .node-circ.visited { fill: #0ea5e9; stroke: #7dd3fc; }
+  .node-circ.just-created { fill: #a78bfa; stroke: #c4b5fd; }
+  .node-circ.matched { fill: #10b981; stroke: #86efac; }
+  .node-label { fill: #e2e8f0; font-family: "SF Mono", monospace; font-size: 11px; text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+  .edge { stroke: #64748b; stroke-width: 1.5; fill: none; }
+  .edge.active { stroke: #f59e0b; stroke-width: 2.5; }
+  .edge.matched { stroke: #10b981; stroke-width: 2.5; }
+  .state { background: #0b1220; border-radius: 4px; padding: 7px 10px; margin-bottom: 6px; font-size: 11px; }
+  .state .lbl { color: #94a3b8; }
+  .state .val { color: #fde047; font-family: "SF Mono", monospace; font-weight: 600; margin-left: 6px; }
+  .state .val.big { font-size: 14px; color: #10b981; }
+  .log { flex: 1; overflow: auto; background: #0b1220; border-radius: 4px; padding: 6px 8px; font-size: 10px; font-family: "SF Mono", monospace; }
+  .log-entry { padding: 2px 0; border-bottom: 1px dotted #1e293b; color: #94a3b8; }
+  .log-entry.recent { color: #fde047; }
+  .controls { display: flex; gap: 6px; margin-bottom: 8px; }
+  button { background: #334155; color: #e2e8f0; border: 1px solid #475569; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 11px; font-weight: 600; }
+  button:hover { background: #475569; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .progress { font-size: 10px; color: #94a3b8; margin-left: auto; align-self: center; }
+  .pill-group { display: flex; gap: 4px; align-items: center; margin-bottom: 6px; font-size: 11px; color: #94a3b8; }
+  .pill-group .label { color: #64748b; font-size: 10px; margin-right: 2px; }
+</style>
+</head>
+<body>
+<h1>LC 3043 — Find the Length of the Longest Common Prefix &nbsp;<span style="font-size: 11px; color: #94a3b8; font-weight: normal;">arr1=[123, 4567], arr2=[12345, 456]</span></h1>
+<div class="wrap">
+
+  <!-- CODE -->
+  <div class="panel">
+    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Java solution</div>
+    <pre class="code" id="code"></pre>
+  </div>
+
+  <!-- STAGE -->
+  <div class="panel">
+    <div class="controls">
+      <button id="btnPrev">◀ Prev</button>
+      <button id="btnPlay">▶ Play</button>
+      <button id="btnNext">Next ▶</button>
+      <button id="btnReset">↻ Reset</button>
+      <div class="progress" id="progress">0 / 0</div>
+    </div>
+    <div class="banner" id="banner"><span class="ph BUILD" id="phTag">BUILD</span><span id="phText">—</span></div>
+    <div class="pill-group"><span class="label">arr1</span><div class="strip" id="arr1Strip" style="margin: 0;"></div></div>
+    <div class="pill-group"><span class="label">arr2</span><div class="strip" id="arr2Strip" style="margin: 0;"></div></div>
+    <div class="pill-group"><span class="label">chars</span><div class="char-strip" id="charStrip" style="margin: 0;"></div></div>
+    <svg id="tree" viewBox="0 0 700 400" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+
+  <!-- STATE -->
+  <div class="panel">
+    <div class="state"><span class="lbl">phase</span><span class="val" id="sPhase">—</span></div>
+    <div class="state"><span class="lbl">current num</span><span class="val" id="sNum">—</span></div>
+    <div class="state"><span class="lbl">cursor</span><span class="val" id="sCursor">root</span></div>
+    <div class="state"><span class="lbl">count</span><span class="val" id="sCount">0</span></div>
+    <div class="state"><span class="lbl">max</span><span class="val big" id="sMax">0</span></div>
+    <div style="font-size: 11px; color: #94a3b8; margin: 6px 0 4px 0;">rolling log</div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+// ----- Java source -----
+const CODE = [
+  "class Solution {",
+  "    private final TrieNode root = new TrieNode();",
+  "",
+  "    public int longestCommonPrefix(int[] arr1, int[] arr2) {",
+  "        for (int num : arr1) {",
+  "            insert(num);",
+  "        }",
+  "        int max = 0;",
+  "        for (int num : arr2) {",
+  "            max = Math.max(max, walk(num));",
+  "        }",
+  "        return max;",
+  "    }",
+  "",
+  "    private void insert(int num) {",
+  "        TrieNode curr = root;",
+  "        String s = String.valueOf(num);",
+  "        for (char c : s.toCharArray()) {",
+  "            int idx = c - '0';",
+  "            if (curr.children[idx] == null) {",
+  "                curr.children[idx] = new TrieNode();",
+  "            }",
+  "            curr = curr.children[idx];",
+  "        }",
+  "    }",
+  "",
+  "    private int walk(int num) {",
+  "        TrieNode curr = root;",
+  "        String s = String.valueOf(num);",
+  "        int count = 0;",
+  "        for (char c : s.toCharArray()) {",
+  "            int idx = c - '0';",
+  "            if (curr.children[idx] == null) {",
+  "                return count;",
+  "            }",
+  "            curr = curr.children[idx];",
+  "            count++;",
+  "        }",
+  "        return count;",
+  "    }",
+  "",
+  "    private static class TrieNode {",
+  "        TrieNode[] children = new TrieNode[10];",
+  "    }",
+  "}"
+];
+
+const arr1 = [123, 4567];
+const arr2 = [12345, 456];
+
+// Build event list
+const events = [];
+
+function ev(data) { events.push(data); }
+
+// Phase: BUILD
+ev({ phase: "BUILD", phTag: "BUILD", text: "Build Trie from arr1", line: 5, num: null, chars: [], charIdx: -1, charState: null, cursor: "root", count: 0, max: 0, arr1State: [-1,-1], arr2State: [-1,-1], trieOps: [] });
+
+let trieNodes = []; // [{id, parent, label, created}]
+let nodeIdCounter = 0;
+const rootId = nodeIdCounter++;
+trieNodes.push({ id: rootId, parent: null, label: "·", digit: null, isEnd: false });
+
+function nodeByPath(digits) {
+  let curr = rootId;
+  for (const d of digits) {
+    const child = trieNodes.find(n => n.parent === curr && n.digit === d);
+    if (!child) return null;
+    curr = child.id;
+  }
+  return curr;
+}
+
+function insertNum(num, arr1Idx) {
+  const s = String(num);
+  const chars = s.split("");
+  ev({ phase: "BUILD", phTag: "BUILD", text: `insert(${num}): curr = root, s = "${s}"`, line: 15, num, chars, charIdx: -1, charState: null, cursor: "root", arr1State: arr1.map((_, i) => i < arr1Idx ? 1 : (i === arr1Idx ? 0 : -1)), arr2State: [-1,-1], trieSnapshot: snapshot() });
+
+  let currId = rootId;
+  const cursorPath = ["root"];
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    const d = parseInt(c);
+    ev({ phase: "BUILD", phTag: "BUILD", text: `char '${c}' → idx ${d}; check curr.children[${d}]`, line: 18, num, chars, charIdx: i, charState: "cursor", cursor: cursorPath.join(" → "), arr1State: arr1.map((_, i2) => i2 < arr1Idx ? 1 : (i2 === arr1Idx ? 0 : -1)), arr2State: [-1,-1], trieSnapshot: snapshot(), activeNode: currId });
+
+    let childId = trieNodes.find(n => n.parent === currId && n.digit === d)?.id;
+    if (!childId) {
+      childId = nodeIdCounter++;
+      trieNodes.push({ id: childId, parent: currId, label: c, digit: d, isEnd: false, justCreated: true });
+      ev({ phase: "BUILD", phTag: "BUILD", text: `child null → create new node for '${c}'`, line: 20, num, chars, charIdx: i, charState: "cursor", cursor: cursorPath.join(" → "), arr1State: arr1.map((_, i2) => i2 < arr1Idx ? 1 : (i2 === arr1Idx ? 0 : -1)), arr2State: [-1,-1], trieSnapshot: snapshot(), activeNode: childId, justCreatedId: childId });
+    } else {
+      ev({ phase: "BUILD", phTag: "BUILD", text: `child exists for '${c}', descend`, line: 23, num, chars, charIdx: i, charState: "matched", cursor: cursorPath.join(" → "), arr1State: arr1.map((_, i2) => i2 < arr1Idx ? 1 : (i2 === arr1Idx ? 0 : -1)), arr2State: [-1,-1], trieSnapshot: snapshot(), activeNode: childId });
+    }
+    // clear justCreated on previous nodes
+    trieNodes.forEach(n => { if (n.justCreated && n.id !== childId) n.justCreated = false; });
+
+    currId = childId;
+    cursorPath.push(c);
+    ev({ phase: "BUILD", phTag: "BUILD", text: `curr = curr.children[${d}]`, line: 23, num, chars, charIdx: i, charState: "matched", cursor: cursorPath.join(" → "), arr1State: arr1.map((_, i2) => i2 < arr1Idx ? 1 : (i2 === arr1Idx ? 0 : -1)), arr2State: [-1,-1], trieSnapshot: snapshot(), activeNode: currId });
+  }
+  // clear justCreated
+  trieNodes.forEach(n => n.justCreated = false);
+  ev({ phase: "BUILD", phTag: "BUILD", text: `insert(${num}) done`, line: 24, num, chars, charIdx: chars.length - 1, charState: "matched", cursor: cursorPath.join(" → "), arr1State: arr1.map((_, i2) => i2 <= arr1Idx ? 1 : -1), arr2State: [-1,-1], trieSnapshot: snapshot() });
+}
+
+function snapshot() {
+  return trieNodes.map(n => ({...n}));
+}
+
+for (let i = 0; i < arr1.length; i++) {
+  insertNum(arr1[i], i);
+}
+
+// Phase: WALK
+let maxLen = 0;
+for (let qi = 0; qi < arr2.length; qi++) {
+  const num = arr2[qi];
+  const s = String(num);
+  const chars = s.split("");
+
+  ev({ phase: "WALK", phTag: "WALK", text: `walk(${num}): curr = root, count = 0`, line: 28, num, chars, charIdx: -1, charState: null, cursor: "root", count: 0, max: maxLen, arr1State: [1, 1], arr2State: arr2.map((_, i) => i < qi ? 1 : (i === qi ? 0 : -1)), trieSnapshot: snapshot(), activeNode: rootId });
+
+  let currId = rootId;
+  const cursorPath = ["root"];
+  let count = 0;
+  let missed = false;
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    const d = parseInt(c);
+    ev({ phase: "WALK", phTag: "WALK", text: `char '${c}' → idx ${d}; check curr.children[${d}]`, line: 33, num, chars, charIdx: i, charState: "cursor", cursor: cursorPath.join(" → "), count, max: maxLen, arr1State: [1, 1], arr2State: arr2.map((_, i2) => i2 < qi ? 1 : (i2 === qi ? 0 : -1)), trieSnapshot: snapshot(), activeNode: currId });
+
+    const childId = trieNodes.find(n => n.parent === currId && n.digit === d)?.id;
+    if (childId == null) {
+      ev({ phase: "MISS", phTag: "MISS", text: `child '${c}' null → return count = ${count}`, line: 34, num, chars, charIdx: i, charState: "miss", cursor: cursorPath.join(" → "), count, max: maxLen, arr1State: [1, 1], arr2State: arr2.map((_, i2) => i2 < qi ? 1 : (i2 === qi ? 0 : -1)), trieSnapshot: snapshot(), activeNode: currId });
+      missed = true;
+      break;
+    } else {
+      ev({ phase: "MATCH", phTag: "MATCH", text: `match '${c}' → descend, count = ${count + 1}`, line: 37, num, chars, charIdx: i, charState: "matched", cursor: cursorPath.join(" → "), count: count + 1, max: maxLen, arr1State: [1, 1], arr2State: arr2.map((_, i2) => i2 < qi ? 1 : (i2 === qi ? 0 : -1)), trieSnapshot: snapshot(), activeNode: childId, matchedNode: childId });
+      currId = childId;
+      cursorPath.push(c);
+      count++;
+    }
+  }
+  if (!missed) {
+    ev({ phase: "MATCH", phTag: "MATCH", text: `string exhausted → return count = ${count}`, line: 40, num, chars, charIdx: chars.length - 1, charState: "matched", cursor: cursorPath.join(" → "), count, max: maxLen, arr1State: [1, 1], arr2State: arr2.map((_, i2) => i2 < qi ? 1 : (i2 === qi ? 0 : -1)), trieSnapshot: snapshot(), activeNode: currId });
+  }
+  const oldMax = maxLen;
+  maxLen = Math.max(maxLen, count);
+  ev({ phase: "WALK", phTag: "WALK", text: `max = Math.max(${oldMax}, ${count}) = ${maxLen}`, line: 10, num, chars, charIdx: chars.length - 1, charState: missed ? "miss" : "matched", cursor: cursorPath.join(" → "), count, max: maxLen, arr1State: [1, 1], arr2State: arr2.map((_, i2) => i2 <= qi ? 1 : -1), trieSnapshot: snapshot() });
+}
+
+// Phase: DONE
+ev({ phase: "DONE", phTag: "DONE", text: `return max = ${maxLen}`, line: 12, num: null, chars: [], charIdx: -1, charState: null, cursor: "root", count: 0, max: maxLen, arr1State: [1, 1], arr2State: [1, 1], trieSnapshot: snapshot() });
+
+// ----- Render -----
+let eventIdx = 0;
+let playing = false;
+let playTimer = null;
+
+const codeEl = document.getElementById("code");
+codeEl.innerHTML = CODE.map((l, i) => `<span class="line" id="ln${i}">${l.replace(/ /g, "&nbsp;") || "&nbsp;"}</span>`).join("\n");
+
+function renderCode(lineNum) {
+  CODE.forEach((_, i) => {
+    const el = document.getElementById("ln" + i);
+    el.classList.toggle("hl", i === lineNum);
+  });
+}
+
+function renderStrip(elId, values, states) {
+  const el = document.getElementById(elId);
+  el.innerHTML = values.map((v, i) => {
+    let cls = "num-pill";
+    if (states[i] === 0) cls += elId === "arr1Strip" ? " inserting" : " walking";
+    else if (states[i] === 1) cls += elId === "arr1Strip" ? " inserted" : " walked";
+    return `<div class="${cls}">${v}</div>`;
+  }).join("");
+}
+
+function renderCharStrip(chars, charIdx, state) {
+  const el = document.getElementById("charStrip");
+  el.innerHTML = chars.map((c, i) => {
+    let cls = "char-box";
+    if (i === charIdx) {
+      if (state === "cursor") cls += " cursor";
+      else if (state === "matched") cls += " matched";
+      else if (state === "miss") cls += " miss";
+    } else if (i < charIdx) cls += " matched";
+    return `<div class="${cls}">${c}</div>`;
+  }).join("");
+}
+
+function layoutTree(snap) {
+  // Compute positions using DFS
+  const children = {};
+  snap.forEach(n => { if (n.parent !== null) { children[n.parent] = children[n.parent] || []; children[n.parent].push(n.id); }});
+
+  const positions = {};
+  const widths = {};
+  function computeWidth(id) {
+    const kids = children[id] || [];
+    if (kids.length === 0) { widths[id] = 1; return 1; }
+    let w = 0;
+    for (const k of kids) w += computeWidth(k);
+    widths[id] = w;
+    return w;
+  }
+  computeWidth(rootId);
+
+  function place(id, depth, x, w) {
+    positions[id] = { x: x + w / 2, y: 30 + depth * 60 };
+    const kids = children[id] || [];
+    let cx = x;
+    for (const k of kids) {
+      const kw = widths[k];
+      place(k, depth + 1, cx, kw);
+      cx += kw;
+    }
+  }
+  place(rootId, 0, 0, widths[rootId]);
+
+  const W = 700, H = 400;
+  const maxX = Math.max(1, widths[rootId]);
+  const scaleX = W / (maxX + 0.5);
+  Object.values(positions).forEach(p => { p.x = 30 + p.x * scaleX; });
+  return positions;
+}
+
+function renderTree(snap, activeNode, justCreatedId, matchedNode) {
+  const svg = document.getElementById("tree");
+  const pos = layoutTree(snap);
+
+  const parts = [];
+  // edges
+  for (const n of snap) {
+    if (n.parent !== null && pos[n.parent] && pos[n.id]) {
+      let cls = "edge";
+      if (n.id === matchedNode || n.id === activeNode) cls += n.id === matchedNode ? " matched" : " active";
+      parts.push(`<line class="${cls}" x1="${pos[n.parent].x}" y1="${pos[n.parent].y}" x2="${pos[n.id].x}" y2="${pos[n.id].y}" />`);
+    }
+  }
+  // nodes
+  for (const n of snap) {
+    const p = pos[n.id];
+    if (!p) continue;
+    let cls = "node-circ";
+    if (n.id === rootId) {
+      // root
+    } else if (n.id === matchedNode) cls += " matched";
+    else if (n.id === activeNode) cls += " cursor";
+    else if (n.id === justCreatedId || n.justCreated) cls += " just-created";
+    else cls += " visited";
+    parts.push(`<circle class="${cls}" cx="${p.x}" cy="${p.y}" r="16" />`);
+    parts.push(`<text class="node-label" x="${p.x}" y="${p.y}">${n.label}</text>`);
+  }
+  svg.innerHTML = parts.join("");
+}
+
+function renderLog(upto) {
+  const logEl = document.getElementById("log");
+  const start = Math.max(0, upto - 14);
+  const entries = events.slice(start, upto + 1).map((e, i) => {
+    const actualIdx = start + i;
+    const cls = actualIdx === upto ? "log-entry recent" : "log-entry";
+    return `<div class="${cls}">[${actualIdx}] ${e.text}</div>`;
+  }).join("");
+  logEl.innerHTML = entries;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function render(i) {
+  const e = events[i];
+  document.getElementById("progress").textContent = `${i + 1} / ${events.length}`;
+  document.getElementById("phTag").className = "ph " + e.phTag;
+  document.getElementById("phTag").textContent = e.phTag;
+  document.getElementById("phText").textContent = e.text;
+  renderCode(e.line);
+  renderStrip("arr1Strip", arr1, e.arr1State || [-1, -1]);
+  renderStrip("arr2Strip", arr2, e.arr2State || [-1, -1]);
+  renderCharStrip(e.chars || [], e.charIdx ?? -1, e.charState);
+  renderTree(e.trieSnapshot || [], e.activeNode, e.justCreatedId, e.matchedNode);
+  document.getElementById("sPhase").textContent = e.phase;
+  document.getElementById("sNum").textContent = e.num ?? "—";
+  document.getElementById("sCursor").textContent = e.cursor || "root";
+  document.getElementById("sCount").textContent = e.count ?? 0;
+  document.getElementById("sMax").textContent = e.max ?? 0;
+  renderLog(i);
+}
+
+document.getElementById("btnNext").onclick = () => { if (eventIdx < events.length - 1) { eventIdx++; render(eventIdx); }};
+document.getElementById("btnPrev").onclick = () => { if (eventIdx > 0) { eventIdx--; render(eventIdx); }};
+document.getElementById("btnReset").onclick = () => { eventIdx = 0; render(0); if (playing) toggle(); };
+function toggle() {
+  playing = !playing;
+  document.getElementById("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Play";
+  if (playing) {
+    playTimer = setInterval(() => {
+      if (eventIdx < events.length - 1) { eventIdx++; render(eventIdx); }
+      else { playing = false; clearInterval(playTimer); document.getElementById("btnPlay").textContent = "▶ Play"; }
+    }, 600);
+  } else {
+    clearInterval(playTimer);
+  }
+}
+document.getElementById("btnPlay").onclick = toggle;
+
+render(0);
+</script>
+</body>
+</html>
