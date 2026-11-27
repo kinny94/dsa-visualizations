@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 23 — Merge k Sorted Lists (Min-Heap Frontier)</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111a2e;
+    --panel-2: #0f172a;
+    --border: #1f2a44;
+    --border-2: #273350;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --muted-2: #64748b;
+    --accent: #38bdf8;
+    --good: #34d399;
+    --warn: #fbbf24;
+    --purple: #a78bfa;
+    --pink: #f472b6;
+    --orange: #fb923c;
+    --list-0: #38bdf8;
+    --list-1: #f472b6;
+    --list-2: #34d399;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; height: 100vh; overflow: hidden; }
+  header { padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--panel-2); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: 0.3px; }
+  header .meta { font-size: 11px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+  main { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; padding: 10px; height: calc(100vh - 110px); }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow: auto; display: flex; flex-direction: column; }
+  .panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 0 0 10px 0; font-weight: 600; }
+  pre.code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; line-height: 1.55; margin: 0; white-space: pre; color: var(--text); }
+  pre.code .line { padding: 1px 6px; margin: 0; display: block; border-left: 3px solid transparent; transition: all 0.15s; }
+  pre.code .line.active { background: rgba(56, 189, 248, 0.14); border-left-color: var(--accent); color: #fff; }
+  pre.code .kw { color: #c084fc; }
+  pre.code .ty { color: #60a5fa; }
+  pre.code .fn { color: #fbbf24; }
+  pre.code .str { color: #86efac; }
+  pre.code .num { color: #f472b6; }
+  pre.code .cm { color: #475569; font-style: italic; }
+
+  .section { background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+  .section-title { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px; }
+
+  .lists-stack { display: flex; flex-direction: column; gap: 8px; }
+  .list-row { display: flex; align-items: center; gap: 8px; }
+  .list-label { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; min-width: 48px; }
+  .list-label.l0 { color: var(--list-0); }
+  .list-label.l1 { color: var(--list-1); }
+  .list-label.l2 { color: var(--list-2); }
+  .list-nodes { display: flex; gap: 2px; align-items: center; }
+  .node { min-width: 34px; height: 28px; padding: 0 6px; border-radius: 4px; background: var(--panel); border: 1.5px solid; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 12px; transition: all 0.2s; }
+  .node.l0 { border-color: var(--list-0); color: var(--list-0); }
+  .node.l1 { border-color: var(--list-1); color: var(--list-1); }
+  .node.l2 { border-color: var(--list-2); color: var(--list-2); }
+  .node.consumed { opacity: 0.25; filter: grayscale(100%); }
+  .node.current { background: rgba(56, 189, 248, 0.15); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.5); transform: scale(1.1); }
+  .node.popping { background: var(--warn); color: #0b1120 !important; border-color: var(--warn); transform: scale(1.15); }
+  .arrow { color: var(--muted-2); font-size: 11px; }
+
+  .heap-view { display: flex; flex-direction: column; align-items: center; padding: 10px 0; min-height: 90px; }
+  .heap-tree { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .heap-level { display: flex; gap: 10px; justify-content: center; }
+  .heap-empty { color: var(--muted-2); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-style: italic; }
+  .heap-label { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); margin-top: 6px; }
+
+  .merged-container { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-height: 32px; }
+  .merged-container .dummy { color: var(--muted-2); font-family: 'JetBrains Mono', monospace; font-size: 11px; border: 1px dashed var(--border-2); padding: 4px 8px; border-radius: 4px; }
+  .merged-container .node.just-added { animation: flash 0.5s; }
+  @keyframes flash {
+    0% { background: var(--good); transform: scale(1.3); }
+    100% { transform: scale(1); }
+  }
+
+  .step-log { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+  .step-log .entry { padding: 5px 8px; border-bottom: 1px dashed var(--border); display: grid; grid-template-columns: 24px 1fr; gap: 6px; align-items: baseline; font-size: 10px; line-height: 1.5; }
+  .step-log .entry.active { background: rgba(56,189,248,0.1); border-left: 2px solid var(--accent); padding-left: 6px; }
+  .step-log .entry.done { opacity: 0.55; }
+  .step-log .entry .num { color: var(--muted); font-size: 9px; }
+  .step-log .entry .body { color: var(--text); }
+  .step-log .entry .body .hi { color: var(--warn); font-weight: 600; }
+  .step-log .entry .body .ok { color: var(--good); }
+
+  footer { padding: 10px 20px; border-top: 1px solid var(--border); background: var(--panel-2); display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; min-height: 60px; }
+  .description { font-size: 12px; color: var(--text); line-height: 1.5; font-family: 'JetBrains Mono', monospace; }
+  .description .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; background: rgba(167,139,250,0.2); color: var(--purple); font-size: 10px; font-weight: 700; margin-right: 6px; letter-spacing: 0.5px; }
+  .controls { display: flex; gap: 6px; align-items: center; }
+  .controls button { background: var(--panel); border: 1px solid var(--border-2); color: var(--text); padding: 6px 12px; font-size: 11px; border-radius: 5px; cursor: pointer; font-family: inherit; font-weight: 500; transition: all 0.15s; }
+  .controls button:hover:not(:disabled) { background: var(--accent); color: #0b1120; border-color: var(--accent); }
+  .controls button:disabled { opacity: 0.3; cursor: not-allowed; }
+  .controls .step-count { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); margin: 0 6px; min-width: 60px; text-align: center; }
+
+  .legend { display: flex; gap: 10px; align-items: center; font-size: 10px; color: var(--muted); font-family: 'JetBrains Mono', monospace; margin-top: 10px; flex-wrap: wrap; }
+  .legend .chip { display: inline-flex; align-items: center; gap: 4px; }
+  .legend .chip .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid; }
+  .pill-small { background: var(--panel); border: 1px solid var(--border-2); border-radius: 4px; padding: 2px 6px; font-family: 'JetBrains Mono', monospace; font-size: 10px; display: inline-flex; gap: 4px; }
+  .pill-small .k { color: var(--muted); }
+  .pill-small .v { font-weight: 600; }
+  .stats { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>LC 23 — Merge k Sorted Lists</h1>
+  <div class="meta">Min-heap frontier (one head per list) · O(N log k) time · O(k) space</div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Java</h2>
+    <pre class="code" id="code"><span class="line" data-ln="1"><span class="kw">public</span> ListNode <span class="fn">mergeKLists</span>(ListNode[] lists) {</span>
+<span class="line" data-ln="2">    PriorityQueue&lt;ListNode&gt; heap = <span class="kw">new</span> PriorityQueue&lt;&gt;(</span>
+<span class="line" data-ln="3">        (a, b) -&gt; Integer.<span class="fn">compare</span>(a.val, b.val)</span>
+<span class="line" data-ln="4">    );</span>
+<span class="line" data-ln="5"> </span>
+<span class="line" data-ln="6">    <span class="cm">// Seed: one head per non-null list</span></span>
+<span class="line" data-ln="7">    <span class="kw">for</span> (ListNode head : lists) {</span>
+<span class="line" data-ln="8">        <span class="kw">if</span> (head != <span class="kw">null</span>) {</span>
+<span class="line" data-ln="9">            heap.<span class="fn">offer</span>(head);</span>
+<span class="line" data-ln="10">        }</span>
+<span class="line" data-ln="11">    }</span>
+<span class="line" data-ln="12"> </span>
+<span class="line" data-ln="13">    ListNode dummy = <span class="kw">new</span> ListNode(<span class="num">0</span>);</span>
+<span class="line" data-ln="14">    ListNode tail = dummy;</span>
+<span class="line" data-ln="15"> </span>
+<span class="line" data-ln="16">    <span class="kw">while</span> (!heap.<span class="fn">isEmpty</span>()) {</span>
+<span class="line" data-ln="17">        ListNode node = heap.<span class="fn">poll</span>();</span>
+<span class="line" data-ln="18">        tail.next = node;</span>
+<span class="line" data-ln="19">        tail = node;</span>
+<span class="line" data-ln="20">        <span class="kw">if</span> (node.next != <span class="kw">null</span>) {</span>
+<span class="line" data-ln="21">            heap.<span class="fn">offer</span>(node.next);</span>
+<span class="line" data-ln="22">        }</span>
+<span class="line" data-ln="23">    }</span>
+<span class="line" data-ln="24">    <span class="kw">return</span> dummy.next;</span>
+<span class="line" data-ln="25">}</span></pre>
+    <div class="legend">
+      <div class="chip"><span class="sw" style="border-color: var(--list-0); color: var(--list-0);"></span>list 0</div>
+      <div class="chip"><span class="sw" style="border-color: var(--list-1); color: var(--list-1);"></span>list 1</div>
+      <div class="chip"><span class="sw" style="border-color: var(--list-2); color: var(--list-2);"></span>list 2</div>
+      <div class="chip"><span class="sw" style="background: var(--warn); border-color: var(--warn);"></span>popping</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Lists · Heap · Merged Output</h2>
+
+    <div class="section">
+      <div class="section-title">Input Lists (consumed nodes faded)</div>
+      <div class="lists-stack" id="lists-stack"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Min-Heap (size ≤ k = 3)</div>
+      <div class="heap-view" id="heap-view"></div>
+      <div style="display: flex; justify-content: center;">
+        <div class="pill-small"><span class="k">size</span><span class="v" id="heap-size">0</span></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Merged Output (dummy → tail)</div>
+      <div class="merged-container" id="merged"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Stats</h2>
+    <div class="stats">
+      <div class="pill-small"><span class="k">pops</span><span class="v" id="stat-pops">0</span></div>
+      <div class="pill-small"><span class="k">pushes</span><span class="v" id="stat-pushes">0</span></div>
+      <div class="pill-small"><span class="k">k</span><span class="v">3</span></div>
+      <div class="pill-small"><span class="k">N</span><span class="v">8</span></div>
+    </div>
+    <h2 style="margin-top: 8px;">Step log</h2>
+    <div class="step-log" id="step-log"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="description">
+    <span class="tag" id="phase-tag">INIT</span>
+    <span id="step-desc">Press Next to begin. lists = [[1,4,5], [1,3,4], [2,6]]. Expected: 1→1→2→3→4→4→5→6.</span>
+  </div>
+  <div class="controls">
+    <button id="btn-reset">⟲ Reset</button>
+    <button id="btn-prev">← Prev</button>
+    <button id="btn-next">Next →</button>
+    <button id="btn-play">▶ Play</button>
+    <span class="step-count" id="step-count">0 / 0</span>
+  </div>
+</footer>
+
+<script>
+'use strict';
+
+// Build linked-list representation with list-id tagged on each node.
+const rawLists = [[1,4,5], [1,3,4], [2,6]];
+// Each node: { val, listId, nextIdx (index in its list, -1 if end) }
+const lists = rawLists.map((vals, listId) =>
+  vals.map((val, i) => ({ val, listId, idxInList: i, isTail: i === vals.length - 1 }))
+);
+const K = rawLists.length;
+const N = rawLists.reduce((s, l) => s + l.length, 0);
+
+function buildSteps() {
+  const steps = [];
+  // State: for each list, current head index (0 = head). When all vals consumed, index === length (list empty).
+  const headIdx = Array(K).fill(0);
+  const consumed = Array(K).fill(null).map((_, i) => Array(rawLists[i].length).fill(false));
+  let heap = []; // array of { val, listId, idxInList }
+  const merged = [];
+  const log = [];
+  let pops = 0, pushes = 0;
+
+  function snapshot(extra) {
+    return {
+      ln: extra.ln,
+      phase: extra.phase,
+      desc: extra.desc,
+      consumed: consumed.map(a => a.slice()),
+      heap: heap.slice(),
+      merged: merged.slice(),
+      pops,
+      pushes,
+      activePop: extra.activePop || null,
+      activePush: extra.activePush || null,
+      justAddedIdx: extra.justAddedIdx ?? null,
+      log: log.slice(),
+      activeLog: extra.activeLog ?? log.length - 1,
+      done: extra.done || false,
+    };
+  }
+
+  function sortHeap() {
+    // We display sorted for clarity (min-heap semantics: top is smallest).
+    heap.sort((a, b) => a.val - b.val);
+  }
+
+  log.push('Start: heap empty, merged empty.');
+  steps.push(snapshot({ ln: 1, phase: 'INIT', desc: 'Starting. We will seed the heap with one head node per list.' }));
+
+  // Seeding
+  for (let i = 0; i < K; i++) {
+    const head = lists[i][0];
+    steps.push(snapshot({
+      ln: 7,
+      phase: 'SEED',
+      desc: `Inspecting list ${i} head.`,
+      activePush: { listId: i, idxInList: 0 },
+    }));
+    if (head != null) {
+      heap.push({ val: head.val, listId: i, idxInList: 0 });
+      sortHeap();
+      pushes++;
+      log.push(`Push head of list ${i} (val=${head.val}) → heap size ${heap.length}.`);
+      steps.push(snapshot({
+        ln: 9,
+        phase: 'SEED',
+        desc: `Push head of list ${i}: val=${head.val}. Heap = [${heap.map(h => h.val).join(', ')}].`,
+        activePush: { listId: i, idxInList: 0 },
+      }));
+    }
+  }
+
+  steps.push(snapshot({
+    ln: 13,
+    phase: 'SEED DONE',
+    desc: `Seeding complete. Heap has ${heap.length} nodes (one per non-empty list). Create dummy head and tail pointer.`,
+  }));
+
+  // Main loop
+  while (heap.length > 0) {
+    const top = heap[0];
+    steps.push(snapshot({
+      ln: 16,
+      phase: 'POP',
+      desc: `Heap not empty. Peek smallest: val=${top.val} (from list ${top.listId}).`,
+      activePop: { listId: top.listId, idxInList: top.idxInList },
+    }));
+
+    // Pop
+    const node = heap.shift();
+    pops++;
+    consumed[node.listId][node.idxInList] = true;
+    sortHeap();
+    log.push(`Pop val=${node.val} (list ${node.listId}). Append to merged.`);
+    steps.push(snapshot({
+      ln: 17,
+      phase: 'POP',
+      desc: `Pop val=${node.val} from heap. Heap size now ${heap.length}.`,
+      activePop: { listId: node.listId, idxInList: node.idxInList },
+    }));
+
+    merged.push({ val: node.val, listId: node.listId });
+    steps.push(snapshot({
+      ln: 18,
+      phase: 'APPEND',
+      desc: `Append val=${node.val} to merged list. Merged so far: ${merged.map(m => m.val).join('→')}.`,
+      justAddedIdx: merged.length - 1,
+    }));
+
+    // Check next
+    const nextIdx = node.idxInList + 1;
+    const hasNext = nextIdx < lists[node.listId].length;
+    steps.push(snapshot({
+      ln: 20,
+      phase: 'CHECK NEXT',
+      desc: hasNext
+        ? `List ${node.listId} has next node (val=${lists[node.listId][nextIdx].val}). Push it.`
+        : `List ${node.listId} has no next (exhausted). Don't push anything.`,
+    }));
+
+    if (hasNext) {
+      const nextNode = lists[node.listId][nextIdx];
+      heap.push({ val: nextNode.val, listId: node.listId, idxInList: nextIdx });
+      sortHeap();
+      pushes++;
+      log.push(`Push next from list ${node.listId} (val=${nextNode.val}) → heap size ${heap.length}.`);
+      steps.push(snapshot({
+        ln: 21,
+        phase: 'PUSH',
+        desc: `Push val=${nextNode.val} (list ${node.listId}'s next). Heap = [${heap.map(h => h.val).join(', ')}].`,
+        activePush: { listId: node.listId, idxInList: nextIdx },
+      }));
+    }
+  }
+
+  steps.push(snapshot({
+    ln: 24,
+    phase: 'DONE',
+    desc: `Heap empty — all nodes merged. Return dummy.next. Final: ${merged.map(m => m.val).join('→')}.`,
+    done: true,
+  }));
+
+  return steps;
+}
+
+const steps = buildSteps();
+
+function render(idx) {
+  const s = steps[idx];
+
+  // Code highlight
+  document.querySelectorAll('pre.code .line').forEach(el => {
+    el.classList.toggle('active', Number(el.dataset.ln) === s.ln);
+  });
+
+  // Phase + desc
+  document.getElementById('phase-tag').textContent = s.phase;
+  document.getElementById('step-desc').textContent = s.desc;
+
+  // Lists
+  const listsRoot = document.getElementById('lists-stack');
+  listsRoot.innerHTML = '';
+  for (let i = 0; i < K; i++) {
+    const row = document.createElement('div');
+    row.className = 'list-row';
+    const lbl = document.createElement('div');
+    lbl.className = `list-label l${i}`;
+    lbl.textContent = `list ${i}`;
+    row.appendChild(lbl);
+    const nodes = document.createElement('div');
+    nodes.className = 'list-nodes';
+    for (let j = 0; j < lists[i].length; j++) {
+      const nd = document.createElement('div');
+      nd.className = `node l${i}`;
+      if (s.consumed[i][j]) nd.classList.add('consumed');
+      // Current head of this list
+      const firstUnconsumed = s.consumed[i].findIndex(c => !c);
+      if (firstUnconsumed === j && !s.consumed[i][j]) nd.classList.add('current');
+      // Popping highlight
+      if (s.activePop && s.activePop.listId === i && s.activePop.idxInList === j) {
+        nd.classList.add('popping');
+      }
+      // Pushing highlight
+      if (s.activePush && s.activePush.listId === i && s.activePush.idxInList === j) {
+        nd.classList.add('popping');
+      }
+      nd.textContent = lists[i][j].val;
+      nodes.appendChild(nd);
+      if (j < lists[i].length - 1) {
+        const arr = document.createElement('div');
+        arr.className = 'arrow';
+        arr.textContent = '→';
+        nodes.appendChild(arr);
+      }
+    }
+    row.appendChild(nodes);
+    listsRoot.appendChild(row);
+  }
+
+  // Heap
+  const heapRoot = document.getElementById('heap-view');
+  heapRoot.innerHTML = '';
+  if (s.heap.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'heap-empty';
+    empty.textContent = '(empty)';
+    heapRoot.appendChild(empty);
+  } else {
+    // Render as a sorted horizontal row (semantic — min at left)
+    const row = document.createElement('div');
+    row.className = 'heap-level';
+    s.heap.forEach((h, i) => {
+      const nd = document.createElement('div');
+      nd.className = `node l${h.listId}`;
+      if (i === 0) nd.classList.add('current');
+      nd.textContent = h.val;
+      row.appendChild(nd);
+    });
+    heapRoot.appendChild(row);
+    const lbl = document.createElement('div');
+    lbl.className = 'heap-label';
+    lbl.textContent = '← min';
+    heapRoot.appendChild(lbl);
+  }
+  document.getElementById('heap-size').textContent = s.heap.length;
+
+  // Merged
+  const mergedRoot = document.getElementById('merged');
+  mergedRoot.innerHTML = '';
+  const dummy = document.createElement('div');
+  dummy.className = 'dummy';
+  dummy.textContent = 'dummy';
+  mergedRoot.appendChild(dummy);
+  s.merged.forEach((m, i) => {
+    const arr = document.createElement('div');
+    arr.className = 'arrow';
+    arr.textContent = '→';
+    mergedRoot.appendChild(arr);
+    const nd = document.createElement('div');
+    nd.className = `node l${m.listId}`;
+    if (s.justAddedIdx === i) nd.classList.add('just-added');
+    nd.textContent = m.val;
+    mergedRoot.appendChild(nd);
+  });
+
+  // Stats
+  document.getElementById('stat-pops').textContent = s.pops;
+  document.getElementById('stat-pushes').textContent = s.pushes;
+
+  // Log
+  const logRoot = document.getElementById('step-log');
+  logRoot.innerHTML = '';
+  s.log.forEach((entry, i) => {
+    const el = document.createElement('div');
+    el.className = 'entry';
+    if (i === s.activeLog) el.classList.add('active');
+    else el.classList.add('done');
+    el.innerHTML = `<div class="num">#${i + 1}</div><div class="body">${entry}</div>`;
+    logRoot.appendChild(el);
+  });
+  const active = logRoot.querySelector('.entry.active');
+  if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+  // Counter
+  document.getElementById('step-count').textContent = `${idx + 1} / ${steps.length}`;
+  document.getElementById('btn-prev').disabled = idx === 0;
+  document.getElementById('btn-next').disabled = idx === steps.length - 1;
+}
+
+let curr = 0;
+let playing = false;
+let playTimer = null;
+
+function next() { if (curr < steps.length - 1) { curr++; render(curr); } else { stopPlay(); } }
+function prev() { if (curr > 0) { curr--; render(curr); } }
+function reset() { stopPlay(); curr = 0; render(curr); }
+function startPlay() {
+  playing = true;
+  document.getElementById('btn-play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => { next(); if (curr === steps.length - 1) stopPlay(); }, 850);
+}
+function stopPlay() {
+  playing = false;
+  document.getElementById('btn-play').textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+function togglePlay() { if (playing) stopPlay(); else startPlay(); }
+
+document.getElementById('btn-next').addEventListener('click', () => { stopPlay(); next(); });
+document.getElementById('btn-prev').addEventListener('click', () => { stopPlay(); prev(); });
+document.getElementById('btn-reset').addEventListener('click', reset);
+document.getElementById('btn-play').addEventListener('click', togglePlay);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { stopPlay(); next(); }
+  else if (e.key === 'ArrowLeft') { stopPlay(); prev(); }
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+render(0);
+</script>
+</body>
+</html>
