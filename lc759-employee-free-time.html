@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 759 · Employee Free Time · Flatten + Sort + Gap Scan</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657; --yellow: #d29922; --purple: #bc8cff; --cyan: #39d2c7; --pink: #ff7eb6;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.55rem 0.9rem; gap: 0.45rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.0rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.75rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.75rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 8px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-line { background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+  .legend .sw-e1 { background: rgba(63,185,80,0.22); border-color: var(--green); }
+  .legend .sw-e2 { background: rgba(57,210,199,0.22); border-color: var(--cyan); }
+  .legend .sw-e3 { background: rgba(255,126,182,0.22); border-color: var(--pink); }
+  .legend .sw-curr { background: rgba(255,166,87,0.3); border-color: var(--orange); }
+  .legend .sw-free { background: rgba(188,140,255,0.3); border-color: var(--purple); }
+  main.stage { display: grid; grid-template-columns: 0.95fr 1.4fr 0.85fr; gap: 0.55rem; min-height: 0; }
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.5rem 0.65rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.3rem; font-size: 0.7rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.66rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .k { color: var(--accent); } pre.code .f { color: var(--purple); }
+  pre.code .s { color: var(--green); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px; transition: all 0.25s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); }
+
+  .mid { display: flex; flex-direction: column; gap: 0.5rem; justify-content: center; flex: 1; padding: 0.3rem; min-height: 0; }
+  .timeline { position: relative; background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.45rem 0.7rem; }
+  .tl-label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; display: flex; justify-content: space-between; align-items: center; }
+  .axis { position: relative; height: 22px; margin: 0.2rem 0 0.3rem; }
+  .axis-line { position: absolute; left: 0; right: 0; top: 11px; height: 1px; background: var(--border); }
+  .axis .tick { position: absolute; top: 7px; width: 1px; height: 8px; background: var(--fg-muted); }
+  .axis .label { position: absolute; top: 13px; font-family: monospace; font-size: 0.55rem;
+    color: var(--fg-muted); transform: translateX(-50%); }
+  .axis .end-marker { position: absolute; top: 2px; bottom: 2px; width: 2px; background: var(--yellow);
+    box-shadow: 0 0 6px rgba(210,153,34,0.6); transition: left 0.3s; }
+  .axis .end-label { position: absolute; top: -12px; transform: translateX(-50%);
+    font-family: monospace; font-size: 0.55rem; color: var(--yellow); font-weight: 700; white-space: nowrap; }
+  .rows { position: relative; min-height: 20px; }
+  .row { position: relative; height: 22px; margin-bottom: 4px; }
+  .bar { position: absolute; top: 4px; height: 14px; border-radius: 3px; border: 1.5px solid; transition: all 0.4s;
+    display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.55rem; color: var(--fg); }
+  .bar.e1 { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .bar.e2 { background: rgba(57,210,199,0.2); border-color: var(--cyan); }
+  .bar.e3 { background: rgba(255,126,182,0.2); border-color: var(--pink); }
+  .bar.curr { opacity: 1; font-weight: 700; box-shadow: 0 0 8px rgba(255,166,87,0.5); border-color: var(--orange); transform: translateY(-1px); }
+  .bar.processed { opacity: 0.55; }
+  .bar.free { background: rgba(188,140,255,0.3); border-color: var(--purple); border-style: dashed; }
+
+  .state-card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.45rem 0.7rem; display: flex; gap: 0.7rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .state-card .grp { display: flex; flex-direction: column; gap: 2px; }
+  .state-card .lbl { font-size: 0.55rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .state-card .val { font-family: monospace; font-size: 0.82rem; }
+  .state-card .val .y { color: var(--yellow); font-weight: 700; }
+  .state-card .val .o { color: var(--orange); }
+  .state-card .val .p { color: var(--purple); }
+  .state-card .flag { font-size: 0.62rem; padding: 2px 8px; border-radius: 4px; font-family: monospace; font-weight: 700; }
+  .flag.gap { background: rgba(188,140,255,0.2); color: var(--purple); border: 1px solid var(--purple); }
+  .flag.extend { background: rgba(255,166,87,0.18); color: var(--orange); border: 1px solid var(--orange); }
+  .flag.open { background: rgba(255,255,255,0.05); color: var(--fg-muted); border: 1px solid var(--border); }
+
+  .right { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.45rem 0.55rem; text-align: center; }
+  .card .label { font-size: 0.55rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .card .val { font-family: monospace; font-size: 0.95rem; margin-top: 2px; }
+  .card .val.big { font-size: 1.2rem; color: var(--purple); font-weight: 700; }
+  .output { flex: 1; overflow-y: auto; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .output .lbl { font-size: 0.58rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+  .output .out-list { display: flex; flex-direction: column; gap: 4px; }
+  .out-item { padding: 0.4rem 0.55rem; background: var(--bg); border: 1px solid var(--purple); border-radius: 4px;
+    font-family: monospace; font-size: 0.78rem; color: var(--purple); font-weight: 700; transition: all 0.3s; }
+  .out-item.fresh { transform: scale(1.04); background: rgba(188,140,255,0.15); }
+
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.55rem; align-items: center; }
+  .log { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.45rem 0.7rem; font-family: monospace; font-size: 0.74rem; min-height: 2.2rem; display: flex; align-items: center; }
+  .log .hl { color: var(--orange); } .log .gh { color: var(--green); }
+  .log .nl { color: var(--red); } .log .ps { color: var(--accent); } .log .p { color: var(--purple); }
+  .controls { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+  .controls button { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.32rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.73rem; font-family: inherit; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .speed { color: var(--fg-dim); font-size: 0.68rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); padding: 0.18rem; font-size: 0.7rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.7rem; margin-left: 0.4rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 759 · Employee Free Time · Flatten + Sort + Gap Scan</h1>
+    <div class="sub">schedule = <code>[[[1,2],[5,6]],[[1,3]],[[4,10]]]</code> · flatten, sort by start, scan with running end, emit gaps</div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> code line</span>
+    <span class="chip"><span class="swatch sw-e1"></span> emp 1</span>
+    <span class="chip"><span class="swatch sw-e2"></span> emp 2</span>
+    <span class="chip"><span class="swatch sw-e3"></span> emp 3</span>
+    <span class="chip"><span class="swatch sw-curr"></span> curr</span>
+    <span class="chip"><span class="swatch sw-free"></span> free interval</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public</span> List&lt;Interval&gt; <span class="f">employeeFreeTime</span>(List&lt;List&lt;Interval&gt;&gt; schedule) {</span>
+<span class="line" id="l-flat">    List&lt;Interval&gt; all = <span class="k">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" id="l-flat-for">    <span class="k">for</span> (List&lt;Interval&gt; emp : schedule) all.addAll(emp);</span>
+<span class="line" id="l-sort">    all.sort((a, b) -&gt; Integer.compare(a.start, b.start));</span>
+<span class="line" id="l-res">    List&lt;Interval&gt; result = <span class="k">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" id="l-end">    <span class="k">int</span> end = all.get(0).end;</span>
+<span class="line" id="l-for">    <span class="k">for</span> (<span class="k">int</span> i = 1; i &lt; all.size(); i++) {</span>
+<span class="line" id="l-curr">        Interval curr = all.get(i);</span>
+<span class="line" id="l-if">        <span class="k">if</span> (curr.start &gt; end) {</span>
+<span class="line" id="l-add">            result.add(<span class="k">new</span> Interval(end, curr.start));</span>
+<span class="line">        }</span>
+<span class="line" id="l-update">        end = Math.max(end, curr.end);</span>
+<span class="line">    }</span>
+<span class="line" id="l-ret">    <span class="k">return</span> result;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Schedules · flattened · free times</h2>
+    <div class="mid">
+      <div class="timeline">
+        <div class="tl-label"><span>PER-EMPLOYEE schedules</span></div>
+        <div class="axis" data-role="axis-emp"></div>
+        <div class="rows" data-role="rows-emp"></div>
+      </div>
+      <div class="timeline">
+        <div class="tl-label"><span>FLATTENED + sorted by start · running end = yellow line</span><span data-role="scan-tag">—</span></div>
+        <div class="axis" data-role="axis-flat"></div>
+        <div class="rows" data-role="rows-flat"></div>
+      </div>
+      <div class="timeline">
+        <div class="tl-label"><span>FREE INTERVALS (emitted gaps)</span></div>
+        <div class="axis" data-role="axis-free"></div>
+        <div class="rows" data-role="rows-free"></div>
+      </div>
+      <div class="state-card">
+        <div class="grp"><span class="lbl">curr</span><span class="val"><span class="o" data-role="v-curr">—</span></span></div>
+        <div class="grp"><span class="lbl">end</span><span class="val"><span class="y" data-role="v-end">—</span></span></div>
+        <div class="flag open" data-role="flag">—</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>State &amp; result</h2>
+    <div class="cards">
+      <div class="card"><div class="label">i</div><div class="val" data-role="v-i">—</div></div>
+      <div class="card"><div class="label">free count</div><div class="val big" data-role="v-free">0</div></div>
+    </div>
+    <div class="output">
+      <div class="lbl">result (free intervals)</div>
+      <div class="out-list" data-role="out"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+const SCHEDULE = [[[1,2],[5,6]],[[1,3]],[[4,10]]];
+// Flatten with emp id tag so we can color
+const FLAT_RAW = [];
+SCHEDULE.forEach((emp, eid) => {
+  emp.forEach(iv => FLAT_RAW.push({start: iv[0], end: iv[1], eid}));
+});
+const FLAT = FLAT_RAW.slice().sort((a, b) => a.start - b.start);
+const N = FLAT.length;
+
+const AX_MIN = 0, AX_MAX = 11;
+function pct(x) { return ((x - AX_MIN) / (AX_MAX - AX_MIN)) * 100; }
+
+const frames = [];
+let end = null;
+let currIdx = -1;
+let flag = 'open';
+let freeIntervals = []; // {start, end}
+
+function snap(log, codeLine = null) {
+  frames.push({
+    end, currIdx, flag,
+    freeIntervals: freeIntervals.map(x => ({...x})),
+    log, codeLine,
+  });
+}
+
+snap(`Initial state. schedule = ${JSON.stringify(SCHEDULE)}. Flatten and sort.`, "l-flat");
+snap(`Flattened + sorted: ${JSON.stringify(FLAT.map(x => [x.start, x.end]))}.`, "l-sort");
+end = FLAT[0].end;
+currIdx = 0;
+snap(`<span class="gh">end = all[0].end = ${end}</span>. Begin scan from i=1.`, "l-end");
+
+for (let i = 1; i < N; i++) {
+  currIdx = i;
+  const curr = FLAT[i];
+  flag = 'open';
+  snap(`<span class="hl">i = ${i}</span>, curr = [${curr.start}, ${curr.end}] (emp ${curr.eid + 1}).`, "l-for");
+
+  if (curr.start > end) {
+    flag = 'gap';
+    freeIntervals.push({start: end, end: curr.start});
+    snap(`<span class="p">curr.start = ${curr.start} &gt; end = ${end}</span> → GAP! Emit free interval <span class="p">[${end}, ${curr.start}]</span>.`, "l-if");
+    snap(`result = [${freeIntervals.map(x => '[' + x.start + ',' + x.end + ']').join(', ')}].`, "l-add");
+  } else {
+    flag = 'extend';
+    snap(`curr.start = ${curr.start} ≤ end = ${end} → no gap, merge into running interval.`, "l-if");
+  }
+  const prevEnd = end;
+  end = Math.max(end, curr.end);
+  if (end !== prevEnd) {
+    snap(`end = max(${prevEnd}, ${curr.end}) = <span class="hl">${end}</span>.`, "l-update");
+  } else {
+    snap(`end stays at ${end} (curr.end ${curr.end} ≤ end).`, "l-update");
+  }
+}
+
+currIdx = -1;
+flag = 'open';
+snap(`<span class="gh">Done.</span> return result = [${freeIntervals.map(x => '[' + x.start + ',' + x.end + ']').join(', ')}].`, "l-ret");
+
+// ====== Renderers ======
+function renderAxis(el) {
+  el.innerHTML = '';
+  const line = document.createElement('div'); line.className = 'axis-line';
+  el.appendChild(line);
+  for (let v = 0; v <= 11; v++) {
+    const t = document.createElement('div'); t.className = 'tick';
+    t.style.left = pct(v) + '%';
+    el.appendChild(t);
+    const l = document.createElement('div'); l.className = 'label';
+    l.style.left = pct(v) + '%';
+    l.textContent = v;
+    el.appendChild(l);
+  }
+}
+
+function renderBar(row, interval, cls, labelText) {
+  const bar = document.createElement('div');
+  bar.className = 'bar ' + cls;
+  bar.style.left = pct(interval[0]) + '%';
+  bar.style.width = Math.max(pct(interval[1]) - pct(interval[0]), 2.5) + '%';
+  bar.textContent = labelText;
+  row.appendChild(bar);
+}
+
+function renderAll(f) {
+  // per-employee rows
+  const rowsE = document.querySelector('[data-role="rows-emp"]');
+  rowsE.innerHTML = '';
+  SCHEDULE.forEach((emp, eid) => {
+    const r = document.createElement('div'); r.className = 'row';
+    emp.forEach(iv => {
+      const cls = 'e' + (eid + 1);
+      renderBar(r, iv, cls, `[${iv[0]},${iv[1]}]`);
+    });
+    rowsE.appendChild(r);
+  });
+
+  // flattened rows (one row per interval)
+  const rowsF = document.querySelector('[data-role="rows-flat"]');
+  rowsF.innerHTML = '';
+  FLAT.forEach((iv, idx) => {
+    const r = document.createElement('div'); r.className = 'row';
+    let cls = 'e' + (iv.eid + 1);
+    if (idx === f.currIdx) cls += ' curr';
+    else if (f.currIdx > 0 && idx < f.currIdx) cls += ' processed';
+    renderBar(r, [iv.start, iv.end], cls, `[${iv.start},${iv.end}]`);
+    rowsF.appendChild(r);
+  });
+
+  // end marker on flat axis
+  const axisF = document.querySelector('[data-role="axis-flat"]');
+  axisF.querySelectorAll('.end-marker, .end-label').forEach(e => e.remove());
+  if (f.end !== null) {
+    const em = document.createElement('div'); em.className = 'end-marker';
+    em.style.left = pct(f.end) + '%';
+    axisF.appendChild(em);
+    const el = document.createElement('div'); el.className = 'end-label';
+    el.style.left = pct(f.end) + '%';
+    el.textContent = `end=${f.end}`;
+    axisF.appendChild(el);
+  }
+
+  // free rows
+  const rowsFree = document.querySelector('[data-role="rows-free"]');
+  rowsFree.innerHTML = '';
+  const r = document.createElement('div'); r.className = 'row';
+  if (f.freeIntervals.length === 0) {
+    const em = document.createElement('div');
+    em.style.position = 'absolute'; em.style.left = '50%'; em.style.top = '4px'; em.style.transform = 'translateX(-50%)';
+    em.style.color = 'var(--fg-muted)'; em.style.fontSize = '0.7rem'; em.style.fontStyle = 'italic';
+    em.textContent = '(none yet)';
+    r.appendChild(em);
+  } else {
+    f.freeIntervals.forEach((iv, idx) => {
+      renderBar(r, [iv.start, iv.end], 'free', `[${iv.start},${iv.end}]`);
+    });
+  }
+  rowsFree.appendChild(r);
+
+  // state
+  const vCurr = document.querySelector('[data-role="v-curr"]');
+  if (f.currIdx >= 0) {
+    const iv = FLAT[f.currIdx];
+    vCurr.textContent = `[${iv.start}, ${iv.end}] (emp ${iv.eid + 1})`;
+  } else { vCurr.textContent = '—'; }
+  document.querySelector('[data-role="v-end"]').textContent = f.end !== null ? f.end : '—';
+  document.querySelector('[data-role="v-i"]').textContent = f.currIdx >= 0 ? f.currIdx : '—';
+  document.querySelector('[data-role="v-free"]').textContent = f.freeIntervals.length;
+  const scanTag = document.querySelector('[data-role="scan-tag"]');
+  scanTag.textContent = f.currIdx >= 0 ? `i = ${f.currIdx}` : '(done)';
+
+  const flag = document.querySelector('[data-role="flag"]');
+  flag.className = 'flag ' + f.flag;
+  if (f.flag === 'gap') flag.textContent = 'GAP → emit';
+  else if (f.flag === 'extend') flag.textContent = 'EXTEND end';
+  else flag.textContent = 'standby';
+
+  // out list
+  const out = document.querySelector('[data-role="out"]');
+  out.innerHTML = '';
+  if (f.freeIntervals.length === 0) {
+    const em = document.createElement('div'); em.className = 'out-item';
+    em.style.border = '1px dashed var(--border)'; em.style.color = 'var(--fg-muted)'; em.style.fontStyle = 'italic'; em.style.fontWeight = 'normal';
+    em.textContent = '(empty)';
+    out.appendChild(em);
+  } else {
+    f.freeIntervals.forEach((iv, idx) => {
+      const it = document.createElement('div'); it.className = 'out-item';
+      it.textContent = `[${iv.start}, ${iv.end}]`;
+      if (idx === f.freeIntervals.length - 1 && f.flag === 'gap') it.classList.add('fresh');
+      out.appendChild(it);
+    });
+  }
+}
+
+function highlightCode(id) {
+  document.querySelectorAll('pre.code .line.active').forEach(el => el.classList.remove('active'));
+  if (id) { document.getElementById(id)?.classList.add('active'); }
+}
+
+class Engine {
+  constructor() {
+    this.i = 0; this.playing = false; this.interval = null;
+    this.speed = parseInt(document.querySelector('[data-act="speed"]').value, 10);
+    document.querySelector('[data-act="next"]').onclick = () => this.step(1);
+    document.querySelector('[data-act="prev"]').onclick = () => this.step(-1);
+    document.querySelector('[data-act="reset"]').onclick = () => { this.pause(); this.i = 0; this.render(); };
+    this.playBtn = document.querySelector('[data-act="play"]');
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+      this.speed = parseInt(e.target.value, 10);
+      if (this.playing) { this.pause(); this.play(); }
+    });
+    this.counter = document.querySelector('[data-role="counter"]');
+    renderAxis(document.querySelector('[data-role="axis-emp"]'));
+    renderAxis(document.querySelector('[data-role="axis-flat"]'));
+    renderAxis(document.querySelector('[data-role="axis-free"]'));
+    this.render();
+  }
+  step(d) { const n = this.i + d; if (n < 0 || n >= frames.length) { return; } this.i = n; this.render(); }
+  play() {
+    if (this.i >= frames.length - 1) { this.i = 0; }
+    this.playing = true; this.playBtn.textContent = '❚❚ Pause';
+    this.interval = setInterval(() => {
+      if (this.i >= frames.length - 1) { this.pause(); return; }
+      this.i++; this.render();
+    }, this.speed);
+  }
+  pause() { this.playing = false; this.playBtn.textContent = '▶ Play';
+    if (this.interval) { clearInterval(this.interval); this.interval = null; } }
+  render() {
+    const f = frames[this.i];
+    renderAll(f);
+    document.querySelector('[data-role="log"]').innerHTML = f.log;
+    highlightCode(f.codeLine);
+    this.counter.textContent = `step ${this.i} / ${frames.length - 1}`;
+  }
+}
+window.addEventListener('load', () => { new Engine(); });
+</script>
+</body>
+</html>
