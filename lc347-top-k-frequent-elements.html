@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 347 — Top K Frequent Elements (Bucket Sort O(n))</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111a2e;
+    --panel-2: #0f172a;
+    --border: #1f2a44;
+    --border-2: #273350;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --muted-2: #64748b;
+    --accent: #38bdf8;
+    --good: #34d399;
+    --warn: #fbbf24;
+    --purple: #a78bfa;
+    --pink: #f472b6;
+    --orange: #fb923c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; height: 100vh; overflow: hidden; }
+  header { padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--panel-2); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0; letter-spacing: 0.3px; }
+  header .meta { font-size: 11px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+  main { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; padding: 10px; height: calc(100vh - 110px); }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow: auto; display: flex; flex-direction: column; }
+  .panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 0 0 10px 0; font-weight: 600; }
+  pre.code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; line-height: 1.5; margin: 0; white-space: pre; color: var(--text); }
+  pre.code .line { padding: 1px 6px; margin: 0; display: block; border-left: 3px solid transparent; transition: all 0.15s; }
+  pre.code .line.active { background: rgba(56, 189, 248, 0.14); border-left-color: var(--accent); color: #fff; }
+  pre.code .kw { color: #c084fc; }
+  pre.code .ty { color: #60a5fa; }
+  pre.code .fn { color: #fbbf24; }
+  pre.code .num { color: #f472b6; }
+  pre.code .cm { color: #475569; font-style: italic; }
+
+  .section { background: var(--panel-2); border: 1px solid var(--border-2); border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+  .section-title { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px; }
+
+  .nums-row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .num-cell { width: 34px; height: 34px; border-radius: 5px; background: var(--panel); border: 1.5px solid var(--border-2); display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 13px; color: var(--text); transition: all 0.2s; position: relative; }
+  .num-cell.active { background: var(--warn); color: #0b1120; border-color: var(--warn); transform: scale(1.1); box-shadow: 0 0 0 2px rgba(251,191,36,0.4); }
+  .num-cell.done { opacity: 0.5; }
+  .num-cell .idx { position: absolute; top: -14px; right: 0; left: 0; text-align: center; font-size: 8px; color: var(--muted-2); font-weight: 400; }
+
+  .freq-grid { display: flex; gap: 6px; flex-wrap: wrap; }
+  .freq-entry { background: var(--panel); border: 1.5px solid var(--border-2); border-radius: 5px; padding: 5px 9px; display: flex; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 11px; transition: all 0.2s; }
+  .freq-entry.active { background: var(--accent); color: #0b1120; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56,189,248,0.3); transform: scale(1.05); }
+  .freq-entry .k { font-weight: 700; }
+  .freq-entry .colon { color: var(--muted-2); }
+  .freq-entry .v { color: var(--pink); font-weight: 700; }
+  .freq-entry.active .colon { color: #0b1120; }
+  .freq-entry.active .v { color: #0b1120; }
+
+  .buckets-wrap { display: flex; flex-direction: column; gap: 4px; }
+  .bucket-row { display: grid; grid-template-columns: 60px 1fr; gap: 10px; align-items: center; padding: 5px 8px; border-radius: 4px; transition: all 0.2s; }
+  .bucket-row.scanned { background: rgba(167,139,250,0.08); }
+  .bucket-row.current { background: rgba(251,191,36,0.15); }
+  .bucket-row.picked { background: rgba(52,211,153,0.15); }
+  .bucket-label { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--muted); font-weight: 600; }
+  .bucket-contents { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; min-height: 24px; }
+  .bucket-empty { color: var(--muted-2); font-family: 'JetBrains Mono', monospace; font-size: 10px; font-style: italic; }
+  .bucket-item { background: var(--panel); border: 1.5px solid var(--good); color: var(--good); padding: 2px 8px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 11px; }
+  .bucket-row.current .bucket-item { background: var(--warn); color: #0b1120; border-color: var(--warn); }
+  .bucket-row.picked .bucket-item.picked { background: var(--good); color: #0b1120; }
+
+  .result-row { display: flex; gap: 4px; align-items: center; min-height: 36px; }
+  .result-cell { width: 42px; height: 34px; border-radius: 5px; background: rgba(52,211,153,0.15); border: 1.5px solid var(--good); color: var(--good); display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 13px; }
+  .result-empty { color: var(--muted-2); font-family: 'JetBrains Mono', monospace; font-size: 11px; font-style: italic; }
+
+  .step-log { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+  .step-log .entry { padding: 5px 8px; border-bottom: 1px dashed var(--border); display: grid; grid-template-columns: 24px 1fr; gap: 6px; align-items: baseline; font-size: 10px; line-height: 1.5; }
+  .step-log .entry.active { background: rgba(56,189,248,0.1); border-left: 2px solid var(--accent); padding-left: 6px; }
+  .step-log .entry.done { opacity: 0.55; }
+  .step-log .entry .num { color: var(--muted); font-size: 9px; }
+  .step-log .entry .body { color: var(--text); }
+
+  footer { padding: 10px 20px; border-top: 1px solid var(--border); background: var(--panel-2); display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; min-height: 60px; }
+  .description { font-size: 12px; color: var(--text); line-height: 1.5; font-family: 'JetBrains Mono', monospace; }
+  .description .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; background: rgba(167,139,250,0.2); color: var(--purple); font-size: 10px; font-weight: 700; margin-right: 6px; letter-spacing: 0.5px; }
+  .controls { display: flex; gap: 6px; align-items: center; }
+  .controls button { background: var(--panel); border: 1px solid var(--border-2); color: var(--text); padding: 6px 12px; font-size: 11px; border-radius: 5px; cursor: pointer; font-family: inherit; font-weight: 500; transition: all 0.15s; }
+  .controls button:hover:not(:disabled) { background: var(--accent); color: #0b1120; border-color: var(--accent); }
+  .controls button:disabled { opacity: 0.3; cursor: not-allowed; }
+  .controls .step-count { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); margin: 0 6px; min-width: 60px; text-align: center; }
+
+  .pill-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .pill-small { background: var(--panel); border: 1px solid var(--border-2); border-radius: 4px; padding: 3px 8px; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; display: inline-flex; gap: 5px; align-items: center; }
+  .pill-small .k { color: var(--muted); }
+  .pill-small .v { font-weight: 600; }
+  .pill-small .v.ok { color: var(--good); }
+  .pill-small .v.hi { color: var(--warn); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>LC 347 — Top K Frequent Elements</h1>
+  <div class="meta">Bucket Sort · O(n) time · O(n) space</div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Java — bucket sort approach</h2>
+    <pre class="code" id="code"><span class="line" data-ln="1"><span class="kw">public int</span>[] <span class="fn">topKFrequent</span>(<span class="ty">int</span>[] nums, <span class="ty">int</span> k) {</span>
+<span class="line" data-ln="2">    Map&lt;Integer, Integer&gt; freq = <span class="kw">new</span> HashMap&lt;&gt;();</span>
+<span class="line" data-ln="3">    <span class="kw">for</span> (<span class="ty">int</span> num : nums) {</span>
+<span class="line" data-ln="4">        freq.<span class="fn">merge</span>(num, <span class="num">1</span>, Integer::sum);</span>
+<span class="line" data-ln="5">    }</span>
+<span class="line" data-ln="6"> </span>
+<span class="line" data-ln="7">    List&lt;Integer&gt;[] buckets = <span class="kw">new</span> List[nums.length + <span class="num">1</span>];</span>
+<span class="line" data-ln="8">    <span class="kw">for</span> (Map.Entry&lt;Integer, Integer&gt; e : freq.<span class="fn">entrySet</span>()) {</span>
+<span class="line" data-ln="9">        <span class="ty">int</span> f = e.<span class="fn">getValue</span>();</span>
+<span class="line" data-ln="10">        <span class="kw">if</span> (buckets[f] == <span class="kw">null</span>) {</span>
+<span class="line" data-ln="11">            buckets[f] = <span class="kw">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" data-ln="12">        }</span>
+<span class="line" data-ln="13">        buckets[f].<span class="fn">add</span>(e.<span class="fn">getKey</span>());</span>
+<span class="line" data-ln="14">    }</span>
+<span class="line" data-ln="15"> </span>
+<span class="line" data-ln="16">    <span class="ty">int</span>[] result = <span class="kw">new int</span>[k];</span>
+<span class="line" data-ln="17">    <span class="ty">int</span> idx = <span class="num">0</span>;</span>
+<span class="line" data-ln="18">    <span class="kw">for</span> (<span class="ty">int</span> i = buckets.length - <span class="num">1</span>; i &gt;= <span class="num">1</span> &amp;&amp; idx &lt; k; i--) {</span>
+<span class="line" data-ln="19">        <span class="kw">if</span> (buckets[i] != <span class="kw">null</span>) {</span>
+<span class="line" data-ln="20">            <span class="kw">for</span> (<span class="ty">int</span> num : buckets[i]) {</span>
+<span class="line" data-ln="21">                <span class="kw">if</span> (idx == k) <span class="kw">break</span>;</span>
+<span class="line" data-ln="22">                result[idx++] = num;</span>
+<span class="line" data-ln="23">            }</span>
+<span class="line" data-ln="24">        }</span>
+<span class="line" data-ln="25">    }</span>
+<span class="line" data-ln="26">    <span class="kw">return</span> result;</span>
+<span class="line" data-ln="27">}</span></pre>
+    <div class="pill-row" style="margin-top: 12px;">
+      <div class="pill-small"><span class="k">n</span><span class="v">6</span></div>
+      <div class="pill-small"><span class="k">k</span><span class="v hi">2</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Input · Freq Map · Buckets · Result</h2>
+
+    <div class="section">
+      <div class="section-title">Input nums</div>
+      <div class="nums-row" id="nums-row"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Frequency map</div>
+      <div class="freq-grid" id="freq-grid">
+        <div class="bucket-empty">(building…)</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Buckets (index = frequency)</div>
+      <div class="buckets-wrap" id="buckets-wrap"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Result</div>
+      <div class="result-row" id="result-row">
+        <div class="result-empty">(empty)</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Step log</h2>
+    <div class="step-log" id="step-log"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="description">
+    <span class="tag" id="phase-tag">INIT</span>
+    <span id="step-desc">Press Next. nums = [1,1,1,2,2,3], k = 2. Expected output: [1, 2].</span>
+  </div>
+  <div class="controls">
+    <button id="btn-reset">⟲ Reset</button>
+    <button id="btn-prev">← Prev</button>
+    <button id="btn-next">Next →</button>
+    <button id="btn-play">▶ Play</button>
+    <span class="step-count" id="step-count">0 / 0</span>
+  </div>
+</footer>
+
+<script>
+'use strict';
+
+const nums = [1, 1, 1, 2, 2, 3];
+const K = 2;
+const N = nums.length;
+
+function buildSteps() {
+  const steps = [];
+  const freq = new Map();
+  const buckets = new Array(N + 1).fill(null);
+  const result = [];
+  let activeNumIdx = -1;
+  let activeFreqKey = null;
+  let activeBucketIdx = -1;
+  let scannedBucketIdx = -1;
+  let bucketState = 'none'; // 'current' | 'scanned' | 'picked'
+  const log = [];
+
+  function snapshot(extra) {
+    return {
+      ln: extra.ln,
+      phase: extra.phase,
+      desc: extra.desc,
+      freq: new Map(freq),
+      buckets: buckets.map(b => b ? b.slice() : null),
+      result: result.slice(),
+      activeNumIdx,
+      activeFreqKey,
+      activeBucketIdx: extra.activeBucketIdx ?? activeBucketIdx,
+      scannedBuckets: extra.scannedBuckets ?? [],
+      bucketState,
+      log: log.slice(),
+      activeLog: extra.activeLog ?? log.length - 1,
+      pickedFromBucket: extra.pickedFromBucket ?? null,
+      done: extra.done || false,
+    };
+  }
+
+  log.push('Start.');
+  steps.push(snapshot({ ln: 1, phase: 'INIT', desc: 'nums = [1,1,1,2,2,3], k = 2. We will build a frequency map, then bucket sort by frequency.' }));
+
+  // Phase 1: freq map
+  for (let i = 0; i < nums.length; i++) {
+    activeNumIdx = i;
+    activeFreqKey = nums[i];
+    const prev = freq.get(nums[i]) || 0;
+    freq.set(nums[i], prev + 1);
+    log.push(`See nums[${i}] = ${nums[i]}. freq[${nums[i]}] = ${prev + 1}.`);
+    steps.push(snapshot({
+      ln: 4,
+      phase: 'FREQ MAP',
+      desc: `Index ${i}: nums[${i}] = ${nums[i]}. freq.merge(${nums[i]}, 1, +) → freq[${nums[i]}] = ${prev + 1}.`,
+    }));
+  }
+  activeNumIdx = -1;
+  activeFreqKey = null;
+  log.push(`Freq map built: ${[...freq.entries()].map(([k,v]) => `${k}→${v}`).join(', ')}.`);
+  steps.push(snapshot({
+    ln: 7,
+    phase: 'FREQ DONE',
+    desc: `Frequency map complete: ${[...freq.entries()].map(([k,v]) => `${k}:${v}`).join(', ')}. Now allocate bucket array of size ${N + 1}.`,
+  }));
+
+  // Phase 2: build buckets
+  const entries = [...freq.entries()];
+  for (const [key, f] of entries) {
+    activeFreqKey = key;
+    if (buckets[f] === null) {
+      buckets[f] = [];
+    }
+    buckets[f].push(key);
+    activeBucketIdx = f;
+    bucketState = 'current';
+    log.push(`Entry (${key}, freq=${f}) → buckets[${f}].add(${key}).`);
+    steps.push(snapshot({
+      ln: 13,
+      phase: 'BUCKET BUILD',
+      desc: `Take freq entry (element=${key}, freq=${f}). Place ${key} into buckets[${f}].`,
+    }));
+  }
+  activeFreqKey = null;
+  activeBucketIdx = -1;
+  bucketState = 'none';
+  log.push(`All buckets built. Walk from highest freq down.`);
+  steps.push(snapshot({
+    ln: 16,
+    phase: 'BUCKETS DONE',
+    desc: `Buckets built: ${buckets.map((b, i) => b ? `[${i}]→[${b.join(',')}]` : null).filter(Boolean).join(', ')}. Now walk from index ${N} down to 1, collecting elements until we have ${K}.`,
+  }));
+
+  // Phase 3: walk buckets
+  const scannedBuckets = [];
+  for (let i = buckets.length - 1; i >= 1; i--) {
+    activeBucketIdx = i;
+    scannedBuckets.push(i);
+    if (buckets[i] === null) {
+      bucketState = 'scanned';
+      log.push(`buckets[${i}] = null, skip.`);
+      steps.push(snapshot({
+        ln: 19,
+        phase: 'WALK',
+        desc: `Check buckets[${i}]: null. Skip.`,
+        scannedBuckets: scannedBuckets.slice(),
+      }));
+    } else {
+      bucketState = 'current';
+      log.push(`buckets[${i}] = [${buckets[i].join(',')}]. Collect.`);
+      steps.push(snapshot({
+        ln: 19,
+        phase: 'WALK',
+        desc: `Check buckets[${i}]: [${buckets[i].join(', ')}]. Non-null — walk its elements.`,
+        scannedBuckets: scannedBuckets.slice(),
+      }));
+      for (const num of buckets[i]) {
+        if (result.length === K) {
+          break;
+        }
+        result.push(num);
+        bucketState = 'picked';
+        log.push(`Add ${num} to result → result = [${result.join(',')}].`);
+        steps.push(snapshot({
+          ln: 22,
+          phase: 'PICK',
+          desc: `Add ${num} to result. result = [${result.join(', ')}]. idx = ${result.length}.`,
+          scannedBuckets: scannedBuckets.slice(),
+          pickedFromBucket: { bucket: i, item: num },
+        }));
+      }
+      if (result.length === K) {
+        log.push(`Collected ${K} elements, stop.`);
+        steps.push(snapshot({
+          ln: 18,
+          phase: 'DONE LOOP',
+          desc: `Collected ${K} elements. Exit outer loop.`,
+          scannedBuckets: scannedBuckets.slice(),
+        }));
+        break;
+      }
+    }
+  }
+
+  log.push(`Return result = [${result.join(', ')}].`);
+  steps.push(snapshot({
+    ln: 26,
+    phase: 'DONE',
+    desc: `Return [${result.join(', ')}] ✓.`,
+    scannedBuckets: scannedBuckets.slice(),
+    done: true,
+  }));
+
+  return steps;
+}
+
+const steps = buildSteps();
+
+function render(idx) {
+  const s = steps[idx];
+
+  document.querySelectorAll('pre.code .line').forEach(el => {
+    el.classList.toggle('active', Number(el.dataset.ln) === s.ln);
+  });
+
+  document.getElementById('phase-tag').textContent = s.phase;
+  document.getElementById('step-desc').textContent = s.desc;
+
+  // nums
+  const numsRoot = document.getElementById('nums-row');
+  numsRoot.innerHTML = '';
+  for (let i = 0; i < N; i++) {
+    const c = document.createElement('div');
+    c.className = 'num-cell';
+    if (i === s.activeNumIdx) c.classList.add('active');
+    else if (i < s.activeNumIdx || (s.activeNumIdx === -1 && s.phase !== 'INIT')) c.classList.add('done');
+    const idxLbl = document.createElement('div');
+    idxLbl.className = 'idx';
+    idxLbl.textContent = i;
+    c.appendChild(idxLbl);
+    const val = document.createElement('span');
+    val.textContent = nums[i];
+    c.appendChild(val);
+    numsRoot.appendChild(c);
+  }
+
+  // freq map
+  const freqRoot = document.getElementById('freq-grid');
+  freqRoot.innerHTML = '';
+  if (s.freq.size === 0) {
+    const e = document.createElement('div');
+    e.className = 'bucket-empty';
+    e.textContent = '(empty)';
+    freqRoot.appendChild(e);
+  } else {
+    [...s.freq.entries()].forEach(([k, v]) => {
+      const el = document.createElement('div');
+      el.className = 'freq-entry';
+      if (k === s.activeFreqKey) el.classList.add('active');
+      el.innerHTML = `<span class="k">${k}</span><span class="colon">:</span><span class="v">${v}</span>`;
+      freqRoot.appendChild(el);
+    });
+  }
+
+  // buckets
+  const bucketsRoot = document.getElementById('buckets-wrap');
+  bucketsRoot.innerHTML = '';
+  for (let i = N; i >= 1; i--) {
+    const row = document.createElement('div');
+    row.className = 'bucket-row';
+    if (s.scannedBuckets && s.scannedBuckets.includes(i)) row.classList.add('scanned');
+    if (i === s.activeBucketIdx && s.bucketState !== 'none') row.classList.add(s.bucketState);
+    const lbl = document.createElement('div');
+    lbl.className = 'bucket-label';
+    lbl.textContent = `[${i}]`;
+    row.appendChild(lbl);
+    const contents = document.createElement('div');
+    contents.className = 'bucket-contents';
+    const bucket = s.buckets[i];
+    if (!bucket || bucket.length === 0) {
+      const e = document.createElement('div');
+      e.className = 'bucket-empty';
+      e.textContent = 'null';
+      contents.appendChild(e);
+    } else {
+      bucket.forEach(num => {
+        const item = document.createElement('div');
+        item.className = 'bucket-item';
+        if (s.pickedFromBucket && s.pickedFromBucket.bucket === i && s.pickedFromBucket.item === num) {
+          item.classList.add('picked');
+        }
+        item.textContent = num;
+        contents.appendChild(item);
+      });
+    }
+    row.appendChild(contents);
+    bucketsRoot.appendChild(row);
+  }
+
+  // result
+  const resRoot = document.getElementById('result-row');
+  resRoot.innerHTML = '';
+  if (s.result.length === 0) {
+    const e = document.createElement('div');
+    e.className = 'result-empty';
+    e.textContent = '(empty)';
+    resRoot.appendChild(e);
+  } else {
+    s.result.forEach(v => {
+      const c = document.createElement('div');
+      c.className = 'result-cell';
+      c.textContent = v;
+      resRoot.appendChild(c);
+    });
+  }
+
+  // log
+  const logRoot = document.getElementById('step-log');
+  logRoot.innerHTML = '';
+  s.log.forEach((entry, i) => {
+    const el = document.createElement('div');
+    el.className = 'entry';
+    if (i === s.activeLog) el.classList.add('active');
+    else el.classList.add('done');
+    el.innerHTML = `<div class="num">#${i + 1}</div><div class="body">${entry}</div>`;
+    logRoot.appendChild(el);
+  });
+  const active = logRoot.querySelector('.entry.active');
+  if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+  document.getElementById('step-count').textContent = `${idx + 1} / ${steps.length}`;
+  document.getElementById('btn-prev').disabled = idx === 0;
+  document.getElementById('btn-next').disabled = idx === steps.length - 1;
+}
+
+let curr = 0;
+let playing = false;
+let playTimer = null;
+
+function next() { if (curr < steps.length - 1) { curr++; render(curr); } else { stopPlay(); } }
+function prev() { if (curr > 0) { curr--; render(curr); } }
+function reset() { stopPlay(); curr = 0; render(curr); }
+function startPlay() {
+  playing = true;
+  document.getElementById('btn-play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => { next(); if (curr === steps.length - 1) stopPlay(); }, 800);
+}
+function stopPlay() {
+  playing = false;
+  document.getElementById('btn-play').textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+function togglePlay() { if (playing) stopPlay(); else startPlay(); }
+
+document.getElementById('btn-next').addEventListener('click', () => { stopPlay(); next(); });
+document.getElementById('btn-prev').addEventListener('click', () => { stopPlay(); prev(); });
+document.getElementById('btn-reset').addEventListener('click', reset);
+document.getElementById('btn-play').addEventListener('click', togglePlay);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { stopPlay(); next(); }
+  else if (e.key === 'ArrowLeft') { stopPlay(); prev(); }
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+render(0);
+</script>
+</body>
+</html>
