@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>LC 720 — Longest Word in Dictionary</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel2: #1d212b;
+    --border: #262b37;
+    --fg: #e6e8ee;
+    --mut: #8b93a7;
+    --accent: #7cc4ff;
+    --accent2: #c58bff;
+    --ok: #74dca0;
+    --warn: #ffd166;
+    --bad: #ff8a8a;
+    --hl: #ffd16633;
+    --isend: #74dca0;
+    --dfs: #ff9770;
+    --broken: #ff8a8a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap {
+    display: grid;
+    grid-template-columns: 1.0fr 1.7fr 0.85fr;
+    gap: 10px;
+    padding: 10px;
+    height: 100vh;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel h3 {
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mut);
+    border-bottom: 1px solid var(--border);
+    background: var(--panel2);
+  }
+  .panel .body {
+    padding: 10px 12px;
+    overflow: auto;
+    flex: 1;
+    min-height: 0;
+  }
+  pre.code {
+    margin: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre;
+  }
+  pre.code .line {
+    display: block;
+    padding: 0 8px;
+    border-left: 3px solid transparent;
+  }
+  pre.code .line.active {
+    background: var(--hl);
+    border-left-color: var(--warn);
+  }
+  pre.code .kw { color: #ff79c6; }
+  pre.code .ty { color: #8be9fd; }
+  pre.code .str { color: #f1fa8c; }
+  pre.code .cm { color: #6a7085; font-style: italic; }
+  pre.code .fn { color: #50fa7b; }
+  pre.code .num { color: #bd93f9; }
+
+  .controls {
+    display: flex;
+    gap: 6px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--panel2);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .controls button {
+    background: #2a2f3b;
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .controls button:hover:not(:disabled) { background: #343a48; }
+  .controls .step {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--mut);
+  }
+
+  .stage { display: flex; flex-direction: column; gap: 8px; }
+  .op-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .op-banner .tag {
+    background: #2a2f3b;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .op-banner .tag.build { color: var(--accent); }
+  .op-banner .tag.dfs { color: var(--dfs); }
+  .op-banner .tag.update { color: var(--ok); }
+  .op-banner .tag.skip { color: var(--bad); }
+  .op-banner .tag.init { color: var(--mut); }
+  .op-banner .word {
+    font-family: "SF Mono", Menlo, monospace;
+    color: var(--fg);
+  }
+  .op-banner .result {
+    margin-left: auto;
+    font-family: "SF Mono", Menlo, monospace;
+  }
+
+  .words-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 8px 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 12px;
+  }
+  .words-strip .label {
+    color: var(--mut);
+    font-size: 11px;
+    margin-right: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .words-strip .w {
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #202532;
+  }
+  .words-strip .w.inserting {
+    background: #2a1e38;
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+  .words-strip .w.done {
+    background: #1a2a1f;
+    border-color: #3a5a44;
+    color: var(--mut);
+  }
+  .words-strip .w.best {
+    background: #1a2e24;
+    border-color: var(--ok);
+    color: var(--ok);
+    font-weight: 700;
+  }
+
+  .tree-wrap {
+    flex: 1;
+    min-height: 0;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    overflow: auto;
+  }
+  svg { display: block; width: 100%; height: 100%; }
+
+  .node-circle {
+    fill: #232834;
+    stroke: var(--border);
+    stroke-width: 1.5;
+  }
+  .node-circle.visited {
+    stroke: var(--accent);
+    fill: #1a2638;
+  }
+  .node-circle.isend {
+    stroke: var(--isend);
+    stroke-width: 2.5;
+  }
+  .node-circle.dfs-active {
+    stroke: var(--dfs);
+    stroke-width: 3;
+    fill: #3a2419;
+  }
+  .node-circle.dfs-path {
+    stroke: var(--dfs);
+    stroke-width: 2;
+    fill: #2a1b14;
+  }
+  .node-circle.just-created {
+    stroke: var(--accent2);
+    stroke-width: 3;
+    fill: #2a1e38;
+  }
+  .node-circle.chain-broken {
+    stroke: var(--broken);
+    stroke-width: 2;
+    opacity: 0.5;
+  }
+  .node-circle.best-match {
+    stroke: var(--ok);
+    stroke-width: 3.5;
+    fill: #1a2e24;
+  }
+  .node-label {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    fill: var(--fg);
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .node-root-label {
+    font-size: 10px;
+    fill: var(--mut);
+    text-anchor: middle;
+  }
+  .edge {
+    stroke: #3a4155;
+    stroke-width: 1.5;
+    fill: none;
+  }
+  .edge.dfs {
+    stroke: var(--dfs);
+    stroke-width: 2.5;
+    stroke-dasharray: 5 3;
+  }
+  .edge.broken {
+    stroke: var(--broken);
+    stroke-width: 1.5;
+    opacity: 0.4;
+  }
+  .edge.best {
+    stroke: var(--ok);
+    stroke-width: 2.5;
+  }
+  .isend-badge {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    fill: var(--isend);
+    text-anchor: middle;
+    font-weight: 700;
+  }
+
+  .right {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .card .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mut);
+    margin-bottom: 4px;
+  }
+  .card .val {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 12.5px;
+    color: var(--fg);
+  }
+  .card .val.best {
+    color: var(--ok);
+    font-weight: 700;
+  }
+  .stack {
+    max-height: 160px;
+    overflow: auto;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .stack .frame {
+    padding: 3px 6px;
+    border-left: 2px solid var(--border);
+    margin-bottom: 2px;
+    background: #202532;
+    border-radius: 3px;
+  }
+  .stack .frame.top {
+    border-left-color: var(--dfs);
+    background: #2a2016;
+    color: var(--dfs);
+  }
+  .log {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.55;
+    color: var(--fg);
+  }
+  .log .entry { padding: 2px 0; }
+  .log .entry.muted { color: var(--mut); }
+  .log .entry.ok { color: var(--ok); }
+  .log .entry.bad { color: var(--bad); }
+  .log .entry.new { color: var(--accent2); }
+  .log .entry.dfs { color: var(--dfs); }
+  .log .entry.skip { color: var(--broken); }
+  .log .entry.update { color: var(--ok); font-weight: 700; }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--mut);
+  }
+  .legend .sw { display: inline-flex; align-items: center; gap: 5px; }
+  .legend .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    display: inline-block;
+    border: 1.5px solid var(--border);
+  }
+  .legend .dot.dfs { border-color: var(--dfs); background: #3a2419; }
+  .legend .dot.isend { border-color: var(--isend); background: #232834; }
+  .legend .dot.broken { border-color: var(--broken); background: #232834; opacity: 0.5; }
+  .legend .dot.best { border-color: var(--ok); background: #1a2e24; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- CODE -->
+  <div class="panel">
+    <h3>Java — Trie + DFS</h3>
+    <div class="body" style="padding: 0;">
+<pre class="code" id="code"><span class="line" data-l="1"><span class="kw">class</span> <span class="ty">Solution</span> {</span>
+<span class="line" data-l="2">  <span class="kw">private final</span> <span class="ty">TrieNode</span> root = <span class="kw">new</span> <span class="ty">TrieNode</span>();</span>
+<span class="line" data-l="3">  <span class="kw">private</span> <span class="ty">String</span> best = <span class="str">""</span>;</span>
+<span class="line" data-l="4"></span>
+<span class="line" data-l="5">  <span class="kw">public</span> <span class="ty">String</span> <span class="fn">longestWord</span>(<span class="ty">String</span>[] words) {</span>
+<span class="line" data-l="6">    <span class="kw">for</span> (<span class="ty">String</span> w : words) <span class="fn">insert</span>(w);</span>
+<span class="line" data-l="7">    <span class="fn">dfs</span>(root, <span class="kw">new</span> <span class="ty">StringBuilder</span>());</span>
+<span class="line" data-l="8">    <span class="kw">return</span> best;</span>
+<span class="line" data-l="9">  }</span>
+<span class="line" data-l="10"></span>
+<span class="line" data-l="11">  <span class="kw">private void</span> <span class="fn">insert</span>(<span class="ty">String</span> word) {</span>
+<span class="line" data-l="12">    <span class="ty">TrieNode</span> curr = root;</span>
+<span class="line" data-l="13">    <span class="kw">for</span> (<span class="kw">char</span> c : word.toCharArray()) {</span>
+<span class="line" data-l="14">      <span class="kw">int</span> idx = c - <span class="str">'a'</span>;</span>
+<span class="line" data-l="15">      <span class="kw">if</span> (curr.children[idx] == <span class="kw">null</span>) curr.children[idx] = <span class="kw">new</span> <span class="ty">TrieNode</span>();</span>
+<span class="line" data-l="16">      curr = curr.children[idx];</span>
+<span class="line" data-l="17">    }</span>
+<span class="line" data-l="18">    curr.isEnd = <span class="kw">true</span>;</span>
+<span class="line" data-l="19">  }</span>
+<span class="line" data-l="20"></span>
+<span class="line" data-l="21">  <span class="kw">private void</span> <span class="fn">dfs</span>(<span class="ty">TrieNode</span> node, <span class="ty">StringBuilder</span> sb) {</span>
+<span class="line" data-l="22">    <span class="kw">if</span> (node.isEnd &amp;&amp; sb.length() &gt; best.length()) {</span>
+<span class="line" data-l="23">      best = sb.toString();</span>
+<span class="line" data-l="24">    }</span>
+<span class="line" data-l="25">    <span class="kw">for</span> (<span class="kw">int</span> i = <span class="num">0</span>; i &lt; <span class="num">26</span>; i++) {</span>
+<span class="line" data-l="26">      <span class="ty">TrieNode</span> child = node.children[i];</span>
+<span class="line" data-l="27">      <span class="kw">if</span> (child != <span class="kw">null</span> &amp;&amp; child.isEnd) {</span>
+<span class="line" data-l="28">        sb.append((<span class="kw">char</span>) (<span class="str">'a'</span> + i));</span>
+<span class="line" data-l="29">        <span class="fn">dfs</span>(child, sb);</span>
+<span class="line" data-l="30">        sb.deleteCharAt(sb.length() - <span class="num">1</span>);</span>
+<span class="line" data-l="31">      }</span>
+<span class="line" data-l="32">    }</span>
+<span class="line" data-l="33">  }</span>
+<span class="line" data-l="34"></span>
+<span class="line" data-l="35">  <span class="kw">private static class</span> <span class="ty">TrieNode</span> {</span>
+<span class="line" data-l="36">    <span class="ty">TrieNode</span>[] children = <span class="kw">new</span> <span class="ty">TrieNode</span>[<span class="num">26</span>];</span>
+<span class="line" data-l="37">    <span class="kw">boolean</span> isEnd = <span class="kw">false</span>;</span>
+<span class="line" data-l="38">  }</span>
+<span class="line" data-l="39">}</span></pre>
+    </div>
+    <div class="controls">
+      <button id="btn-prev">◀ Prev</button>
+      <button id="btn-play">▶ Play</button>
+      <button id="btn-next">Next ▶</button>
+      <button id="btn-reset">↻ Reset</button>
+      <span class="step" id="step-label">0 / 0</span>
+    </div>
+  </div>
+
+  <!-- STAGE -->
+  <div class="panel">
+    <h3>Stage — Longest Chain of isEnd Nodes</h3>
+    <div class="body stage">
+      <div class="op-banner" id="op-banner">
+        <span class="tag init" id="op-tag">INIT</span>
+        <span class="word" id="op-word">—</span>
+        <span class="result" id="op-result"></span>
+      </div>
+      <div class="words-strip" id="words-strip">
+        <span class="label">words:</span>
+      </div>
+      <div class="tree-wrap">
+        <svg id="tree" viewBox="0 0 900 460" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="legend">
+        <span class="sw"><span class="dot dfs"></span>DFS active node</span>
+        <span class="sw"><span class="dot isend"></span>isEnd=true (★)</span>
+        <span class="sw"><span class="dot broken"></span>chain broken (skipped)</span>
+        <span class="sw"><span class="dot best"></span>current best</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="panel">
+    <h3>State & Call Stack</h3>
+    <div class="body right">
+      <div class="card">
+        <div class="lbl">Current Phase</div>
+        <div class="val" id="s-phase">—</div>
+      </div>
+      <div class="card">
+        <div class="lbl">sb (DFS path)</div>
+        <div class="val" id="s-sb">—</div>
+      </div>
+      <div class="card">
+        <div class="lbl">best</div>
+        <div class="val best" id="s-best">""</div>
+      </div>
+      <div class="card">
+        <div class="lbl">Call Stack</div>
+        <div class="stack" id="stack"></div>
+      </div>
+      <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:0;">
+        <div class="lbl">Log</div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Trie model
+// ============================================================
+let nextId = 1;
+function newNodeId() { return nextId++; }
+
+const nodes = {};
+const rootId = newNodeId();
+nodes[rootId] = { id: rootId, char: null, parentId: null, isEnd: false, children: {} };
+
+function snapshotNodes() {
+  const out = {};
+  for (const id in nodes) {
+    const n = nodes[id];
+    out[id] = { id: n.id, char: n.char, parentId: n.parentId, isEnd: n.isEnd, children: { ...n.children } };
+  }
+  return out;
+}
+
+const steps = [];
+function addStep(s) {
+  steps.push({
+    ...s,
+    snapshot: snapshotNodes(),
+    dfsPath: s.dfsPath ? [...s.dfsPath] : [],
+    stackFrames: s.stackFrames ? [...s.stackFrames] : [],
+    insertedWords: s.insertedWords ? [...s.insertedWords] : [],
+  });
+}
+
+const words = ["a", "banana", "app", "appl", "ap", "apply", "apple"];
+const insertedWords = [];
+let bestGlobal = "";
+
+addStep({
+  phase: 'init', note: 'new Solution — root created, best = ""',
+  highlightLine: 2, dfsPath: [], insertedWords, best: bestGlobal,
+});
+
+function insertWord(word) {
+  addStep({
+    phase: 'build', note: `insert("${word}")`,
+    highlightLine: 11, insertedWords, best: bestGlobal,
+    activeWord: word,
+  });
+  let curr = rootId;
+  const path = [rootId];
+  for (const c of word) {
+    const exists = nodes[curr].children[c] !== undefined;
+    if (!exists) {
+      const newId = newNodeId();
+      nodes[newId] = { id: newId, char: c, parentId: curr, isEnd: false, children: {} };
+      nodes[curr].children[c] = newId;
+      addStep({
+        phase: 'build', note: `  create node '${c}'`,
+        highlightLine: 15, dfsPath: path, insertedWords, best: bestGlobal,
+        createdNodeId: newId,
+        activeWord: word,
+      });
+    }
+    curr = nodes[curr].children[c];
+    path.push(curr);
+    addStep({
+      phase: 'build', note: `  descend into '${c}'`,
+      highlightLine: 16, dfsPath: path, insertedWords, best: bestGlobal,
+      activeWord: word,
+    });
+  }
+  nodes[curr].isEnd = true;
+  addStep({
+    phase: 'build', note: `  isEnd = true (terminal for "${word}")`,
+    highlightLine: 18, dfsPath: path, insertedWords, best: bestGlobal,
+    activeWord: word,
+  });
+  insertedWords.push(word);
+}
+
+for (const w of words) {
+  insertWord(w);
+}
+
+addStep({
+  phase: 'build', note: `all ${words.length} words inserted. Begin DFS from root.`,
+  highlightLine: 7, dfsPath: [], insertedWords, best: bestGlobal,
+});
+
+// DFS phase
+const callStack = [];
+
+function dfs(nodeId, sb, path) {
+  callStack.push({ nodeId, sb });
+  addStep({
+    phase: 'dfs', note: `→ dfs(node=${label(nodeId)}, sb="${sb}")`,
+    highlightLine: 21, dfsPath: path, stackFrames: callStack.map(f => ({ nodeId: f.nodeId, sb: f.sb })),
+    insertedWords, best: bestGlobal,
+    sb,
+  });
+
+  if (nodes[nodeId].isEnd) {
+    const better = sb.length > bestGlobal.length;
+    addStep({
+      phase: 'dfs', note: `  node.isEnd=true, check sb.length(${sb.length}) > best.length(${bestGlobal.length}) → ${better}`,
+      highlightLine: 22, dfsPath: path, stackFrames: callStack.map(f => ({ nodeId: f.nodeId, sb: f.sb })),
+      insertedWords, best: bestGlobal,
+      sb,
+    });
+    if (better) {
+      bestGlobal = sb;
+      addStep({
+        phase: 'update', note: `  ★ best = "${sb}"`,
+        highlightLine: 23, dfsPath: path, stackFrames: callStack.map(f => ({ nodeId: f.nodeId, sb: f.sb })),
+        insertedWords, best: bestGlobal,
+        sb,
+        updatedBest: true,
+      });
+    }
+  }
+
+  for (let i = 0; i < 26; i++) {
+    const letter = String.fromCharCode(97 + i);
+    const childId = nodes[nodeId].children[letter];
+    if (childId === undefined) continue;
+    const childIsEnd = nodes[childId].isEnd;
+    if (!childIsEnd) {
+      addStep({
+        phase: 'skip', note: `  child '${letter}' exists but isEnd=false → SKIP (chain broken)`,
+        highlightLine: 27, dfsPath: path, stackFrames: callStack.map(f => ({ nodeId: f.nodeId, sb: f.sb })),
+        insertedWords, best: bestGlobal,
+        sb,
+        skippedNodeId: childId,
+      });
+      continue;
+    }
+    addStep({
+      phase: 'dfs', note: `  child '${letter}' has isEnd=true → recurse`,
+      highlightLine: 28, dfsPath: path, stackFrames: callStack.map(f => ({ nodeId: f.nodeId, sb: f.sb })),
+      insertedWords, best: bestGlobal,
+      sb: sb + letter,
+    });
+    dfs(childId, sb + letter, [...path, childId]);
+    addStep({
+      phase: 'dfs', note: `  backtrack from '${letter}' → sb = "${sb}"`,
+      highlightLine: 30, dfsPath: path, stackFrames: callStack.map(f => ({ nodeId: f.nodeId, sb: f.sb })),
+      insertedWords, best: bestGlobal,
+      sb,
+    });
+  }
+  callStack.pop();
+}
+
+dfs(rootId, '', [rootId]);
+
+addStep({
+  phase: 'done', note: `DFS complete — return best = "${bestGlobal}"`,
+  highlightLine: 8, dfsPath: [], insertedWords, best: bestGlobal,
+  final: true,
+});
+
+function label(id) {
+  const n = nodes[id];
+  return n.char == null ? 'root' : `'${n.char}'`;
+}
+
+// ============================================================
+// Rendering
+// ============================================================
+const codeLines = document.querySelectorAll('#code .line');
+const stepLabel = document.getElementById('step-label');
+const opTag = document.getElementById('op-tag');
+const opWord = document.getElementById('op-word');
+const opResult = document.getElementById('op-result');
+const wordsStrip = document.getElementById('words-strip');
+const svg = document.getElementById('tree');
+const sPhase = document.getElementById('s-phase');
+const sSb = document.getElementById('s-sb');
+const sBest = document.getElementById('s-best');
+const stackEl = document.getElementById('stack');
+const log = document.getElementById('log');
+
+let curStep = 0;
+let playTimer = null;
+
+function layoutTree(snap) {
+  const positions = {};
+  const width = 860;
+  const height = 420;
+  const topPad = 28;
+
+  function leafCount(id) {
+    const n = snap[id];
+    const letters = Object.keys(n.children).sort();
+    if (letters.length === 0) return 1;
+    let c = 0;
+    for (const l of letters) c += leafCount(n.children[l]);
+    return c;
+  }
+  const totalLeaves = leafCount(rootId);
+
+  let maxDepth = 0;
+  function computeDepth(id, d) {
+    maxDepth = Math.max(maxDepth, d);
+    const n = snap[id];
+    for (const l in n.children) computeDepth(n.children[l], d + 1);
+  }
+  computeDepth(rootId, 0);
+
+  const ySpacing = maxDepth === 0 ? 0 : Math.min(60, (height - 40) / Math.max(1, maxDepth));
+  const xUnit = totalLeaves <= 1 ? 100 : (width - 40) / totalLeaves;
+
+  let xCursor = 20;
+  function assign(id, depth) {
+    const n = snap[id];
+    const letters = Object.keys(n.children).sort();
+    if (letters.length === 0) {
+      positions[id] = { x: xCursor + xUnit / 2, y: topPad + depth * ySpacing };
+      xCursor += xUnit;
+      return;
+    }
+    const startX = xCursor;
+    for (const l of letters) assign(n.children[l], depth + 1);
+    const endX = xCursor;
+    positions[id] = { x: (startX + endX) / 2, y: topPad + depth * ySpacing };
+  }
+  assign(rootId, 0);
+  return positions;
+}
+
+function renderStep() {
+  const st = steps[curStep];
+  const snap = st.snapshot;
+
+  codeLines.forEach((el) => el.classList.remove('active'));
+  const l = document.querySelector(`#code .line[data-l="${st.highlightLine}"]`);
+  if (l) l.classList.add('active');
+
+  opTag.className = 'tag ' + st.phase;
+  opTag.textContent = st.phase.toUpperCase();
+  opWord.textContent = st.activeWord
+    ? `inserting "${st.activeWord}"`
+    : (st.phase === 'dfs' || st.phase === 'skip' || st.phase === 'update') ? 'DFS traversal'
+    : (st.phase === 'done' ? 'answer' : '');
+  if (st.final) {
+    opResult.textContent = `→ "${st.best}"`;
+    opResult.className = 'result';
+    opResult.style.color = 'var(--ok)';
+  } else {
+    opResult.textContent = '';
+    opResult.style.color = '';
+  }
+
+  // words strip
+  wordsStrip.innerHTML = '<span class="label">words:</span>';
+  for (const w of words) {
+    const span = document.createElement('span');
+    span.className = 'w';
+    if (st.activeWord === w) span.classList.add('inserting');
+    else if (st.insertedWords && st.insertedWords.includes(w)) span.classList.add('done');
+    if (st.best === w && (st.phase === 'update' || st.phase === 'done')) {
+      span.classList.remove('done');
+      span.classList.add('best');
+    }
+    span.textContent = w;
+    wordsStrip.appendChild(span);
+  }
+
+  sPhase.textContent = st.phase;
+  sSb.textContent = st.sb !== undefined ? `"${st.sb}"` : '—';
+  sBest.textContent = `"${st.best}"` + (st.best ? ` (len ${st.best.length})` : '');
+
+  // call stack
+  stackEl.innerHTML = '';
+  if (st.stackFrames && st.stackFrames.length > 0) {
+    for (let i = 0; i < st.stackFrames.length; i++) {
+      const f = st.stackFrames[i];
+      const div = document.createElement('div');
+      div.className = 'frame' + (i === st.stackFrames.length - 1 ? ' top' : '');
+      const lbl = snap[f.nodeId]?.char ?? 'root';
+      div.textContent = `dfs(${lbl == null ? 'root' : lbl}, sb="${f.sb}")`;
+      stackEl.appendChild(div);
+    }
+  } else {
+    stackEl.innerHTML = '<div class="frame" style="opacity:0.4">— empty —</div>';
+  }
+
+  // tree
+  const positions = layoutTree(snap);
+  const dfsPathSet = new Set(st.dfsPath || []);
+  const dfsActiveId = st.dfsPath && st.dfsPath.length > 0 ? st.dfsPath[st.dfsPath.length - 1] : null;
+  const skippedId = st.skippedNodeId;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '';
+
+  // Determine best-path nodes (for highlighting final best route)
+  let bestPathIds = new Set();
+  if (st.best && (st.phase === 'done' || st.phase === 'update')) {
+    // Find the path matching best
+    let curr = rootId;
+    bestPathIds.add(curr);
+    for (const c of st.best) {
+      const child = snap[curr].children[c];
+      if (child !== undefined) {
+        bestPathIds.add(+child);
+        curr = child;
+      } else break;
+    }
+  }
+
+  for (const id in snap) {
+    const n = snap[id];
+    if (n.parentId == null) continue;
+    const p = positions[n.parentId];
+    const c = positions[id];
+    const line = document.createElementNS(svgNS, 'line');
+    line.setAttribute('x1', p.x);
+    line.setAttribute('y1', p.y);
+    line.setAttribute('x2', c.x);
+    line.setAttribute('y2', c.y);
+    let cls = 'edge';
+    if (bestPathIds.has(+n.parentId) && bestPathIds.has(+id) && st.final) cls = 'edge best';
+    else if (dfsPathSet.has(+n.parentId) && dfsPathSet.has(+id)) cls = 'edge dfs';
+    else if (+id === skippedId) cls = 'edge broken';
+    line.setAttribute('class', cls);
+    svg.appendChild(line);
+  }
+
+  for (const id in snap) {
+    const n = snap[id];
+    const p = positions[id];
+    const circle = document.createElementNS(svgNS, 'circle');
+    circle.setAttribute('cx', p.x);
+    circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', 13);
+    let cls = 'node-circle';
+    if (st.final && bestPathIds.has(+id)) cls += ' best-match';
+    else if (+id === dfsActiveId && (st.phase === 'dfs' || st.phase === 'update')) cls += ' dfs-active';
+    else if (dfsPathSet.has(+id)) cls += ' dfs-path';
+    else if (+id === skippedId) cls += ' chain-broken';
+    if (st.createdNodeId === +id) cls += ' just-created';
+    if (n.isEnd) cls += ' isend';
+    circle.setAttribute('class', cls);
+    svg.appendChild(circle);
+
+    const txt = document.createElementNS(svgNS, 'text');
+    txt.setAttribute('x', p.x);
+    txt.setAttribute('y', p.y);
+    txt.setAttribute('class', n.char == null ? 'node-root-label' : 'node-label');
+    txt.textContent = n.char == null ? 'root' : n.char;
+    svg.appendChild(txt);
+
+    if (n.isEnd) {
+      const star = document.createElementNS(svgNS, 'text');
+      star.setAttribute('x', p.x + 14);
+      star.setAttribute('y', p.y - 10);
+      star.setAttribute('class', 'isend-badge');
+      star.textContent = '★';
+      svg.appendChild(star);
+    }
+  }
+
+  stepLabel.textContent = `${curStep + 1} / ${steps.length}`;
+  renderLog();
+}
+
+function renderLog() {
+  const start = Math.max(0, curStep - 50);
+  log.innerHTML = '';
+  for (let i = start; i <= curStep; i++) {
+    const s = steps[i];
+    const div = document.createElement('div');
+    let cls = 'entry' + (i < curStep ? ' muted' : '');
+    if (s.phase === 'update' || s.updatedBest) cls = 'entry update';
+    else if (s.phase === 'skip') cls = 'entry skip';
+    else if (s.phase === 'dfs') cls = 'entry dfs';
+    else if (s.createdNodeId) cls = 'entry new';
+    else if (s.final) cls = 'entry ok';
+    div.className = cls;
+    div.textContent = `[${String(i + 1).padStart(3, ' ')}] ${s.note}`;
+    log.appendChild(div);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function next() {
+  if (curStep < steps.length - 1) { curStep++; renderStep(); }
+  else stopPlay();
+}
+function prev() {
+  if (curStep > 0) { curStep--; renderStep(); }
+}
+function reset() { stopPlay(); curStep = 0; renderStep(); }
+function play() {
+  if (playTimer) return stopPlay();
+  document.getElementById('btn-play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (curStep >= steps.length - 1) { stopPlay(); return; }
+    next();
+  }, 500);
+}
+function stopPlay() {
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+  document.getElementById('btn-play').textContent = '▶ Play';
+}
+document.getElementById('btn-prev').onclick = prev;
+document.getElementById('btn-next').onclick = next;
+document.getElementById('btn-play').onclick = play;
+document.getElementById('btn-reset').onclick = reset;
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') next();
+  else if (e.key === 'ArrowLeft') prev();
+  else if (e.key === ' ') { e.preventDefault(); play(); }
+});
+
+renderStep();
+</script>
+</body>
+</html>
