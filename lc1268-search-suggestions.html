@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>LC 1268 — Search Suggestions System</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel2: #1d212b;
+    --border: #262b37;
+    --fg: #e6e8ee;
+    --mut: #8b93a7;
+    --accent: #7cc4ff;
+    --accent2: #c58bff;
+    --ok: #74dca0;
+    --warn: #ffd166;
+    --bad: #ff8a8a;
+    --hl: #ffd16633;
+    --isend: #74dca0;
+    --dfs: #ff9770;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap {
+    display: grid;
+    grid-template-columns: 1.0fr 1.7fr 0.9fr;
+    gap: 10px;
+    padding: 10px;
+    height: 100vh;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel h3 {
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mut);
+    border-bottom: 1px solid var(--border);
+    background: var(--panel2);
+  }
+  .panel .body {
+    padding: 10px 12px;
+    overflow: auto;
+    flex: 1;
+    min-height: 0;
+  }
+  pre.code {
+    margin: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre;
+  }
+  pre.code .line {
+    display: block;
+    padding: 0 8px;
+    border-left: 3px solid transparent;
+  }
+  pre.code .line.active {
+    background: var(--hl);
+    border-left-color: var(--warn);
+  }
+  pre.code .kw { color: #ff79c6; }
+  pre.code .ty { color: #8be9fd; }
+  pre.code .str { color: #f1fa8c; }
+  pre.code .cm { color: #6a7085; font-style: italic; }
+  pre.code .fn { color: #50fa7b; }
+  pre.code .num { color: #bd93f9; }
+
+  .controls {
+    display: flex;
+    gap: 6px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--panel2);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .controls button {
+    background: #2a2f3b;
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .controls button:hover:not(:disabled) { background: #343a48; }
+  .controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .controls .step {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--mut);
+  }
+
+  .stage { display: flex; flex-direction: column; gap: 8px; }
+  .op-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .op-banner .tag {
+    background: #2a2f3b;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .op-banner .tag.build { color: var(--accent); }
+  .op-banner .tag.walk { color: var(--warn); }
+  .op-banner .tag.dfs { color: var(--dfs); }
+  .op-banner .tag.result { color: var(--ok); }
+  .op-banner .tag.init { color: var(--mut); }
+  .op-banner .word {
+    font-family: "SF Mono", Menlo, monospace;
+    color: var(--fg);
+  }
+  .op-banner .result {
+    margin-left: auto;
+    font-family: "SF Mono", Menlo, monospace;
+  }
+
+  .prefix-bar {
+    display: flex;
+    gap: 4px;
+    padding: 8px 12px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .prefix-bar .label {
+    color: var(--mut);
+    font-size: 11px;
+    margin-right: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .prefix-bar .ch {
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #202532;
+  }
+  .prefix-bar .ch.cur {
+    background: #3a2a1a;
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+  .prefix-bar .ch.done {
+    background: #1a2a1f;
+    border-color: #3a5a44;
+    color: var(--mut);
+  }
+
+  .tree-wrap {
+    flex: 1;
+    min-height: 0;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    overflow: auto;
+  }
+  svg { display: block; width: 100%; height: 100%; }
+
+  .node-circle {
+    fill: #232834;
+    stroke: var(--border);
+    stroke-width: 1.5;
+  }
+  .node-circle.cursor {
+    stroke: var(--warn);
+    stroke-width: 3;
+    fill: #3a2a1a;
+  }
+  .node-circle.visited {
+    stroke: var(--accent);
+    fill: #1a2638;
+  }
+  .node-circle.isend {
+    stroke: var(--isend);
+    stroke-width: 2.5;
+  }
+  .node-circle.just-created {
+    stroke: var(--accent2);
+    stroke-width: 3;
+    fill: #2a1e38;
+  }
+  .node-circle.dfs-active {
+    stroke: var(--dfs);
+    stroke-width: 3;
+    fill: #3a2419;
+  }
+  .node-circle.dfs-path {
+    stroke: var(--dfs);
+    stroke-width: 2;
+    fill: #2a1b14;
+  }
+  .node-label {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 13px;
+    fill: var(--fg);
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .node-root-label {
+    font-size: 10px;
+    fill: var(--mut);
+    text-anchor: middle;
+  }
+  .edge {
+    stroke: #3a4155;
+    stroke-width: 1.5;
+    fill: none;
+  }
+  .edge.active {
+    stroke: var(--warn);
+    stroke-width: 2.5;
+  }
+  .edge.dfs {
+    stroke: var(--dfs);
+    stroke-width: 2.5;
+    stroke-dasharray: 5 3;
+  }
+  .isend-badge {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    fill: var(--isend);
+    text-anchor: middle;
+    font-weight: 700;
+  }
+
+  .right {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .card .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mut);
+    margin-bottom: 4px;
+  }
+  .card .val {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 12.5px;
+    color: var(--fg);
+  }
+  .suggestions {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .suggestions .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mut);
+    margin-bottom: 6px;
+  }
+  .suggestions .item {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 12px;
+    padding: 2px 6px;
+    background: #1a2a1f;
+    border: 1px solid #3a5a44;
+    border-radius: 3px;
+    margin: 2px 0;
+    color: var(--ok);
+  }
+  .suggestions .item.new {
+    background: #2a1b14;
+    border-color: var(--dfs);
+    color: var(--dfs);
+  }
+  .result-grid {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+  }
+  .result-grid .row {
+    padding: 2px 0;
+    border-bottom: 1px dotted #333;
+  }
+  .result-grid .row:last-child { border-bottom: none; }
+  .result-grid .row.current {
+    color: var(--warn);
+    background: #3a2a1a44;
+  }
+  .result-grid .prefix-tag {
+    color: var(--mut);
+    display: inline-block;
+    min-width: 60px;
+  }
+
+  .log {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.55;
+    color: var(--fg);
+  }
+  .log .entry { padding: 2px 0; }
+  .log .entry.muted { color: var(--mut); }
+  .log .entry.ok { color: var(--ok); }
+  .log .entry.bad { color: var(--bad); }
+  .log .entry.new { color: var(--accent2); }
+  .log .entry.dfs { color: var(--dfs); }
+  .log .entry.walk { color: var(--warn); }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--mut);
+  }
+  .legend .sw { display: inline-flex; align-items: center; gap: 5px; }
+  .legend .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    display: inline-block;
+    border: 1.5px solid var(--border);
+  }
+  .legend .dot.cursor { border-color: var(--warn); background: #3a2a1a; }
+  .legend .dot.dfs { border-color: var(--dfs); background: #3a2419; }
+  .legend .dot.isend { border-color: var(--isend); background: #232834; }
+  .legend .dot.visited { border-color: var(--accent); background: #1a2638; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- CODE -->
+  <div class="panel">
+    <h3>Java — Trie + DFS</h3>
+    <div class="body" style="padding: 0;">
+<pre class="code" id="code"><span class="line" data-l="1"><span class="kw">class</span> <span class="ty">Solution</span> {</span>
+<span class="line" data-l="2">  <span class="kw">private final</span> <span class="ty">TrieNode</span> root = <span class="kw">new</span> <span class="ty">TrieNode</span>();</span>
+<span class="line" data-l="3"></span>
+<span class="line" data-l="4">  <span class="kw">public</span> <span class="ty">List</span>&lt;<span class="ty">List</span>&lt;<span class="ty">String</span>&gt;&gt; <span class="fn">suggestedProducts</span>(<span class="ty">String</span>[] products, <span class="ty">String</span> word) {</span>
+<span class="line" data-l="5">    <span class="kw">for</span> (<span class="ty">String</span> p : products) <span class="fn">insert</span>(p);</span>
+<span class="line" data-l="6">    <span class="ty">List</span>&lt;<span class="ty">List</span>&lt;<span class="ty">String</span>&gt;&gt; result = <span class="kw">new</span> <span class="ty">ArrayList</span>&lt;&gt;();</span>
+<span class="line" data-l="7">    <span class="ty">TrieNode</span> curr = root;</span>
+<span class="line" data-l="8">    <span class="ty">StringBuilder</span> sb = <span class="kw">new</span> <span class="ty">StringBuilder</span>();</span>
+<span class="line" data-l="9">    <span class="kw">for</span> (<span class="kw">int</span> i = <span class="num">0</span>; i &lt; word.length(); i++) {</span>
+<span class="line" data-l="10">      <span class="kw">char</span> c = word.charAt(i);</span>
+<span class="line" data-l="11">      sb.append(c);</span>
+<span class="line" data-l="12">      <span class="kw">if</span> (curr != <span class="kw">null</span>) curr = curr.children[c - <span class="str">'a'</span>];</span>
+<span class="line" data-l="13">      <span class="ty">List</span>&lt;<span class="ty">String</span>&gt; suggestions = <span class="kw">new</span> <span class="ty">ArrayList</span>&lt;&gt;();</span>
+<span class="line" data-l="14">      <span class="kw">if</span> (curr != <span class="kw">null</span>) <span class="fn">dfs</span>(curr, suggestions, sb);</span>
+<span class="line" data-l="15">      result.add(suggestions);</span>
+<span class="line" data-l="16">    }</span>
+<span class="line" data-l="17">    <span class="kw">return</span> result;</span>
+<span class="line" data-l="18">  }</span>
+<span class="line" data-l="19"></span>
+<span class="line" data-l="20">  <span class="kw">private void</span> <span class="fn">insert</span>(<span class="ty">String</span> s) {</span>
+<span class="line" data-l="21">    <span class="ty">TrieNode</span> curr = root;</span>
+<span class="line" data-l="22">    <span class="kw">for</span> (<span class="kw">char</span> c : s.toCharArray()) {</span>
+<span class="line" data-l="23">      <span class="kw">int</span> idx = c - <span class="str">'a'</span>;</span>
+<span class="line" data-l="24">      <span class="kw">if</span> (curr.children[idx] == <span class="kw">null</span>) curr.children[idx] = <span class="kw">new</span> <span class="ty">TrieNode</span>();</span>
+<span class="line" data-l="25">      curr = curr.children[idx];</span>
+<span class="line" data-l="26">    }</span>
+<span class="line" data-l="27">    curr.isEnd = <span class="kw">true</span>;</span>
+<span class="line" data-l="28">  }</span>
+<span class="line" data-l="29"></span>
+<span class="line" data-l="30">  <span class="kw">private void</span> <span class="fn">dfs</span>(<span class="ty">TrieNode</span> node, <span class="ty">List</span>&lt;<span class="ty">String</span>&gt; out, <span class="ty">StringBuilder</span> sb) {</span>
+<span class="line" data-l="31">    <span class="kw">if</span> (out.size() == <span class="num">3</span>) <span class="kw">return</span>;</span>
+<span class="line" data-l="32">    <span class="kw">if</span> (node.isEnd) out.add(sb.toString());</span>
+<span class="line" data-l="33">    <span class="kw">for</span> (<span class="kw">int</span> i = <span class="num">0</span>; i &lt; <span class="num">26</span>; i++) {</span>
+<span class="line" data-l="34">      <span class="ty">TrieNode</span> child = node.children[i];</span>
+<span class="line" data-l="35">      <span class="kw">if</span> (child == <span class="kw">null</span>) <span class="kw">continue</span>;</span>
+<span class="line" data-l="36">      <span class="kw">if</span> (out.size() == <span class="num">3</span>) <span class="kw">return</span>;</span>
+<span class="line" data-l="37">      sb.append((<span class="kw">char</span>) (<span class="str">'a'</span> + i));</span>
+<span class="line" data-l="38">      <span class="fn">dfs</span>(child, out, sb);</span>
+<span class="line" data-l="39">      sb.deleteCharAt(sb.length() - <span class="num">1</span>);</span>
+<span class="line" data-l="40">    }</span>
+<span class="line" data-l="41">  }</span>
+<span class="line" data-l="42">}</span></pre>
+    </div>
+    <div class="controls">
+      <button id="btn-prev">◀ Prev</button>
+      <button id="btn-play">▶ Play</button>
+      <button id="btn-next">Next ▶</button>
+      <button id="btn-reset">↻ Reset</button>
+      <span class="step" id="step-label">0 / 0</span>
+    </div>
+  </div>
+
+  <!-- STAGE -->
+  <div class="panel">
+    <h3>Stage — Prefix Walk + DFS for 3 Smallest</h3>
+    <div class="body stage">
+      <div class="op-banner" id="op-banner">
+        <span class="tag init" id="op-tag">INIT</span>
+        <span class="word" id="op-word">—</span>
+        <span class="result" id="op-result"></span>
+      </div>
+      <div class="prefix-bar" id="prefix-bar">
+        <span class="label">searchWord:</span>
+      </div>
+      <div class="tree-wrap">
+        <svg id="tree" viewBox="0 0 900 460" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="legend">
+        <span class="sw"><span class="dot cursor"></span>prefix cursor</span>
+        <span class="sw"><span class="dot dfs"></span>DFS active node</span>
+        <span class="sw"><span class="dot visited"></span>prefix path</span>
+        <span class="sw"><span class="dot isend"></span>isEnd (★)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="panel">
+    <h3>State & Results</h3>
+    <div class="body right">
+      <div class="card">
+        <div class="lbl">Current Phase</div>
+        <div class="val" id="s-phase">—</div>
+      </div>
+      <div class="card">
+        <div class="lbl">sb (built path)</div>
+        <div class="val" id="s-sb">—</div>
+      </div>
+      <div class="card">
+        <div class="lbl">Cursor (prefix node)</div>
+        <div class="val" id="s-cursor">root</div>
+      </div>
+      <div class="suggestions">
+        <div class="lbl">Current Suggestions</div>
+        <div id="s-suggestions"></div>
+      </div>
+      <div class="result-grid" id="result-grid">
+        <div class="lbl" style="font-size:10px; color:var(--mut); margin-bottom:4px;">All Results</div>
+      </div>
+      <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:0;">
+        <div class="lbl">Log</div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Trie model
+// ============================================================
+let nextId = 1;
+function newNodeId() { return nextId++; }
+
+const nodes = {};
+const rootId = newNodeId();
+nodes[rootId] = { id: rootId, char: null, parentId: null, isEnd: false, children: {} };
+
+function snapshotNodes() {
+  const out = {};
+  for (const id in nodes) {
+    const n = nodes[id];
+    out[id] = { id: n.id, char: n.char, parentId: n.parentId, isEnd: n.isEnd, children: { ...n.children } };
+  }
+  return out;
+}
+
+// ============================================================
+// Steps
+// ============================================================
+const steps = [];
+
+function addStep(s) {
+  steps.push({
+    ...s,
+    snapshot: snapshotNodes(),
+    dfsPath: s.dfsPath ? [...s.dfsPath] : [],
+    dfsActive: s.dfsActive,
+    suggestions: s.suggestions ? [...s.suggestions] : [],
+    resultsSoFar: s.resultsSoFar ? s.resultsSoFar.map(r => [...r]) : [],
+  });
+}
+
+const products = ["mobile", "mouse", "moneypot", "monitor", "mousepad"];
+const searchWord = "mouse";
+
+function insertDemo(word) {
+  addStep({
+    phase: 'build', word: '', charIdx: -1, cursorPath: [rootId],
+    highlightLine: 20, note: `insert("${word}")`,
+    activeProduct: word,
+  });
+  let curr = rootId;
+  const path = [rootId];
+  for (const c of word) {
+    const exists = nodes[curr].children[c] !== undefined;
+    if (!exists) {
+      const newId = newNodeId();
+      nodes[newId] = { id: newId, char: c, parentId: curr, isEnd: false, children: {} };
+      nodes[curr].children[c] = newId;
+      addStep({
+        phase: 'build', word: '', charIdx: -1, cursorPath: [...path],
+        highlightLine: 24, note: `  create node '${c}'`,
+        createdNodeId: newId,
+        activeProduct: word,
+      });
+    }
+    curr = nodes[curr].children[c];
+    path.push(curr);
+    addStep({
+      phase: 'build', word: '', charIdx: -1, cursorPath: [...path],
+      highlightLine: 25, note: `  descend into '${c}'`,
+      activeProduct: word,
+    });
+  }
+  nodes[curr].isEnd = true;
+  addStep({
+    phase: 'build', word: '', charIdx: -1, cursorPath: [...path],
+    highlightLine: 27, note: `  isEnd = true (terminal for "${word}")`,
+    activeProduct: word,
+  });
+}
+
+// Build phase
+addStep({
+  phase: 'init', word: '', charIdx: -1, cursorPath: [rootId],
+  highlightLine: 2, note: 'new TrieNode() — root created',
+});
+for (const p of products) {
+  insertDemo(p);
+}
+
+addStep({
+  phase: 'build', word: '', charIdx: -1, cursorPath: [rootId],
+  highlightLine: 6, note: `all ${products.length} products inserted. Begin query phase.`,
+});
+
+// Query phase
+const resultsSoFar = [];
+let currCursorId = rootId;
+let sb = '';
+
+for (let i = 0; i < searchWord.length; i++) {
+  const c = searchWord[i];
+  sb += c;
+  addStep({
+    phase: 'walk', word: searchWord, charIdx: i,
+    cursorPath: buildCursorPath(currCursorId),
+    highlightLine: 10, note: `iter i=${i}: c = '${c}'`,
+    sb,
+    resultsSoFar,
+  });
+  addStep({
+    phase: 'walk', word: searchWord, charIdx: i,
+    cursorPath: buildCursorPath(currCursorId),
+    highlightLine: 11, note: `sb.append('${c}') → sb = "${sb}"`,
+    sb,
+    resultsSoFar,
+  });
+  if (currCursorId !== null) {
+    const nextId = nodes[currCursorId].children[c];
+    if (nextId !== undefined) {
+      currCursorId = nextId;
+      addStep({
+        phase: 'walk', word: searchWord, charIdx: i,
+        cursorPath: buildCursorPath(currCursorId),
+        highlightLine: 12, note: `curr = curr.children['${c}'] (node ${currCursorId})`,
+        sb,
+        resultsSoFar,
+      });
+    } else {
+      currCursorId = null;
+      addStep({
+        phase: 'walk', word: searchWord, charIdx: i,
+        cursorPath: [rootId],
+        highlightLine: 12, note: `curr.children['${c}'] is null → cursor dead`,
+        sb,
+        resultsSoFar,
+      });
+    }
+  }
+
+  // DFS
+  const suggestions = [];
+  const dfsPath = [];
+  if (currCursorId !== null) {
+    addStep({
+      phase: 'dfs', word: searchWord, charIdx: i,
+      cursorPath: buildCursorPath(currCursorId),
+      highlightLine: 14, note: `dfs(cursor, [], sb="${sb}")`,
+      sb,
+      suggestions,
+      dfsPath,
+      dfsActive: currCursorId,
+      resultsSoFar,
+    });
+    runDFS(currCursorId, suggestions, sb, i, dfsPath);
+  } else {
+    addStep({
+      phase: 'dfs', word: searchWord, charIdx: i,
+      cursorPath: [rootId],
+      highlightLine: 14, note: `cursor is null → skip DFS, suggestions = []`,
+      sb,
+      suggestions,
+      resultsSoFar,
+    });
+  }
+
+  resultsSoFar.push([...suggestions]);
+  addStep({
+    phase: 'result', word: searchWord, charIdx: i,
+    cursorPath: currCursorId ? buildCursorPath(currCursorId) : [rootId],
+    highlightLine: 15, note: `result.add(${JSON.stringify(suggestions)})`,
+    sb,
+    suggestions,
+    resultsSoFar,
+  });
+}
+
+addStep({
+  phase: 'done', word: searchWord, charIdx: searchWord.length - 1,
+  cursorPath: currCursorId ? buildCursorPath(currCursorId) : [rootId],
+  highlightLine: 17, note: `return result — query complete`,
+  sb,
+  resultsSoFar,
+});
+
+function buildCursorPath(nodeId) {
+  const path = [];
+  let id = nodeId;
+  while (id !== null && id !== undefined) {
+    path.push(id);
+    id = nodes[id].parentId;
+  }
+  return path.reverse();
+}
+
+function runDFS(nodeId, out, currentSb, prefixIdx, dfsPath) {
+  dfsPath.push(nodeId);
+  if (out.length === 3) {
+    dfsPath.pop();
+    return;
+  }
+
+  addStep({
+    phase: 'dfs', word: searchWord, charIdx: prefixIdx,
+    cursorPath: buildCursorPath(currCursorId),
+    highlightLine: 31, note: `  enter dfs(node=${label(nodeId)}, out.size=${out.length}, sb="${currentSb}")`,
+    sb: currentSb,
+    suggestions: out,
+    dfsPath: [...dfsPath],
+    dfsActive: nodeId,
+    resultsSoFar,
+  });
+
+  if (nodes[nodeId].isEnd) {
+    out.push(currentSb);
+    addStep({
+      phase: 'dfs', word: searchWord, charIdx: prefixIdx,
+      cursorPath: buildCursorPath(currCursorId),
+      highlightLine: 32, note: `  isEnd → collect "${currentSb}" (out.size = ${out.length})`,
+      sb: currentSb,
+      suggestions: out,
+      dfsPath: [...dfsPath],
+      dfsActive: nodeId,
+      resultsSoFar,
+      newSuggestion: currentSb,
+    });
+    if (out.length === 3) {
+      dfsPath.pop();
+      return;
+    }
+  }
+
+  const letters = Object.keys(nodes[nodeId].children).sort();
+  for (const letter of letters) {
+    if (out.length === 3) break;
+    const childId = nodes[nodeId].children[letter];
+    const nextSb = currentSb + letter;
+    addStep({
+      phase: 'dfs', word: searchWord, charIdx: prefixIdx,
+      cursorPath: buildCursorPath(currCursorId),
+      highlightLine: 37, note: `  sb.append('${letter}') → "${nextSb}", recurse`,
+      sb: nextSb,
+      suggestions: out,
+      dfsPath: [...dfsPath, childId],
+      dfsActive: childId,
+      resultsSoFar,
+    });
+    runDFS(childId, out, nextSb, prefixIdx, dfsPath);
+    addStep({
+      phase: 'dfs', word: searchWord, charIdx: prefixIdx,
+      cursorPath: buildCursorPath(currCursorId),
+      highlightLine: 39, note: `  backtrack from '${letter}' → sb = "${currentSb}"`,
+      sb: currentSb,
+      suggestions: out,
+      dfsPath: [...dfsPath],
+      dfsActive: nodeId,
+      resultsSoFar,
+    });
+  }
+  dfsPath.pop();
+}
+
+function label(id) {
+  const n = nodes[id];
+  return n.char == null ? 'root' : `'${n.char}'`;
+}
+
+// ============================================================
+// Rendering
+// ============================================================
+const codeLines = document.querySelectorAll('#code .line');
+const stepLabel = document.getElementById('step-label');
+const opTag = document.getElementById('op-tag');
+const opWord = document.getElementById('op-word');
+const opResult = document.getElementById('op-result');
+const prefixBar = document.getElementById('prefix-bar');
+const svg = document.getElementById('tree');
+const sPhase = document.getElementById('s-phase');
+const sSb = document.getElementById('s-sb');
+const sCursor = document.getElementById('s-cursor');
+const sSug = document.getElementById('s-suggestions');
+const resultGrid = document.getElementById('result-grid');
+const log = document.getElementById('log');
+
+let curStep = 0;
+let playTimer = null;
+
+function layoutTree(snap) {
+  const positions = {};
+  const width = 860;
+  const height = 420;
+  const topPad = 28;
+
+  function leafCount(id) {
+    const n = snap[id];
+    const letters = Object.keys(n.children).sort();
+    if (letters.length === 0) return 1;
+    let c = 0;
+    for (const l of letters) c += leafCount(n.children[l]);
+    return c;
+  }
+  const totalLeaves = leafCount(rootId);
+
+  let maxDepth = 0;
+  function computeDepth(id, d) {
+    maxDepth = Math.max(maxDepth, d);
+    const n = snap[id];
+    for (const l in n.children) computeDepth(n.children[l], d + 1);
+  }
+  computeDepth(rootId, 0);
+
+  const ySpacing = maxDepth === 0 ? 0 : Math.min(55, (height - 40) / Math.max(1, maxDepth));
+  const xUnit = totalLeaves <= 1 ? 100 : (width - 40) / totalLeaves;
+
+  let xCursor = 20;
+  function assign(id, depth) {
+    const n = snap[id];
+    const letters = Object.keys(n.children).sort();
+    if (letters.length === 0) {
+      positions[id] = { x: xCursor + xUnit / 2, y: topPad + depth * ySpacing };
+      xCursor += xUnit;
+      return;
+    }
+    const startX = xCursor;
+    for (const l of letters) assign(n.children[l], depth + 1);
+    const endX = xCursor;
+    positions[id] = { x: (startX + endX) / 2, y: topPad + depth * ySpacing };
+  }
+  assign(rootId, 0);
+  return positions;
+}
+
+function pathToStr(path, snap) {
+  if (path.length === 1) return 'root';
+  return 'root' + path.slice(1).map(id => '→' + snap[id].char).join('');
+}
+
+function renderStep() {
+  const st = steps[curStep];
+  const snap = st.snapshot;
+
+  codeLines.forEach((el) => el.classList.remove('active'));
+  const l = document.querySelector(`#code .line[data-l="${st.highlightLine}"]`);
+  if (l) l.classList.add('active');
+
+  opTag.className = 'tag ' + st.phase;
+  opTag.textContent = st.phase.toUpperCase();
+  opWord.textContent = st.phase === 'build'
+    ? (st.activeProduct ? `inserting "${st.activeProduct}"` : '')
+    : (st.word ? `searchWord = "${st.word}"` : '—');
+  opResult.textContent = '';
+
+  prefixBar.innerHTML = '<span class="label">searchWord:</span>';
+  if (st.word) {
+    for (let i = 0; i < st.word.length; i++) {
+      const ch = document.createElement('span');
+      ch.className = 'ch';
+      if (i === st.charIdx) ch.classList.add('cur');
+      else if (i < st.charIdx) ch.classList.add('done');
+      ch.textContent = st.word[i];
+      prefixBar.appendChild(ch);
+    }
+  }
+
+  sPhase.textContent = st.phase;
+  sSb.textContent = st.sb !== undefined ? `"${st.sb}"` : '—';
+  const cursorId = st.cursorPath[st.cursorPath.length - 1];
+  sCursor.textContent = pathToStr(st.cursorPath, snap);
+
+  // Suggestions
+  sSug.innerHTML = '';
+  if (st.suggestions && st.suggestions.length > 0) {
+    for (const s of st.suggestions) {
+      const div = document.createElement('div');
+      div.className = 'item' + (s === st.newSuggestion ? ' new' : '');
+      div.textContent = s;
+      sSug.appendChild(div);
+    }
+  } else {
+    const div = document.createElement('div');
+    div.style.cssText = 'color:var(--mut); font-size:11px; padding:2px 0;';
+    div.textContent = '(none yet)';
+    sSug.appendChild(div);
+  }
+
+  // Result grid
+  resultGrid.innerHTML = '<div class="lbl" style="font-size:10px; color:var(--mut); margin-bottom:4px;">All Results</div>';
+  for (let i = 0; i < searchWord.length; i++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    if (i === st.charIdx && (st.phase === 'result' || st.phase === 'done' || st.phase === 'dfs' || st.phase === 'walk')) {
+      row.classList.add('current');
+    }
+    const prefix = searchWord.substring(0, i + 1);
+    let content = `<span class="prefix-tag">${prefix}:</span>`;
+    if (i < st.resultsSoFar.length) {
+      content += '[' + st.resultsSoFar[i].map(s => `"${s}"`).join(', ') + ']';
+    } else if (i === st.charIdx && st.suggestions) {
+      content += '[' + st.suggestions.map(s => `"${s}"`).join(', ') + ']  (building...)';
+    } else {
+      content += '—';
+    }
+    row.innerHTML = content;
+    resultGrid.appendChild(row);
+  }
+
+  // Tree
+  const positions = layoutTree(snap);
+  const visitedSet = new Set(st.cursorPath);
+  const dfsPathSet = new Set(st.dfsPath || []);
+  const dfsActiveId = st.dfsActive;
+  let svgNS = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '';
+
+  for (const id in snap) {
+    const n = snap[id];
+    if (n.parentId == null) continue;
+    const p = positions[n.parentId];
+    const c = positions[id];
+    const line = document.createElementNS(svgNS, 'line');
+    line.setAttribute('x1', p.x);
+    line.setAttribute('y1', p.y);
+    line.setAttribute('x2', c.x);
+    line.setAttribute('y2', c.y);
+    let cls = 'edge';
+    if (dfsPathSet.has(+n.parentId) && dfsPathSet.has(+id)) cls = 'edge dfs';
+    else if (visitedSet.has(+n.parentId) && visitedSet.has(+id)) cls = 'edge active';
+    line.setAttribute('class', cls);
+    svg.appendChild(line);
+  }
+
+  for (const id in snap) {
+    const n = snap[id];
+    const p = positions[id];
+    const circle = document.createElementNS(svgNS, 'circle');
+    circle.setAttribute('cx', p.x);
+    circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', 13);
+    let cls = 'node-circle';
+    if (+id === dfsActiveId) cls += ' dfs-active';
+    else if (dfsPathSet.has(+id)) cls += ' dfs-path';
+    else if (+id === cursorId && st.phase === 'walk') cls += ' cursor';
+    else if (visitedSet.has(+id)) cls += ' visited';
+    if (st.createdNodeId === +id) cls += ' just-created';
+    if (n.isEnd) cls += ' isend';
+    circle.setAttribute('class', cls);
+    svg.appendChild(circle);
+
+    const txt = document.createElementNS(svgNS, 'text');
+    txt.setAttribute('x', p.x);
+    txt.setAttribute('y', p.y);
+    txt.setAttribute('class', n.char == null ? 'node-root-label' : 'node-label');
+    txt.textContent = n.char == null ? 'root' : n.char;
+    svg.appendChild(txt);
+
+    if (n.isEnd) {
+      const star = document.createElementNS(svgNS, 'text');
+      star.setAttribute('x', p.x + 14);
+      star.setAttribute('y', p.y - 10);
+      star.setAttribute('class', 'isend-badge');
+      star.textContent = '★';
+      svg.appendChild(star);
+    }
+  }
+
+  stepLabel.textContent = `${curStep + 1} / ${steps.length}`;
+  renderLog();
+}
+
+function renderLog() {
+  const start = Math.max(0, curStep - 50);
+  log.innerHTML = '';
+  for (let i = start; i <= curStep; i++) {
+    const s = steps[i];
+    const div = document.createElement('div');
+    let cls = 'entry' + (i < curStep ? ' muted' : '');
+    if (s.phase === 'dfs') cls = 'entry dfs';
+    else if (s.phase === 'walk') cls = 'entry walk';
+    else if (s.createdNodeId) cls = 'entry new';
+    div.className = cls;
+    div.textContent = `[${String(i + 1).padStart(3, ' ')}] ${s.note}`;
+    log.appendChild(div);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function next() {
+  if (curStep < steps.length - 1) { curStep++; renderStep(); }
+  else stopPlay();
+}
+function prev() {
+  if (curStep > 0) { curStep--; renderStep(); }
+}
+function reset() { stopPlay(); curStep = 0; renderStep(); }
+function play() {
+  if (playTimer) return stopPlay();
+  document.getElementById('btn-play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (curStep >= steps.length - 1) { stopPlay(); return; }
+    next();
+  }, 500);
+}
+function stopPlay() {
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+  document.getElementById('btn-play').textContent = '▶ Play';
+}
+document.getElementById('btn-prev').onclick = prev;
+document.getElementById('btn-next').onclick = next;
+document.getElementById('btn-play').onclick = play;
+document.getElementById('btn-reset').onclick = reset;
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') next();
+  else if (e.key === 'ArrowLeft') prev();
+  else if (e.key === ' ') { e.preventDefault(); play(); }
+});
+
+renderStep();
+</script>
+</body>
+</html>
