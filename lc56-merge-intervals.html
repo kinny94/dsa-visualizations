@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 56 · Merge Intervals · Sort + Walk</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657; --yellow: #d29922; --purple: #bc8cff;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.55rem 0.9rem; gap: 0.45rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.0rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.75rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.75rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 8px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-line { background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+  .legend .sw-curr { background: rgba(188,140,255,0.25); border-color: var(--purple); }
+  .legend .sw-next { background: rgba(255,166,87,0.22); border-color: var(--orange); }
+  .legend .sw-sealed { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .legend .sw-pending { background: rgba(255,255,255,0.05); border-color: var(--fg-muted); }
+  main.stage { display: grid; grid-template-columns: 1.1fr 1.3fr 0.8fr; gap: 0.55rem; min-height: 0; }
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.5rem 0.65rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.3rem; font-size: 0.7rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.68rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .k { color: var(--accent); } pre.code .f { color: var(--purple); }
+  pre.code .s { color: var(--green); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px; transition: all 0.25s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); }
+
+  .mid { display: flex; flex-direction: column; gap: 0.6rem; justify-content: center; flex: 1; padding: 0.3rem; min-height: 0; }
+  .timeline { position: relative; background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.8rem; }
+  .timeline .tl-label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+  .axis { position: relative; height: 24px; margin: 0.2rem 0 0.4rem; }
+  .axis-line { position: absolute; left: 0; right: 0; top: 12px; height: 1px; background: var(--border); }
+  .axis .tick { position: absolute; top: 8px; width: 1px; height: 8px; background: var(--fg-muted); }
+  .axis .label { position: absolute; top: 18px; font-family: monospace; font-size: 0.56rem;
+    color: var(--fg-muted); transform: translateX(-50%); }
+  .rows { position: relative; min-height: 18px; }
+  .row { position: relative; height: 24px; margin-bottom: 4px; }
+  .bar { position: absolute; top: 4px; height: 16px; border-radius: 3px; border: 1.5px solid; transition: all 0.4s;
+    display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.6rem; color: var(--fg); }
+  .bar.pending { background: rgba(255,255,255,0.04); border-color: var(--fg-muted); opacity: 0.6; }
+  .bar.next { background: rgba(255,166,87,0.22); border-color: var(--orange); font-weight: 700; }
+  .bar.curr { background: rgba(188,140,255,0.25); border-color: var(--purple); font-weight: 700; }
+  .bar.sealed { background: rgba(63,185,80,0.2); border-color: var(--green); }
+
+  .state-card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.7rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+  .state-card .grp { display: flex; flex-direction: column; gap: 2px; }
+  .state-card .lbl { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .state-card .val { font-family: monospace; font-size: 0.9rem; }
+  .state-card .val .pur { color: var(--purple); }
+  .state-card .val .org { color: var(--orange); }
+  .state-card .flag { font-size: 0.68rem; padding: 2px 10px; border-radius: 4px; font-family: monospace; font-weight: 700; }
+  .flag.overlap { background: rgba(63,185,80,0.18); color: var(--green); border: 1px solid var(--green); }
+  .flag.gap { background: rgba(248,81,73,0.18); color: var(--red); border: 1px solid var(--red); }
+  .flag.open { background: rgba(255,255,255,0.05); color: var(--fg-muted); border: 1px solid var(--border); }
+
+  .right { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.45rem 0.55rem; }
+  .card .label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .card .val { font-family: monospace; font-size: 0.95rem; color: var(--accent); margin-top: 2px; }
+  .output { flex: 1; overflow-y: auto; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .output .lbl { font-size: 0.58rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+  .output .out-list { display: flex; flex-direction: column; gap: 4px; }
+  .out-item { padding: 0.35rem 0.55rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    font-family: monospace; font-size: 0.78rem; color: var(--fg); transition: all 0.3s; }
+  .out-item.active { border-color: var(--purple); background: rgba(188,140,255,0.14); }
+  .out-item.fresh { border-color: var(--green); background: rgba(63,185,80,0.14); transform: scale(1.03); }
+
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.55rem; align-items: center; }
+  .log { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.45rem 0.7rem; font-family: monospace; font-size: 0.74rem; min-height: 2.2rem; display: flex; align-items: center; }
+  .log .hl { color: var(--orange); } .log .gh { color: var(--green); }
+  .log .nl { color: var(--red); } .log .ps { color: var(--accent); } .log .p { color: var(--purple); }
+  .controls { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+  .controls button { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.32rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.73rem; font-family: inherit; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .speed { color: var(--fg-dim); font-size: 0.68rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); padding: 0.18rem; font-size: 0.7rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.7rem; margin-left: 0.4rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 56 · Merge Intervals · Sort + Walk</h1>
+    <div class="sub">intervals = <code>[[1,3],[2,6],[8,10],[15,18]]</code> · sort by start, extend curr.end on overlap (next.start &le; curr.end), else seal and start new</div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> current code line</span>
+    <span class="chip"><span class="swatch sw-pending"></span> pending (input)</span>
+    <span class="chip"><span class="swatch sw-curr"></span> curr (active merge)</span>
+    <span class="chip"><span class="swatch sw-next"></span> next (being tested)</span>
+    <span class="chip"><span class="swatch sw-sealed"></span> sealed into result</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public</span> <span class="k">int</span>[][] <span class="f">merge</span>(<span class="k">int</span>[][] intervals) {</span>
+<span class="line" id="l-sort">    Arrays.sort(intervals, (a, b) -&gt; Integer.compare(a[0], b[0]));</span>
+<span class="line" id="l-list">    List&lt;<span class="k">int</span>[]&gt; merged = <span class="k">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" id="l-curr">    <span class="k">int</span>[] curr = intervals[0];</span>
+<span class="line" id="l-add0">    merged.add(curr);</span>
+<span class="line" id="l-for">    <span class="k">for</span> (<span class="k">int</span> i = 1; i &lt; intervals.length; i++) {</span>
+<span class="line" id="l-if">        <span class="k">if</span> (intervals[i][0] &lt;= curr[1]) {</span>
+<span class="line" id="l-ext">            curr[1] = Math.max(curr[1], intervals[i][1]);</span>
+<span class="line" id="l-else">        } <span class="k">else</span> {</span>
+<span class="line" id="l-new">            curr = intervals[i];</span>
+<span class="line" id="l-add">            merged.add(curr);</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line" id="l-ret">    <span class="k">return</span> merged.toArray(<span class="k">new</span> <span class="k">int</span>[0][]);</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Interval timeline</h2>
+    <div class="mid">
+      <div class="timeline">
+        <div class="tl-label">INPUT intervals (post-sort)</div>
+        <div class="axis" data-role="axis-input"></div>
+        <div class="rows" data-role="rows-input"></div>
+      </div>
+      <div class="state-card">
+        <div class="grp"><span class="lbl">curr</span><span class="val"><span class="pur" data-role="v-curr">—</span></span></div>
+        <div class="grp"><span class="lbl">next (intervals[i])</span><span class="val"><span class="org" data-role="v-next">—</span></span></div>
+        <div class="flag open" data-role="flag">—</div>
+      </div>
+      <div class="timeline">
+        <div class="tl-label">MERGED result</div>
+        <div class="axis" data-role="axis-output"></div>
+        <div class="rows" data-role="rows-output"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>State &amp; result</h2>
+    <div class="cards">
+      <div class="card"><div class="label">i</div><div class="val" data-role="v-i">—</div></div>
+      <div class="card"><div class="label">merged.size</div><div class="val" data-role="v-size">0</div></div>
+    </div>
+    <div class="output">
+      <div class="lbl">merged</div>
+      <div class="out-list" data-role="out"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+const RAW = [[1,3],[2,6],[8,10],[15,18]];
+const SORTED = RAW.slice().sort((a, b) => a[0] - b[0]);  // same order; well-formed input
+const N = SORTED.length;
+
+// Timeline axis range
+const AX_MIN = 0, AX_MAX = 20;
+function pct(x) { return ((x - AX_MIN) / (AX_MAX - AX_MIN)) * 100; }
+
+const frames = [];
+let merged = [];     // each entry is a cloned [start, end]
+let currRef = null;  // index into merged (reference target); frames track its value via merged[currRef]
+let i = -1;          // loop index
+let nextIdx = -1;    // intervals index being tested
+let flagState = 'open'; // 'open' | 'overlap' | 'gap'
+let freshOut = null;    // index freshly updated / added
+
+function snap(log, codeLine = null) {
+  frames.push({
+    merged: merged.map(x => x.slice()),
+    currRef,
+    i, nextIdx,
+    flag: flagState,
+    freshOut,
+    log, codeLine,
+  });
+}
+
+snap(`Initial state. Input: [${RAW.map(r => '[' + r.join(',') + ']').join(', ')}]. About to sort by start.`, "l-sort");
+snap(`Sorted by start: [${SORTED.map(r => '[' + r.join(',') + ']').join(', ')}] (already in order here).`, "l-sort");
+snap(`<span class="gh">List&lt;int[]&gt; merged = new ArrayList&lt;&gt;();</span> Empty accumulator.`, "l-list");
+
+// curr = intervals[0]
+merged.push(SORTED[0].slice());
+currRef = 0;
+freshOut = 0;
+snap(`<span class="gh">curr = intervals[0] = [${SORTED[0][0]},${SORTED[0][1]}]</span>. Reference stored.`, "l-curr");
+snap(`<span class="gh">merged.add(curr)</span>. merged = [[${merged[0][0]},${merged[0][1]}]].`, "l-add0");
+freshOut = null;
+
+for (let k = 1; k < N; k++) {
+  i = k;
+  nextIdx = k;
+  flagState = 'open';
+  freshOut = null;
+  snap(`<span class="hl">for i = ${k}</span>. next = intervals[${k}] = [${SORTED[k][0]},${SORTED[k][1]}]. curr = [${merged[currRef][0]},${merged[currRef][1]}].`, "l-for");
+
+  const nextStart = SORTED[k][0];
+  const nextEnd = SORTED[k][1];
+  const currEnd = merged[currRef][1];
+
+  if (nextStart <= currEnd) {
+    flagState = 'overlap';
+    snap(`Check: next.start = ${nextStart} <span class="gh">&le;</span> curr.end = ${currEnd} → <span class="gh">overlap</span>, extend curr.end.`, "l-if");
+    const newEnd = Math.max(currEnd, nextEnd);
+    merged[currRef][1] = newEnd;
+    freshOut = currRef;
+    snap(`<span class="gh">curr[1] = Math.max(${currEnd}, ${nextEnd}) = ${newEnd}</span>. curr is now [${merged[currRef][0]},${newEnd}]. merged = [${merged.map(r => '[' + r.join(',') + ']').join(', ')}].`, "l-ext");
+  } else {
+    flagState = 'gap';
+    snap(`Check: next.start = ${nextStart} <span class="nl">&gt;</span> curr.end = ${currEnd} → <span class="nl">gap</span>, seal curr and start fresh.`, "l-if");
+    merged.push(SORTED[k].slice());
+    currRef = merged.length - 1;
+    freshOut = currRef;
+    snap(`<span class="gh">curr = intervals[${k}] = [${nextStart},${nextEnd}]</span>, add to merged. merged = [${merged.map(r => '[' + r.join(',') + ']').join(', ')}].`, "l-new");
+  }
+  snap(`After step. merged.size = ${merged.length}.`, "l-for");
+}
+
+i = -1; nextIdx = -1; flagState = 'open'; freshOut = null;
+snap(`<span class="gh">Done.</span> return merged.toArray(...) = [${merged.map(r => '[' + r.join(',') + ']').join(', ')}].`, "l-ret");
+
+// ====== Renderers ======
+function renderAxis(el) {
+  el.innerHTML = '';
+  const line = document.createElement('div'); line.className = 'axis-line';
+  el.appendChild(line);
+  for (let v = AX_MIN; v <= AX_MAX; v += 2) {
+    const t = document.createElement('div'); t.className = 'tick';
+    t.style.left = pct(v) + '%';
+    el.appendChild(t);
+    const l = document.createElement('div'); l.className = 'label';
+    l.style.left = pct(v) + '%';
+    l.textContent = v;
+    el.appendChild(l);
+  }
+}
+
+function renderBar(row, interval, cls, labelText) {
+  const bar = document.createElement('div');
+  bar.className = 'bar ' + cls;
+  bar.style.left = pct(interval[0]) + '%';
+  bar.style.width = (pct(interval[1]) - pct(interval[0])) + '%';
+  bar.textContent = labelText || `[${interval[0]},${interval[1]}]`;
+  row.appendChild(bar);
+}
+
+function renderAll(f) {
+  // input rows: show every SORTED interval; color by role
+  const rowsIn = document.querySelector('[data-role="rows-input"]');
+  rowsIn.innerHTML = '';
+  SORTED.forEach((iv, idx) => {
+    const r = document.createElement('div'); r.className = 'row';
+    let cls = 'pending';
+    if (idx === f.nextIdx) { cls = 'next'; }
+    else if (idx < (f.i < 0 ? N : f.i)) { cls = 'sealed'; }  // after loop ends, all input is "processed" → green
+    // mark the one that corresponds to current curr: already sealed, so green
+    renderBar(r, iv, cls);
+    rowsIn.appendChild(r);
+  });
+
+  // output rows: show merged
+  const rowsOut = document.querySelector('[data-role="rows-output"]');
+  rowsOut.innerHTML = '';
+  f.merged.forEach((iv, idx) => {
+    const r = document.createElement('div'); r.className = 'row';
+    const cls = (idx === f.currRef && f.i >= 0) ? 'curr' : 'sealed';
+    renderBar(r, iv, cls);
+    rowsOut.appendChild(r);
+  });
+  if (f.merged.length === 0) {
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = '<div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);color:var(--fg-muted);font-size:0.7rem;font-style:italic;">(empty)</div>';
+    rowsOut.appendChild(r);
+  }
+
+  // state card
+  const vCurr = document.querySelector('[data-role="v-curr"]');
+  if (f.currRef !== null) {
+    vCurr.textContent = `[${f.merged[f.currRef][0]}, ${f.merged[f.currRef][1]}]`;
+  } else {
+    vCurr.textContent = '—';
+  }
+  const vNext = document.querySelector('[data-role="v-next"]');
+  if (f.nextIdx >= 0) {
+    vNext.textContent = `[${SORTED[f.nextIdx][0]}, ${SORTED[f.nextIdx][1]}]`;
+  } else {
+    vNext.textContent = '—';
+  }
+  const flag = document.querySelector('[data-role="flag"]');
+  flag.className = 'flag ' + f.flag;
+  if (f.flag === 'overlap') { flag.textContent = 'OVERLAP → extend'; }
+  else if (f.flag === 'gap') { flag.textContent = 'GAP → seal'; }
+  else { flag.textContent = 'standby'; }
+
+  document.querySelector('[data-role="v-i"]').textContent = f.i >= 0 ? f.i : '—';
+  document.querySelector('[data-role="v-size"]').textContent = f.merged.length;
+
+  const out = document.querySelector('[data-role="out"]');
+  out.innerHTML = '';
+  if (f.merged.length === 0) {
+    const empty = document.createElement('div'); empty.className = 'out-item';
+    empty.style.color = 'var(--fg-muted)'; empty.style.fontStyle = 'italic';
+    empty.textContent = '(empty)';
+    out.appendChild(empty);
+  } else {
+    f.merged.forEach((iv, idx) => {
+      const it = document.createElement('div'); it.className = 'out-item';
+      it.textContent = `[${iv[0]}, ${iv[1]}]`;
+      if (idx === f.currRef && f.i >= 0) { it.classList.add('active'); }
+      if (idx === f.freshOut) { it.classList.add('fresh'); }
+      out.appendChild(it);
+    });
+  }
+}
+
+function highlightCode(id) {
+  document.querySelectorAll('pre.code .line.active').forEach(el => el.classList.remove('active'));
+  if (id) { document.getElementById(id)?.classList.add('active'); }
+}
+
+class Engine {
+  constructor() {
+    this.i = 0; this.playing = false; this.interval = null;
+    this.speed = parseInt(document.querySelector('[data-act="speed"]').value, 10);
+    document.querySelector('[data-act="next"]').onclick = () => this.step(1);
+    document.querySelector('[data-act="prev"]').onclick = () => this.step(-1);
+    document.querySelector('[data-act="reset"]').onclick = () => { this.pause(); this.i = 0; this.render(); };
+    this.playBtn = document.querySelector('[data-act="play"]');
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+      this.speed = parseInt(e.target.value, 10);
+      if (this.playing) { this.pause(); this.play(); }
+    });
+    this.counter = document.querySelector('[data-role="counter"]');
+    renderAxis(document.querySelector('[data-role="axis-input"]'));
+    renderAxis(document.querySelector('[data-role="axis-output"]'));
+    this.render();
+  }
+  step(d) { const n = this.i + d; if (n < 0 || n >= frames.length) { return; } this.i = n; this.render(); }
+  play() {
+    if (this.i >= frames.length - 1) { this.i = 0; }
+    this.playing = true; this.playBtn.textContent = '❚❚ Pause';
+    this.interval = setInterval(() => {
+      if (this.i >= frames.length - 1) { this.pause(); return; }
+      this.i++; this.render();
+    }, this.speed);
+  }
+  pause() { this.playing = false; this.playBtn.textContent = '▶ Play';
+    if (this.interval) { clearInterval(this.interval); this.interval = null; } }
+  render() {
+    const f = frames[this.i];
+    renderAll(f);
+    document.querySelector('[data-role="log"]').innerHTML = f.log;
+    highlightCode(f.codeLine);
+    this.counter.textContent = `step ${this.i} / ${frames.length - 1}`;
+  }
+}
+window.addEventListener('load', () => { new Engine(); });
+</script>
+</body>
+</html>
