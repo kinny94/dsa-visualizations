@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 452 · Min Arrows to Burst Balloons · Sort by End + Greedy</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657; --yellow: #d29922; --purple: #bc8cff; --cyan: #39d2c7;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.55rem 0.9rem; gap: 0.45rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.0rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.75rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.75rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 8px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-line { background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+  .legend .sw-pending { background: rgba(255,255,255,0.05); border-color: var(--fg-muted); }
+  .legend .sw-curr { background: rgba(255,166,87,0.22); border-color: var(--orange); }
+  .legend .sw-a1 { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .legend .sw-a2 { background: rgba(57,210,199,0.2); border-color: var(--cyan); }
+  .legend .sw-arrow { background: rgba(188,140,255,0.3); border-color: var(--purple); }
+  main.stage { display: grid; grid-template-columns: 1.1fr 1.3fr 0.8fr; gap: 0.55rem; min-height: 0; }
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.5rem 0.65rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.3rem; font-size: 0.7rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.68rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .k { color: var(--accent); } pre.code .f { color: var(--purple); }
+  pre.code .s { color: var(--green); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px; transition: all 0.25s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); }
+
+  .mid { display: flex; flex-direction: column; gap: 0.6rem; justify-content: center; flex: 1; padding: 0.3rem; min-height: 0; }
+  .timeline { position: relative; background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.8rem; }
+  .timeline .tl-label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; display: flex; justify-content: space-between; }
+  .axis { position: relative; height: 24px; margin: 0.2rem 0 0.4rem; }
+  .axis-line { position: absolute; left: 0; right: 0; top: 12px; height: 1px; background: var(--border); }
+  .axis .tick { position: absolute; top: 8px; width: 1px; height: 8px; background: var(--fg-muted); }
+  .axis .label { position: absolute; top: 18px; font-family: monospace; font-size: 0.56rem;
+    color: var(--fg-muted); transform: translateX(-50%); }
+  .arrows-layer { position: relative; height: 10px; margin-bottom: 4px; }
+  .arrow { position: absolute; top: -2px; transform: translateX(-50%);
+    font-size: 0.85rem; color: var(--purple); text-shadow: 0 0 6px rgba(188,140,255,0.6); transition: all 0.4s; }
+  .arrow-label { position: absolute; top: -18px; transform: translateX(-50%);
+    font-family: monospace; font-size: 0.6rem; color: var(--purple); font-weight: 700; white-space: nowrap; }
+  .arrow-beam { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(188,140,255,0.4);
+    box-shadow: 0 0 6px rgba(188,140,255,0.4); pointer-events: none; }
+  .rows { position: relative; min-height: 18px; }
+  .row { position: relative; height: 24px; margin-bottom: 4px; }
+  .bar { position: absolute; top: 4px; height: 16px; border-radius: 10px; border: 1.5px solid; transition: all 0.4s;
+    display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.6rem; color: var(--fg); }
+  .bar.pending { background: rgba(255,255,255,0.04); border-color: var(--fg-muted); opacity: 0.6; }
+  .bar.curr { background: rgba(255,166,87,0.22); border-color: var(--orange); font-weight: 700;
+    box-shadow: 0 0 8px rgba(255,166,87,0.3); }
+  .bar.a1 { background: rgba(63,185,80,0.22); border-color: var(--green); }
+  .bar.a2 { background: rgba(57,210,199,0.22); border-color: var(--cyan); }
+
+  .state-card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.7rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+  .state-card .grp { display: flex; flex-direction: column; gap: 2px; }
+  .state-card .lbl { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .state-card .val { font-family: monospace; font-size: 0.9rem; }
+  .state-card .val .pur { color: var(--purple); }
+  .state-card .val .org { color: var(--orange); }
+  .state-card .flag { font-size: 0.68rem; padding: 2px 10px; border-radius: 4px; font-family: monospace; font-weight: 700; }
+  .flag.same { background: rgba(63,185,80,0.18); color: var(--green); border: 1px solid var(--green); }
+  .flag.new { background: rgba(188,140,255,0.2); color: var(--purple); border: 1px solid var(--purple); }
+  .flag.open { background: rgba(255,255,255,0.05); color: var(--fg-muted); border: 1px solid var(--border); }
+
+  .right { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.45rem 0.55rem; }
+  .card .label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .card .val { font-family: monospace; font-size: 0.95rem; color: var(--accent); margin-top: 2px; }
+  .output { flex: 1; overflow-y: auto; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .output .lbl { font-size: 0.58rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+  .output .out-list { display: flex; flex-direction: column; gap: 4px; }
+  .out-item { padding: 0.35rem 0.55rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    font-family: monospace; font-size: 0.78rem; color: var(--fg); transition: all 0.3s; display: flex; justify-content: space-between; align-items: center; }
+  .out-item .grp-tag { font-size: 0.65rem; padding: 1px 6px; border-radius: 3px; }
+  .out-item.a1 .grp-tag { background: rgba(63,185,80,0.2); color: var(--green); border: 1px solid var(--green); }
+  .out-item.a2 .grp-tag { background: rgba(57,210,199,0.2); color: var(--cyan); border: 1px solid var(--cyan); }
+  .out-item.fresh { transform: scale(1.03); }
+
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.55rem; align-items: center; }
+  .log { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.45rem 0.7rem; font-family: monospace; font-size: 0.74rem; min-height: 2.2rem; display: flex; align-items: center; }
+  .log .hl { color: var(--orange); } .log .gh { color: var(--green); }
+  .log .nl { color: var(--red); } .log .ps { color: var(--accent); } .log .p { color: var(--purple); }
+  .controls { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+  .controls button { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.32rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.73rem; font-family: inherit; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .speed { color: var(--fg-dim); font-size: 0.68rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); padding: 0.18rem; font-size: 0.7rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.7rem; margin-left: 0.4rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 452 · Min Arrows to Burst Balloons · Sort by End + Greedy</h1>
+    <div class="sub">points = <code>[[10,16],[2,8],[1,6],[7,12]]</code> · sort by end ASC, open arrow at first.end, new arrow iff next.start &gt; arrowX</div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> current code line</span>
+    <span class="chip"><span class="swatch sw-pending"></span> pending</span>
+    <span class="chip"><span class="swatch sw-curr"></span> curr (testing)</span>
+    <span class="chip"><span class="swatch sw-a1"></span> arrow 1 group</span>
+    <span class="chip"><span class="swatch sw-a2"></span> arrow 2 group</span>
+    <span class="chip"><span class="swatch sw-arrow"></span> arrow position</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public</span> <span class="k">int</span> <span class="f">findMinArrowShots</span>(<span class="k">int</span>[][] points) {</span>
+<span class="line" id="l-sort">    Arrays.sort(points, (a, b) -&gt; Integer.compare(a[1], b[1]));</span>
+<span class="line" id="l-arrows">    <span class="k">int</span> arrows = 1;</span>
+<span class="line" id="l-ax">    <span class="k">int</span> arrowX = points[0][1];</span>
+<span class="line" id="l-for">    <span class="k">for</span> (<span class="k">int</span> i = 1; i &lt; points.length; i++) {</span>
+<span class="line" id="l-if">        <span class="k">if</span> (points[i][0] &gt; arrowX) {</span>
+<span class="line" id="l-inc">            arrows++;</span>
+<span class="line" id="l-newax">            arrowX = points[i][1];</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line" id="l-ret">    <span class="k">return</span> arrows;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Balloon timeline</h2>
+    <div class="mid">
+      <div class="timeline">
+        <div class="tl-label"><span>INPUT order</span></div>
+        <div class="axis" data-role="axis-input"></div>
+        <div class="rows" data-role="rows-input"></div>
+      </div>
+      <div class="state-card">
+        <div class="grp"><span class="lbl">curr</span><span class="val"><span class="org" data-role="v-curr">—</span></span></div>
+        <div class="grp"><span class="lbl">arrowX</span><span class="val"><span class="pur" data-role="v-ax">—</span></span></div>
+        <div class="flag open" data-role="flag">—</div>
+      </div>
+      <div class="timeline">
+        <div class="tl-label"><span>SORTED by end ASC (with arrows)</span><span data-role="step-pos">—</span></div>
+        <div class="axis" data-role="axis-sorted"></div>
+        <div class="arrows-layer" data-role="arrows-layer"></div>
+        <div class="rows" data-role="rows-sorted"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>State &amp; groups</h2>
+    <div class="cards">
+      <div class="card"><div class="label">arrows</div><div class="val" data-role="v-arrows">0</div></div>
+      <div class="card"><div class="label">i</div><div class="val" data-role="v-i">—</div></div>
+    </div>
+    <div class="output">
+      <div class="lbl">balloon → arrow assignment</div>
+      <div class="out-list" data-role="out"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+const RAW = [[10,16],[2,8],[1,6],[7,12]];
+const SORTED = RAW.slice().sort((a, b) => a[1] - b[1]);
+const N = SORTED.length;
+
+const AX_MIN = 0, AX_MAX = 18;
+function pct(x) { return ((x - AX_MIN) / (AX_MAX - AX_MIN)) * 100; }
+
+const frames = [];
+let assignments = new Array(N).fill(null); // 1-based arrow id for each SORTED balloon
+let arrows = 0;
+let arrowX = null;      // null before first arrow set
+let arrowPositions = []; // list of arrow x's, in order
+let currIdx = -1;        // SORTED index being tested
+let flagState = 'open';  // 'same' | 'new' | 'open'
+
+function snap(log, codeLine = null) {
+  frames.push({
+    assignments: assignments.slice(),
+    arrows, arrowX, arrowPositions: arrowPositions.slice(),
+    currIdx, flag: flagState,
+    log, codeLine,
+  });
+}
+
+snap(`Initial state. Input RAW: [${RAW.map(r => '[' + r.join(',') + ']').join(', ')}].`, "l-sig");
+snap(`Sort by end ASC: [${SORTED.map(r => '[' + r.join(',') + ']').join(', ')}] (ends 6, 8, 12, 16).`, "l-sort");
+
+// Initialize with first balloon
+arrows = 1;
+arrowX = SORTED[0][1];
+arrowPositions.push(arrowX);
+assignments[0] = 1;
+currIdx = 0;
+flagState = 'same';
+snap(`<span class="gh">arrows = 1</span>. First arrow fired at <span class="p">arrowX = points[0][1] = ${arrowX}</span>. Balloon [${SORTED[0][0]},${SORTED[0][1]}] is burst by arrow 1.`, "l-ax");
+
+for (let i = 1; i < N; i++) {
+  currIdx = i;
+  flagState = 'open';
+  const iv = SORTED[i];
+  snap(`<span class="hl">for i = ${i}</span>, balloon [${iv[0]},${iv[1]}]. Compare start = ${iv[0]} vs arrowX = ${arrowX}.`, "l-for");
+
+  if (iv[0] > arrowX) {
+    flagState = 'new';
+    snap(`<span class="nl">${iv[0]} &gt; ${arrowX}</span> → outside current arrow's reach → <span class="p">NEW ARROW</span>.`, "l-if");
+    arrows++;
+    snap(`<span class="nl">arrows++ → arrows = ${arrows}</span>.`, "l-inc");
+    arrowX = iv[1];
+    arrowPositions.push(arrowX);
+    assignments[i] = arrows;
+    snap(`<span class="p">arrowX = points[${i}][1] = ${arrowX}</span>. Balloon burst by arrow ${arrows}.`, "l-newax");
+  } else {
+    flagState = 'same';
+    assignments[i] = arrows;
+    snap(`<span class="gh">${iv[0]} &le; ${arrowX}</span> → current arrow still bursts it. <span class="gh">SAME ARROW</span>.`, "l-if");
+  }
+}
+
+currIdx = -1;
+flagState = 'open';
+snap(`<span class="gh">Done.</span> return arrows = <span class="gh">${arrows}</span>.`, "l-ret");
+
+// ====== Renderers ======
+function renderAxis(el) {
+  el.innerHTML = '';
+  const line = document.createElement('div'); line.className = 'axis-line';
+  el.appendChild(line);
+  for (let v = AX_MIN; v <= AX_MAX; v += 2) {
+    const t = document.createElement('div'); t.className = 'tick';
+    t.style.left = pct(v) + '%';
+    el.appendChild(t);
+    const l = document.createElement('div'); l.className = 'label';
+    l.style.left = pct(v) + '%';
+    l.textContent = v;
+    el.appendChild(l);
+  }
+}
+
+function renderBar(row, interval, cls, labelText) {
+  const bar = document.createElement('div');
+  bar.className = 'bar ' + cls;
+  bar.style.left = pct(interval[0]) + '%';
+  bar.style.width = Math.max(pct(interval[1]) - pct(interval[0]), 3) + '%';
+  bar.textContent = labelText || `[${interval[0]},${interval[1]}]`;
+  row.appendChild(bar);
+}
+
+function findInSorted(iv) {
+  for (let k = 0; k < N; k++) {
+    if (SORTED[k][0] === iv[0] && SORTED[k][1] === iv[1]) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+function renderAll(f) {
+  // input (RAW) order
+  const rowsIn = document.querySelector('[data-role="rows-input"]');
+  rowsIn.innerHTML = '';
+  RAW.forEach((iv) => {
+    const r = document.createElement('div'); r.className = 'row';
+    const sIdx = findInSorted(iv);
+    let cls = 'pending';
+    if (f.currIdx === sIdx) { cls = 'curr'; }
+    else if (f.assignments[sIdx] === 1) { cls = 'a1'; }
+    else if (f.assignments[sIdx] === 2) { cls = 'a2'; }
+    renderBar(r, iv, cls);
+    rowsIn.appendChild(r);
+  });
+
+  // sorted order
+  const rowsS = document.querySelector('[data-role="rows-sorted"]');
+  rowsS.innerHTML = '';
+  SORTED.forEach((iv, idx) => {
+    const r = document.createElement('div'); r.className = 'row';
+    let cls = 'pending';
+    if (f.currIdx === idx) { cls = 'curr'; }
+    else if (f.assignments[idx] === 1) { cls = 'a1'; }
+    else if (f.assignments[idx] === 2) { cls = 'a2'; }
+    renderBar(r, iv, cls);
+    rowsS.appendChild(r);
+  });
+
+  // arrows layer
+  const al = document.querySelector('[data-role="arrows-layer"]');
+  al.innerHTML = '';
+  f.arrowPositions.forEach((x, idx) => {
+    const ar = document.createElement('div'); ar.className = 'arrow';
+    ar.style.left = pct(x) + '%';
+    ar.textContent = '▲';
+    al.appendChild(ar);
+    const lbl = document.createElement('div'); lbl.className = 'arrow-label';
+    lbl.style.left = pct(x) + '%';
+    lbl.textContent = `A${idx + 1}@${x}`;
+    al.appendChild(lbl);
+  });
+
+  // state
+  const vCurr = document.querySelector('[data-role="v-curr"]');
+  if (f.currIdx >= 0) {
+    vCurr.textContent = `[${SORTED[f.currIdx][0]}, ${SORTED[f.currIdx][1]}]`;
+  } else {
+    vCurr.textContent = '—';
+  }
+  document.querySelector('[data-role="v-ax"]').textContent = f.arrowX === null ? '—' : f.arrowX;
+  const flag = document.querySelector('[data-role="flag"]');
+  flag.className = 'flag ' + f.flag;
+  if (f.flag === 'same') { flag.textContent = 'same arrow'; }
+  else if (f.flag === 'new') { flag.textContent = 'NEW arrow'; }
+  else { flag.textContent = 'standby'; }
+
+  document.querySelector('[data-role="v-arrows"]').textContent = f.arrows;
+  document.querySelector('[data-role="v-i"]').textContent = f.currIdx >= 0 ? f.currIdx : '—';
+  document.querySelector('[data-role="step-pos"]').textContent =
+    f.currIdx >= 0 ? `i = ${f.currIdx}` : '(done)';
+
+  // out list
+  const out = document.querySelector('[data-role="out"]');
+  out.innerHTML = '';
+  SORTED.forEach((iv, idx) => {
+    const it = document.createElement('div'); it.className = 'out-item';
+    const assigned = f.assignments[idx];
+    it.innerHTML = `<span>[${iv[0]}, ${iv[1]}]</span><span class="grp-tag">${assigned ? 'arrow ' + assigned : 'pending'}</span>`;
+    if (assigned === 1) { it.classList.add('a1'); }
+    if (assigned === 2) { it.classList.add('a2'); }
+    if (idx === f.currIdx) { it.classList.add('fresh'); }
+    out.appendChild(it);
+  });
+}
+
+function highlightCode(id) {
+  document.querySelectorAll('pre.code .line.active').forEach(el => el.classList.remove('active'));
+  if (id) { document.getElementById(id)?.classList.add('active'); }
+}
+
+class Engine {
+  constructor() {
+    this.i = 0; this.playing = false; this.interval = null;
+    this.speed = parseInt(document.querySelector('[data-act="speed"]').value, 10);
+    document.querySelector('[data-act="next"]').onclick = () => this.step(1);
+    document.querySelector('[data-act="prev"]').onclick = () => this.step(-1);
+    document.querySelector('[data-act="reset"]').onclick = () => { this.pause(); this.i = 0; this.render(); };
+    this.playBtn = document.querySelector('[data-act="play"]');
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+      this.speed = parseInt(e.target.value, 10);
+      if (this.playing) { this.pause(); this.play(); }
+    });
+    this.counter = document.querySelector('[data-role="counter"]');
+    renderAxis(document.querySelector('[data-role="axis-input"]'));
+    renderAxis(document.querySelector('[data-role="axis-sorted"]'));
+    this.render();
+  }
+  step(d) { const n = this.i + d; if (n < 0 || n >= frames.length) { return; } this.i = n; this.render(); }
+  play() {
+    if (this.i >= frames.length - 1) { this.i = 0; }
+    this.playing = true; this.playBtn.textContent = '❚❚ Pause';
+    this.interval = setInterval(() => {
+      if (this.i >= frames.length - 1) { this.pause(); return; }
+      this.i++; this.render();
+    }, this.speed);
+  }
+  pause() { this.playing = false; this.playBtn.textContent = '▶ Play';
+    if (this.interval) { clearInterval(this.interval); this.interval = null; } }
+  render() {
+    const f = frames[this.i];
+    renderAll(f);
+    document.querySelector('[data-role="log"]').innerHTML = f.log;
+    highlightCode(f.codeLine);
+    this.counter.textContent = `step ${this.i} / ${frames.length - 1}`;
+  }
+}
+window.addEventListener('load', () => { new Engine(); });
+</script>
+</body>
+</html>
