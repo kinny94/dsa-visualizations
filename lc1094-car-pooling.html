@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 1094 · Car Pooling · Difference-Array Sweep</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657; --yellow: #d29922; --purple: #bc8cff; --cyan: #39d2c7;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.55rem 0.9rem; gap: 0.45rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.0rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.75rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.75rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 8px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-line { background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+  .legend .sw-trip1 { background: rgba(63,185,80,0.22); border-color: var(--green); }
+  .legend .sw-trip2 { background: rgba(57,210,199,0.22); border-color: var(--cyan); }
+  .legend .sw-car { background: rgba(255,166,87,0.3); border-color: var(--orange); }
+  .legend .sw-over { background: rgba(248,81,73,0.25); border-color: var(--red); }
+  main.stage { display: grid; grid-template-columns: 0.9fr 1.5fr 0.8fr; gap: 0.55rem; min-height: 0; }
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.5rem 0.65rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.3rem; font-size: 0.7rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.66rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .k { color: var(--accent); } pre.code .f { color: var(--purple); }
+  pre.code .s { color: var(--green); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px; transition: all 0.25s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); }
+
+  .mid { display: flex; flex-direction: column; gap: 0.55rem; justify-content: center; flex: 1; padding: 0.3rem; min-height: 0; }
+  .timeline { position: relative; background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.8rem; }
+  .tl-label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; display: flex; justify-content: space-between; align-items: center; }
+  .axis { position: relative; height: 20px; margin: 0.2rem 0 0.3rem; }
+  .axis-line { position: absolute; left: 0; right: 0; top: 10px; height: 1px; background: var(--border); }
+  .axis .tick { position: absolute; top: 6px; width: 1px; height: 8px; background: var(--fg-muted); }
+  .axis .label { position: absolute; top: 14px; font-family: monospace; font-size: 0.55rem;
+    color: var(--fg-muted); transform: translateX(-50%); }
+  .axis .car { position: absolute; top: -8px; transform: translateX(-50%);
+    font-size: 1.1rem; transition: left 0.4s; filter: drop-shadow(0 0 6px rgba(255,166,87,0.5)); }
+  .rows { position: relative; min-height: 20px; }
+  .row { position: relative; height: 22px; margin-bottom: 4px; }
+  .bar { position: absolute; top: 4px; height: 14px; border-radius: 3px; border: 1.5px solid; transition: all 0.4s;
+    display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.55rem; color: var(--fg); }
+  .bar.trip1 { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .bar.trip2 { background: rgba(57,210,199,0.2); border-color: var(--cyan); }
+
+  .diff-wrap { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .diff-grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; margin-top: 0.3rem; }
+  .diff-cell { background: var(--bg); border: 1.5px solid var(--border); border-radius: 3px; padding: 0.2rem 0; text-align: center;
+    font-family: monospace; font-size: 0.68rem; transition: all 0.3s; }
+  .diff-cell .idx { font-size: 0.5rem; color: var(--fg-muted); display: block; }
+  .diff-cell .val { font-size: 0.75rem; }
+  .diff-cell.diff-pos { border-color: var(--green); background: rgba(63,185,80,0.14); }
+  .diff-cell.diff-pos .val { color: var(--green); font-weight: 700; }
+  .diff-cell.diff-neg { border-color: var(--red); background: rgba(248,81,73,0.14); }
+  .diff-cell.diff-neg .val { color: var(--red); font-weight: 700; }
+  .diff-cell.sweep-cursor { box-shadow: 0 0 8px rgba(255,166,87,0.5); border-color: var(--orange); transform: translateY(-2px); }
+  .diff-cell.scanned { opacity: 0.55; }
+
+  .count-wrap { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .count-bar-wrap { position: relative; height: 32px; margin-top: 0.3rem; background: rgba(255,255,255,0.03); border-radius: 4px; overflow: hidden; }
+  .count-fill { position: absolute; top: 0; left: 0; bottom: 0; background: linear-gradient(90deg, var(--green), var(--yellow)); transition: width 0.4s, background 0.3s; }
+  .count-fill.over { background: linear-gradient(90deg, var(--red), var(--red)); }
+  .count-cap-line { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--purple); box-shadow: 0 0 6px rgba(188,140,255,0.5); }
+  .count-cap-label { position: absolute; top: -16px; transform: translateX(-50%);
+    font-family: monospace; font-size: 0.6rem; color: var(--purple); font-weight: 700; white-space: nowrap; }
+  .count-num { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    font-family: monospace; font-size: 0.85rem; font-weight: 700; color: var(--fg); text-shadow: 0 0 4px rgba(0,0,0,0.6); }
+
+  .right { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.45rem 0.55rem; text-align: center; }
+  .card .label { font-size: 0.55rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .card .val { font-family: monospace; font-size: 1rem; margin-top: 2px; }
+  .card .val.loc { color: var(--orange); }
+  .card .val.count { color: var(--purple); }
+  .card .val.big { font-size: 1.3rem; }
+  .output { flex: 1; overflow-y: auto; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .output .lbl { font-size: 0.58rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+  .output .result { padding: 0.5rem 0.65rem; background: var(--bg); border: 1.5px solid var(--border); border-radius: 5px;
+    font-family: monospace; font-size: 0.85rem; text-align: center; }
+  .output .result.pass { border-color: var(--green); background: rgba(63,185,80,0.14); color: var(--green); font-weight: 700; }
+  .output .result.fail { border-color: var(--red); background: rgba(248,81,73,0.14); color: var(--red); font-weight: 700; }
+  .output .result.pending { color: var(--fg-muted); font-style: italic; }
+
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.55rem; align-items: center; }
+  .log { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.45rem 0.7rem; font-family: monospace; font-size: 0.74rem; min-height: 2.2rem; display: flex; align-items: center; }
+  .log .hl { color: var(--orange); } .log .gh { color: var(--green); }
+  .log .nl { color: var(--red); } .log .ps { color: var(--accent); } .log .p { color: var(--purple); } .log .c { color: var(--cyan); }
+  .controls { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+  .controls button { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.32rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.73rem; font-family: inherit; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .speed { color: var(--fg-dim); font-size: 0.68rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); padding: 0.18rem; font-size: 0.7rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.7rem; margin-left: 0.4rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 1094 · Car Pooling · Difference-Array Sweep</h1>
+    <div class="sub">trips = <code>[[2,1,5],[3,3,7]]</code>, capacity = <code>4</code> · diff[from]+=n, diff[to]-=n, prefix-sum sweep</div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> code line</span>
+    <span class="chip"><span class="swatch sw-trip1"></span> trip 1</span>
+    <span class="chip"><span class="swatch sw-trip2"></span> trip 2</span>
+    <span class="chip"><span class="swatch sw-car"></span> sweep cursor</span>
+    <span class="chip"><span class="swatch sw-over"></span> over capacity</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public</span> <span class="k">boolean</span> <span class="f">carPooling</span>(<span class="k">int</span>[][] trips, <span class="k">int</span> capacity) {</span>
+<span class="line" id="l-diff">    <span class="k">int</span>[] diff = <span class="k">new</span> <span class="k">int</span>[1001];</span>
+<span class="line" id="l-build-for">    <span class="k">for</span> (<span class="k">int</span>[] t : trips) {</span>
+<span class="line" id="l-pickup">        diff[t[1]] += t[0];   <span class="c">// pickup at from</span></span>
+<span class="line" id="l-dropoff">        diff[t[2]] -= t[0];   <span class="c">// dropoff at to</span></span>
+<span class="line">    }</span>
+<span class="line" id="l-count">    <span class="k">int</span> count = 0;</span>
+<span class="line" id="l-sweep-for">    <span class="k">for</span> (<span class="k">int</span> d : diff) {</span>
+<span class="line" id="l-add">        count += d;</span>
+<span class="line" id="l-check">        <span class="k">if</span> (count &gt; capacity) {</span>
+<span class="line" id="l-fail">            <span class="k">return</span> <span class="k">false</span>;</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line" id="l-pass">    <span class="k">return</span> <span class="k">true</span>;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Road · diff array · passenger count</h2>
+    <div class="mid">
+      <div class="timeline">
+        <div class="tl-label"><span>TRIPS on the road</span></div>
+        <div class="axis" data-role="axis-trips"></div>
+        <div class="rows" data-role="rows-trips"></div>
+      </div>
+      <div class="diff-wrap">
+        <div class="tl-label"><span>DIFF ARRAY (locations 0..8)</span><span data-role="phase-tag">build phase</span></div>
+        <div class="diff-grid" data-role="diff-grid"></div>
+      </div>
+      <div class="count-wrap">
+        <div class="tl-label"><span>PASSENGER COUNT</span><span data-role="count-tag">0 / 4</span></div>
+        <div class="count-bar-wrap" data-role="count-bar"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>State &amp; result</h2>
+    <div class="cards">
+      <div class="card"><div class="label">location</div><div class="val loc" data-role="v-loc">—</div></div>
+      <div class="card"><div class="label">count</div><div class="val count big" data-role="v-count">0</div></div>
+    </div>
+    <div class="output">
+      <div class="lbl">result</div>
+      <div class="result pending" data-role="result">(sweeping…)</div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+const TRIPS = [[2,1,5],[3,3,7]];
+const CAPACITY = 4;
+const DISPLAY_SIZE = 9; // show locations 0..8
+
+const AX_MIN = 0, AX_MAX = 8;
+function pct(x) { return ((x - AX_MIN) / (AX_MAX - AX_MIN)) * 100; }
+
+const frames = [];
+let diff = new Array(DISPLAY_SIZE).fill(0);
+let touchedIdx = -1;
+let scanIdx = -1;
+let count = 0;
+let result = null;
+let phase = 'build';
+
+function snap(log, codeLine = null) {
+  frames.push({
+    diff: diff.slice(),
+    touchedIdx, scanIdx, count, result,
+    phase,
+    log, codeLine,
+  });
+}
+
+snap(`Initial state. trips = ${JSON.stringify(TRIPS)}, capacity = ${CAPACITY}. Allocate diff[1001] (showing 0..8).`, "l-diff");
+
+// Build phase
+for (let tIdx = 0; tIdx < TRIPS.length; tIdx++) {
+  const [n, from, to] = TRIPS[tIdx];
+  touchedIdx = from;
+  diff[from] += n;
+  snap(`<span class="hl">trip ${tIdx + 1}</span>: [${n}, ${from}, ${to}]. <span class="gh">diff[${from}] += ${n}</span> → diff[${from}] = ${diff[from]}.`, "l-pickup");
+  touchedIdx = to;
+  diff[to] -= n;
+  snap(`<span class="gh">diff[${to}] -= ${n}</span> → diff[${to}] = ${diff[to]}.`, "l-dropoff");
+}
+touchedIdx = -1;
+snap(`Build phase done. diff = [${diff.join(', ')}].`, "l-count");
+
+// Sweep phase
+phase = 'sweep';
+count = 0;
+for (let k = 0; k < DISPLAY_SIZE; k++) {
+  scanIdx = k;
+  snap(`<span class="hl">sweep loc = ${k}</span>. diff[${k}] = ${diff[k]}.`, "l-sweep-for");
+  count += diff[k];
+  snap(`<span class="gh">count += ${diff[k]} → count = ${count}</span>.`, "l-add");
+  if (count > CAPACITY) {
+    result = false;
+    snap(`<span class="nl">count = ${count} &gt; capacity = ${CAPACITY}</span> → <span class="nl">return false</span>.`, "l-fail");
+    break;
+  } else {
+    snap(`count = ${count} ≤ ${CAPACITY}, continue.`, "l-check");
+  }
+}
+
+if (result === null) {
+  result = true;
+  scanIdx = -1;
+  snap(`Swept all locations, never exceeded capacity. <span class="gh">return true</span>.`, "l-pass");
+}
+
+scanIdx = -1;
+snap(`<span class="gh">Done.</span> result = <span class="${result ? 'gh' : 'nl'}">${result}</span>.`, result ? "l-pass" : "l-fail");
+
+// ====== Renderers ======
+function renderAxis(el) {
+  el.innerHTML = '';
+  const line = document.createElement('div'); line.className = 'axis-line';
+  el.appendChild(line);
+  for (let v = 0; v <= 8; v++) {
+    const t = document.createElement('div'); t.className = 'tick';
+    t.style.left = pct(v) + '%';
+    el.appendChild(t);
+    const l = document.createElement('div'); l.className = 'label';
+    l.style.left = pct(v) + '%';
+    l.textContent = v;
+    el.appendChild(l);
+  }
+}
+
+function renderBar(row, interval, cls, labelText) {
+  const bar = document.createElement('div');
+  bar.className = 'bar ' + cls;
+  bar.style.left = pct(interval[0]) + '%';
+  bar.style.width = Math.max(pct(interval[1]) - pct(interval[0]), 3) + '%';
+  bar.textContent = labelText || `[${interval[0]},${interval[1]}]`;
+  row.appendChild(bar);
+}
+
+function renderAll(f) {
+  // trips rows
+  const rowsT = document.querySelector('[data-role="rows-trips"]');
+  rowsT.innerHTML = '';
+  TRIPS.forEach((t, idx) => {
+    const r = document.createElement('div'); r.className = 'row';
+    const cls = idx === 0 ? 'trip1' : 'trip2';
+    renderBar(r, [t[1], t[2]], cls, `trip${idx+1}: n=${t[0]}, [${t[1]},${t[2]}]`);
+    rowsT.appendChild(r);
+  });
+
+  // car cursor on trips axis
+  const axisT = document.querySelector('[data-role="axis-trips"]');
+  axisT.querySelectorAll('.car').forEach(e => e.remove());
+  if (f.scanIdx >= 0 && f.scanIdx <= 8) {
+    const car = document.createElement('div'); car.className = 'car';
+    car.style.left = pct(f.scanIdx) + '%';
+    car.textContent = '🚗';
+    axisT.appendChild(car);
+  }
+
+  // diff grid
+  const dg = document.querySelector('[data-role="diff-grid"]');
+  dg.innerHTML = '';
+  f.diff.forEach((val, idx) => {
+    const c = document.createElement('div'); c.className = 'diff-cell';
+    if (val > 0) c.classList.add('diff-pos');
+    else if (val < 0) c.classList.add('diff-neg');
+    if (idx === f.touchedIdx) c.classList.add('sweep-cursor');
+    if (idx === f.scanIdx) c.classList.add('sweep-cursor');
+    if (f.scanIdx >= 0 && idx < f.scanIdx) c.classList.add('scanned');
+    c.innerHTML = `<span class="idx">${idx}</span><span class="val">${val}</span>`;
+    dg.appendChild(c);
+  });
+
+  // phase tag
+  const pt = document.querySelector('[data-role="phase-tag"]');
+  pt.textContent = f.phase === 'build' ? 'build phase' : 'sweep phase';
+  pt.style.color = f.phase === 'build' ? 'var(--green)' : 'var(--orange)';
+
+  // count bar
+  const cb = document.querySelector('[data-role="count-bar"]');
+  cb.innerHTML = '';
+  const maxVisual = Math.max(CAPACITY + 2, 6);
+  const fill = document.createElement('div'); fill.className = 'count-fill';
+  const pctFill = Math.min(100, (f.count / maxVisual) * 100);
+  fill.style.width = pctFill + '%';
+  if (f.count > CAPACITY) fill.classList.add('over');
+  cb.appendChild(fill);
+  const capLine = document.createElement('div'); capLine.className = 'count-cap-line';
+  capLine.style.left = ((CAPACITY / maxVisual) * 100) + '%';
+  cb.appendChild(capLine);
+  const capLbl = document.createElement('div'); capLbl.className = 'count-cap-label';
+  capLbl.style.left = ((CAPACITY / maxVisual) * 100) + '%';
+  capLbl.textContent = `cap=${CAPACITY}`;
+  cb.appendChild(capLbl);
+  const num = document.createElement('div'); num.className = 'count-num';
+  num.textContent = f.count;
+  cb.appendChild(num);
+
+  const ct = document.querySelector('[data-role="count-tag"]');
+  ct.textContent = `${f.count} / ${CAPACITY}`;
+  ct.style.color = f.count > CAPACITY ? 'var(--red)' : (f.count === CAPACITY ? 'var(--yellow)' : 'var(--fg-muted)');
+
+  // state cards
+  document.querySelector('[data-role="v-loc"]').textContent = f.scanIdx >= 0 ? f.scanIdx : (f.touchedIdx >= 0 ? f.touchedIdx : '—');
+  document.querySelector('[data-role="v-count"]').textContent = f.count;
+
+  const res = document.querySelector('[data-role="result"]');
+  if (f.result === true) {
+    res.className = 'result pass'; res.textContent = 'true (OK)';
+  } else if (f.result === false) {
+    res.className = 'result fail'; res.textContent = 'false (over capacity)';
+  } else {
+    res.className = 'result pending'; res.textContent = '(sweeping…)';
+  }
+}
+
+function highlightCode(id) {
+  document.querySelectorAll('pre.code .line.active').forEach(el => el.classList.remove('active'));
+  if (id) { document.getElementById(id)?.classList.add('active'); }
+}
+
+class Engine {
+  constructor() {
+    this.i = 0; this.playing = false; this.interval = null;
+    this.speed = parseInt(document.querySelector('[data-act="speed"]').value, 10);
+    document.querySelector('[data-act="next"]').onclick = () => this.step(1);
+    document.querySelector('[data-act="prev"]').onclick = () => this.step(-1);
+    document.querySelector('[data-act="reset"]').onclick = () => { this.pause(); this.i = 0; this.render(); };
+    this.playBtn = document.querySelector('[data-act="play"]');
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+      this.speed = parseInt(e.target.value, 10);
+      if (this.playing) { this.pause(); this.play(); }
+    });
+    this.counter = document.querySelector('[data-role="counter"]');
+    renderAxis(document.querySelector('[data-role="axis-trips"]'));
+    this.render();
+  }
+  step(d) { const n = this.i + d; if (n < 0 || n >= frames.length) { return; } this.i = n; this.render(); }
+  play() {
+    if (this.i >= frames.length - 1) { this.i = 0; }
+    this.playing = true; this.playBtn.textContent = '❚❚ Pause';
+    this.interval = setInterval(() => {
+      if (this.i >= frames.length - 1) { this.pause(); return; }
+      this.i++; this.render();
+    }, this.speed);
+  }
+  pause() { this.playing = false; this.playBtn.textContent = '▶ Play';
+    if (this.interval) { clearInterval(this.interval); this.interval = null; } }
+  render() {
+    const f = frames[this.i];
+    renderAll(f);
+    document.querySelector('[data-role="log"]').innerHTML = f.log;
+    highlightCode(f.codeLine);
+    this.counter.textContent = `step ${this.i} / ${frames.length - 1}`;
+  }
+}
+window.addEventListener('load', () => { new Engine(); });
+</script>
+</body>
+</html>
