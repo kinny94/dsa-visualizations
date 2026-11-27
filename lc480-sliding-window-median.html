@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 480 · Sliding Window Median · Two Heaps + Lazy Deletion</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --border: #30363d;
+    --border-soft: #21262d;
+    --maxcol: #ffb347;
+    --mincol: #9ad4ff;
+    --medcol: #4de88c;
+    --zombcol: #f85149;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    height: 100vh; padding: 0.55rem 0.8rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 11px; height: 11px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-max { background: rgba(255,179,71,0.18); border-color: var(--maxcol); }
+  .legend .sw-min { background: rgba(154,212,255,0.18); border-color: var(--mincol); }
+  .legend .sw-in  { background: rgba(77,232,140,0.2); border-color: var(--medcol); }
+  .legend .sw-out { background: rgba(248,81,73,0.2); border-color: var(--zombcol); }
+  .legend .sw-line{ background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+  .legend .sw-zomb{ background: #1a1217; border-color: var(--red); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(380px, 1.1fr) minmax(360px, 1.3fr) minmax(280px, 0.95fr);
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1150px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem;
+    display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+  .col { display: flex; flex-direction: column; gap: 0.55rem; min-height: 0; min-width: 0; }
+
+  /* ===== Code panel ===== */
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.72rem; line-height: 1.45;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: 'Monaco', 'Menlo', monospace;
+  }
+  pre.code .line {
+    display: block; padding: 0 0.3rem; border-left: 2px solid transparent;
+    white-space: pre; color: #c9d1d9;
+  }
+  pre.code .line.active {
+    background: rgba(210,153,34,0.15); border-left-color: var(--yellow);
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--accent-2); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: #a5d6ff; }
+
+  /* ===== Middle stage ===== */
+  .panel.stream-panel { flex: 0 0 auto; }
+  .stream-wrap { display: flex; gap: 4px; flex-wrap: wrap; font-family: 'Monaco', monospace; }
+  .num-chip {
+    padding: 3px 9px; border-radius: 4px; border: 1px solid var(--border-soft);
+    background: var(--bg-code); color: var(--fg-dim); font-size: 0.78rem;
+    transition: all 0.25s;
+  }
+  .num-chip.window { background: rgba(88,166,255,0.08); border-color: var(--accent); color: var(--fg); }
+  .num-chip.incoming { background: rgba(77,232,140,0.18); border-color: var(--medcol); color: var(--medcol); font-weight: bold; }
+  .num-chip.outgoing { background: rgba(248,81,73,0.18); border-color: var(--zombcol); color: #ff8a8a; text-decoration: line-through; }
+  .num-chip.consumed { opacity: 0.35; }
+
+  .panel.heaps-panel { flex: 1 1 auto; }
+  .heaps-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+  svg.heaps { width: 100%; flex: 1; display: block; }
+
+  .heap-node circle { stroke-width: 2; transition: all 0.4s; }
+  .heap-node text {
+    font-family: 'Monaco', monospace; font-size: 13px; font-weight: bold;
+    text-anchor: middle; dominant-baseline: central; pointer-events: none;
+  }
+  .heap-node.max circle { fill: #2a1a0a; stroke: #7a5a2a; }
+  .heap-node.max text   { fill: var(--maxcol); }
+  .heap-node.max.root circle { fill: #4a2810; stroke: var(--maxcol); stroke-width: 2.5; }
+  .heap-node.max.root text   { fill: #ffd87a; }
+  .heap-node.min circle { fill: #0a1a30; stroke: #2a4a7a; }
+  .heap-node.min text   { fill: var(--mincol); }
+  .heap-node.min.root circle { fill: #0f3460; stroke: var(--mincol); stroke-width: 2.5; }
+  .heap-node.min.root text   { fill: #c8e4ff; }
+  .heap-node.incoming circle { fill: rgba(77,232,140,0.25); stroke: var(--medcol); stroke-width: 3; animation: pulse 0.6s ease-out; }
+  .heap-node.incoming text { fill: var(--medcol); }
+  .heap-node.outgoing circle { fill: rgba(248,81,73,0.25); stroke: var(--zombcol); stroke-width: 3; animation: pulse 0.6s ease-out; }
+  .heap-node.outgoing text { fill: #ff8a8a; }
+  .heap-node.zombie circle { fill: #1a1217; stroke: var(--zombcol); stroke-dasharray: 3 3; }
+  .heap-node.zombie text { fill: var(--zombcol); text-decoration: line-through; opacity: 0.75; }
+  @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.14); } 100% { transform: scale(1); } }
+
+  .tree-edge { stroke: var(--border); stroke-width: 1.5; fill: none; }
+  .heap-label {
+    font-family: 'Monaco', monospace; font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px;
+    fill: var(--fg-muted);
+  }
+  .divider-line { stroke: var(--medcol); stroke-width: 1.5; stroke-dasharray: 4 4; opacity: 0.55; }
+  .median-marker {
+    fill: var(--medcol); font-family: 'Monaco', monospace; font-size: 11px; font-weight: bold;
+    text-anchor: middle;
+  }
+
+  .pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 999px; font-family: 'Monaco', monospace; font-size: 10.5px;
+  }
+  .pill .pill-k { color: var(--fg-muted); font-size: 9.5px; text-transform: uppercase; letter-spacing: 1px; }
+  .pill .pill-v { font-weight: bold; color: var(--orange); }
+  .pill.lo  .pill-v { color: var(--maxcol); }
+  .pill.hi  .pill-v { color: var(--mincol); }
+  .pill.med .pill-v { color: var(--medcol); }
+
+  /* ===== Right panel: call stack + state ===== */
+  .call-stack {
+    display: flex; flex-direction: column-reverse; gap: 4px;
+    padding: 0.3rem 0; overflow-y: auto; min-height: 0;
+    padding-left: 0.5rem; border-left: 2px solid var(--border-soft);
+    flex: 0 0 auto; max-height: 40%;
+  }
+  .frame {
+    background: var(--bg-code); border: 1px solid var(--border-soft); border-left: 3px solid var(--border);
+    border-radius: 4px; padding: 0.3rem 0.5rem; font-family: monospace; font-size: 0.7rem;
+    display: flex; flex-direction: column; gap: 1px; transition: all 0.25s ease;
+  }
+  .frame.active { border-left-color: var(--yellow); background: rgba(210,153,34,0.08); }
+  .frame .fn-head { color: var(--accent-2); font-weight: 600; font-size: 0.7rem; }
+  .frame .locals  { color: var(--fg-muted); font-size: 0.66rem; }
+  .frame .locals .var { color: var(--accent); }
+  .empty-frame { color: var(--fg-muted); font-size: 0.7rem; font-style: italic; padding: 0.3rem 0.5rem; }
+
+  .lazydel-box {
+    background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 4px;
+    padding: 0.4rem 0.55rem; font-family: monospace; font-size: 0.72rem; margin-top: 0.4rem;
+  }
+  .lazydel-box .ld-title { color: var(--accent-2); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+  .lazydel-entry { display: inline-block; margin: 2px 4px 0 0; padding: 2px 7px; border-radius: 3px; background: rgba(248,81,73,0.12); border: 1px solid var(--zombcol); color: #ff8a8a; }
+  .lazydel-empty { color: var(--fg-muted); font-style: italic; font-size: 0.68rem; }
+
+  .answer-row {
+    background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 4px;
+    padding: 0.4rem 0.55rem; font-family: monospace; font-size: 0.75rem; margin-top: 0.4rem;
+  }
+  .answer-row .ans-title { color: var(--accent-2); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+  .ans-cell { display: inline-block; margin: 2px 2px 0 0; padding: 2px 7px; border-radius: 3px; border: 1px solid var(--border); color: var(--fg-dim); }
+  .ans-cell.filled { background: rgba(77,232,140,0.1); border-color: var(--medcol); color: var(--medcol); }
+  .ans-cell.just   { background: rgba(77,232,140,0.25); border-color: var(--medcol); color: var(--medcol); font-weight: bold; }
+
+  /* ===== Bottom bar ===== */
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; align-items: center; }
+  .log {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.5rem 0.75rem; font-family: monospace; font-size: 0.78rem; color: var(--fg);
+    min-height: 2.4rem; display: flex; align-items: center;
+  }
+  .log .hl { color: var(--orange); }
+  .log .gh { color: var(--green); }
+  .log .nl { color: var(--red); }
+  .log .ps { color: var(--accent); }
+  .log code { background: var(--bg-code); padding: 1px 5px; border-radius: 3px; color: var(--orange); }
+  .controls { display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.35rem 0.65rem; border-radius: 4px; cursor: pointer; font-size: 0.75rem;
+    font-family: inherit; transition: all 0.15s;
+  }
+  .controls button:hover:not(:disabled) { background: var(--border-soft); border-color: var(--accent); color: var(--accent); }
+  .controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls .primary:hover:not(:disabled) { background: #7dbbff; }
+  .speed { display: flex; gap: 0.2rem; align-items: center; color: var(--fg-dim); font-size: 0.7rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 0.2rem; font-size: 0.72rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.72rem; margin-left: 0.5rem; }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 480 · Sliding Window Median · Two Heaps + Lazy Deletion</h1>
+    <div class="sub">
+      input <code>[1,3,-1,-3,5,3,6,7]</code>, <code>k=3</code> · <strong style="color:var(--maxcol)">maxHeap</strong> holds the lower half, <strong style="color:var(--mincol)">minHeap</strong> the upper half; <strong style="color:var(--zombcol)">lazyDelMap</strong> records removes until they bubble to the top
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> current code line</span>
+    <span class="chip"><span class="swatch sw-max"></span> maxHeap (lo)</span>
+    <span class="chip"><span class="swatch sw-min"></span> minHeap (hi)</span>
+    <span class="chip"><span class="swatch sw-in"></span> incoming</span>
+    <span class="chip"><span class="swatch sw-out"></span> outgoing</span>
+    <span class="chip"><span class="swatch sw-zomb"></span> zombie (lazy-deleted)</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm (Java)</h2>
+    <pre class="code" id="code"></pre>
+  </section>
+
+  <section class="col">
+    <div class="panel stream-panel">
+      <h2>nums &amp; sliding window</h2>
+      <div class="stream-wrap" id="stream"></div>
+    </div>
+
+    <div class="panel heaps-panel">
+      <h2>Two heaps — median line between them</h2>
+      <div class="pills">
+        <span class="pill lo"><span class="pill-k">loSize</span><span class="pill-v" id="loSizeV">0</span></span>
+        <span class="pill hi"><span class="pill-k">hiSize</span><span class="pill-v" id="hiSizeV">0</span></span>
+        <span class="pill med"><span class="pill-k">median</span><span class="pill-v" id="medV">—</span></span>
+      </div>
+      <div class="heaps-wrap">
+        <svg class="heaps" id="heaps" viewBox="0 0 700 300" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Call stack (bottom → top)</h2>
+    <div class="call-stack" id="stack"></div>
+
+    <div class="lazydel-box">
+      <div class="ld-title">lazyDelMap</div>
+      <div id="lazydel"></div>
+    </div>
+
+    <div class="answer-row">
+      <div class="ans-title">ans[]</div>
+      <div id="ans"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" id="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button id="reset">↺ Reset</button>
+    <button id="prev">◀ Prev</button>
+    <button id="play" class="primary">▶ Play</button>
+    <button id="next">Next ▶</button>
+    <span class="speed">Speed <select id="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" id="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// ---------- CODE PANEL ----------
+const CODE = [
+  /* 1*/  ['class Solution {'],
+  /* 2*/  ['    private PriorityQueue<Integer> lo;        ', '// max-heap, lower half', true],
+  /* 3*/  ['    private PriorityQueue<Integer> hi;        ', '// min-heap, upper half', true],
+  /* 4*/  ['    private Map<Integer,Integer> lazyDel;'],
+  /* 5*/  ['    private int loSize, hiSize;'],
+  /* 6*/  ['    private int k;'],
+  /* 7*/  [''],
+  /* 8*/  ['    public double[] medianSlidingWindow(int[] nums, int k) {'],
+  /* 9*/  ['        this.k = k;'],
+  /*10*/  ['        lo = new PriorityQueue<>(Collections.reverseOrder());'],
+  /*11*/  ['        hi = new PriorityQueue<>();'],
+  /*12*/  ['        lazyDel = new HashMap<>();'],
+  /*13*/  ['        loSize = 0; hiSize = 0;'],
+  /*14*/  [''],
+  /*15*/  ['        for (int i = 0; i < k; i++) add(nums[i]);'],
+  /*16*/  ['        double[] ans = new double[nums.length - k + 1];'],
+  /*17*/  ['        ans[0] = median();'],
+  /*18*/  ['        for (int i = k; i < nums.length; i++) {'],
+  /*19*/  ['            add(nums[i]);'],
+  /*20*/  ['            remove(nums[i - k]);'],
+  /*21*/  ['            ans[i - k + 1] = median();'],
+  /*22*/  ['        }'],
+  /*23*/  ['        return ans;'],
+  /*24*/  ['    }'],
+  /*25*/  [''],
+  /*26*/  ['    private void add(int num) {'],
+  /*27*/  ['        if (lo.isEmpty() || num <= lo.peek()) {'],
+  /*28*/  ['            lo.offer(num); loSize++;'],
+  /*29*/  ['        } else {'],
+  /*30*/  ['            hi.offer(num); hiSize++;'],
+  /*31*/  ['        }'],
+  /*32*/  ['        rebalance();'],
+  /*33*/  ['    }'],
+  /*34*/  [''],
+  /*35*/  ['    private void remove(int num) {'],
+  /*36*/  ['        lazyDel.merge(num, 1, Integer::sum);'],
+  /*37*/  ['        if (num <= lo.peek()) {'],
+  /*38*/  ['            loSize--;'],
+  /*39*/  ['            if (num == lo.peek()) prune(lo);'],
+  /*40*/  ['        } else {'],
+  /*41*/  ['            hiSize--;'],
+  /*42*/  ['            if (num == hi.peek()) prune(hi);'],
+  /*43*/  ['        }'],
+  /*44*/  ['        rebalance();'],
+  /*45*/  ['    }'],
+  /*46*/  [''],
+  /*47*/  ['    private void rebalance() {'],
+  /*48*/  ['        if (loSize > hiSize + 1) {'],
+  /*49*/  ['            hi.offer(lo.poll()); loSize--; hiSize++;'],
+  /*50*/  ['            prune(lo);'],
+  /*51*/  ['        } else if (loSize < hiSize) {'],
+  /*52*/  ['            lo.offer(hi.poll()); loSize++; hiSize--;'],
+  /*52*/  ['            prune(hi);'],
+  /*54*/  ['        }'],
+  /*55*/  ['    }'],
+  /*56*/  [''],
+  /*57*/  ['    private void prune(PriorityQueue<Integer> heap) {'],
+  /*58*/  ['        while (!heap.isEmpty() && lazyDel.getOrDefault(heap.peek(), 0) > 0) {'],
+  /*59*/  ['            int top = heap.peek();'],
+  /*60*/  ['            lazyDel.merge(top, -1, Integer::sum);'],
+  /*61*/  ['            if (lazyDel.get(top) == 0) lazyDel.remove(top);'],
+  /*62*/  ['            heap.poll();'],
+  /*63*/  ['        }'],
+  /*64*/  ['    }'],
+  /*65*/  [''],
+  /*66*/  ['    private double median() {'],
+  /*67*/  ['        if (k % 2 == 1) return (double) lo.peek();'],
+  /*68*/  ['        return ((double) lo.peek() + (double) hi.peek()) / 2.0;'],
+  /*69*/  ['    }'],
+  /*70*/  ['}'],
+];
+
+const codeEl = document.getElementById('code');
+CODE.forEach((entry, idx) => {
+  const [text, comment, isComment] = entry;
+  const ln = idx + 1;
+  const span = document.createElement('span');
+  span.className = 'line';
+  span.dataset.line = ln;
+  const num = ln.toString().padStart(2, ' ');
+  if (isComment) {
+    span.innerHTML = `<span class="c">${num}</span>  ${escapeHtml(text)}<span class="c">${escapeHtml(comment)}</span>`;
+  } else {
+    span.innerHTML = `<span class="c">${num}</span>  ${escapeHtml(text || ' ')}`;
+  }
+  codeEl.appendChild(span);
+});
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+// ---------- SIMULATION ----------
+const NUMS = [1, 3, -1, -3, 5, 3, 6, 7];
+const K = 3;
+
+let lo = [], hi = [];                // sorted-desc / sorted-asc arrays (incl. zombies)
+let lazyDel = {};
+let loSize = 0, hiSize = 0;
+let ans = new Array(NUMS.length - K + 1).fill(null);
+let callStack = [];                   // active Java-level call frames
+const steps = [];
+
+function snapshot(opts) {
+  steps.push({
+    lo: lo.slice(),
+    hi: hi.slice(),
+    lazyDel: { ...lazyDel },
+    loSize, hiSize,
+    ans: ans.slice(),
+    callStack: callStack.map(f => ({ ...f })),
+    windowStart: opts.windowStart ?? -1,
+    windowEnd:   opts.windowEnd   ?? -1,
+    incomingIdx: opts.incomingIdx ?? null,
+    outgoingIdx: opts.outgoingIdx ?? null,
+    incoming:    opts.incoming    ?? null,  // {heap:'lo'|'hi', val}
+    outgoing:    opts.outgoing    ?? null,
+    zombieNodes: opts.zombieNodes ?? [],    // list of {heap, idx}
+    justFilledAns: opts.justFilledAns ?? -1,
+    medianVal:   opts.medianVal ?? null,
+    highlight:   opts.highlight ?? [],
+    kind:        opts.kind,
+    title:       opts.title,
+    log:         opts.log,
+  });
+}
+
+function pushMax(v) { lo.push(v); lo.sort((a,b) => b-a); }
+function pushMin(v) { hi.push(v); hi.sort((a,b) => a-b); }
+
+function windowFor(i) {
+  // After add(nums[i]) and before remove, the "current window" is nums[i-k+1 .. i]
+  // For the prefill phase, the window is nums[0..i].
+  if (i < K - 1) return { s: 0, e: i };
+  return { s: i - K + 1, e: i };
+}
+
+function pushFrame(name, locals) {
+  callStack.push({ name, locals });
+}
+function popFrame() {
+  callStack.pop();
+}
+
+function add(num, i) {
+  pushFrame(`add(${num})`, { num });
+  const branchLo = (lo.length === 0 || num <= lo[0]);
+  if (branchLo) {
+    pushMax(num);
+    loSize++;
+    snapshot({
+      kind: 'add-lo',
+      incoming: { heap: 'lo', val: num },
+      incomingIdx: i,
+      windowStart: windowFor(i).s, windowEnd: windowFor(i).e,
+      highlight: [27, 28],
+      title: `add(${num}) → lo`,
+      log: `<span class="ps">add(${num})</span>: <code>${num} ≤ lo.peek()</code> (or lo empty) — push to <span class="hl">maxHeap (lo)</span>. loSize → ${loSize}.`,
+    });
+  } else {
+    pushMin(num);
+    hiSize++;
+    snapshot({
+      kind: 'add-hi',
+      incoming: { heap: 'hi', val: num },
+      incomingIdx: i,
+      windowStart: windowFor(i).s, windowEnd: windowFor(i).e,
+      highlight: [27, 29, 30],
+      title: `add(${num}) → hi`,
+      log: `<span class="ps">add(${num})</span>: <code>${num} &gt; lo.peek()</code> — push to <span class="hl">minHeap (hi)</span>. hiSize → ${hiSize}.`,
+    });
+  }
+  rebalance(i);
+  popFrame();
+}
+
+function remove(num, i) {
+  pushFrame(`remove(${num})`, { num });
+  lazyDel[num] = (lazyDel[num] || 0) + 1;
+  const outIdx = i - K;
+  const inLo = (num <= lo[0]);
+  if (inLo) {
+    loSize--;
+    snapshot({
+      kind: 'remove-lo',
+      outgoing: { heap: 'lo', val: num },
+      outgoingIdx: outIdx,
+      windowStart: windowFor(i).s, windowEnd: windowFor(i).e,
+      zombieNodes: zombieNodesList(),
+      highlight: [36, 37, 38],
+      title: `remove(${num}) — mark lazy (in lo)`,
+      log: `<span class="ps">remove(${num})</span>: mark <code>lazyDel[${num}] = ${lazyDel[num]}</code>. <code>${num} ≤ lo.peek()</code> → it lives in <span class="hl">lo</span>. loSize → ${loSize}.`,
+    });
+    if (num === lo[0]) {
+      prune(lo, 'lo', 39);
+    }
+  } else {
+    hiSize--;
+    snapshot({
+      kind: 'remove-hi',
+      outgoing: { heap: 'hi', val: num },
+      outgoingIdx: outIdx,
+      windowStart: windowFor(i).s, windowEnd: windowFor(i).e,
+      zombieNodes: zombieNodesList(),
+      highlight: [36, 37, 40, 41],
+      title: `remove(${num}) — mark lazy (in hi)`,
+      log: `<span class="ps">remove(${num})</span>: mark <code>lazyDel[${num}] = ${lazyDel[num]}</code>. <code>${num} &gt; lo.peek()</code> → it lives in <span class="hl">hi</span>. hiSize → ${hiSize}.`,
+    });
+    if (num === hi[0]) {
+      prune(hi, 'hi', 42);
+    }
+  }
+  rebalance(i);
+  popFrame();
+}
+
+function rebalance(i) {
+  pushFrame('rebalance()', {});
+  if (loSize > hiSize + 1) {
+    const moved = lo.shift();
+    pushMin(moved);
+    loSize--;
+    hiSize++;
+    snapshot({
+      kind: 'rebalance-lo-hi',
+      outgoing: { heap: 'lo', val: moved },
+      incoming: { heap: 'hi', val: moved },
+      windowStart: windowFor(i).s, windowEnd: windowFor(i).e,
+      zombieNodes: zombieNodesList(),
+      highlight: [48, 49, 50],
+      title: `rebalance: move ${moved} from lo → hi`,
+      log: `<span class="ps">rebalance()</span>: <code>loSize > hiSize + 1</code> → <strong>move ${moved} from lo to hi</strong>. Sizes now (${loSize}, ${hiSize}).`,
+    });
+    prune(lo, 'lo', 50);
+  } else if (loSize < hiSize) {
+    const moved = hi.shift();
+    pushMax(moved);
+    loSize++;
+    hiSize--;
+    snapshot({
+      kind: 'rebalance-hi-lo',
+      outgoing: { heap: 'hi', val: moved },
+      incoming: { heap: 'lo', val: moved },
+      windowStart: windowFor(i).s, windowEnd: windowFor(i).e,
+      zombieNodes: zombieNodesList(),
+      highlight: [51, 52, 53],
+      title: `rebalance: move ${moved} from hi → lo`,
+      log: `<span class="ps">rebalance()</span>: <code>loSize < hiSize</code> → <strong>move ${moved} from hi to lo</strong>. Sizes now (${loSize}, ${hiSize}).`,
+    });
+    prune(hi, 'hi', 53);
+  }
+  popFrame();
+}
+
+function prune(heap, name, callerLine) {
+  pushFrame(`prune(${name})`, { name });
+  while (heap.length > 0 && (lazyDel[heap[0]] || 0) > 0) {
+    const top = heap[0];
+    lazyDel[top]--;
+    if (lazyDel[top] === 0) delete lazyDel[top];
+    heap.shift();
+    snapshot({
+      kind: 'prune',
+      outgoing: { heap: name, val: top },
+      windowStart: -1, windowEnd: -1,  // keep window context from last meaningful step
+      zombieNodes: zombieNodesList(),
+      highlight: [58, 59, 60, 62],
+      title: `prune(${name}): pop zombie ${top}`,
+      log: `<span class="ps">prune(${name})</span>: top is <code>${top}</code> with <code>lazyDel[${top}] > 0</code> → decrement &amp; poll. ${name === 'lo' ? 'lo' : 'hi'} is now clean at the top.`,
+    });
+  }
+  popFrame();
+}
+
+function zombieNodesList() {
+  // Any position in lo/hi whose value is in lazyDel with count > 0
+  // we mark as zombie for the viz. (Fungible: any instance can be the zombie.)
+  const zs = [];
+  // mark at most `lazyDel[v]` instances per value per heap, from the top down
+  const used = {};
+  for (let i = 0; i < lo.length; i++) {
+    const v = lo[i];
+    const cap = lazyDel[v] || 0;
+    used[v] = used[v] || 0;
+    if (used[v] < cap) {
+      zs.push({ heap: 'lo', idx: i });
+      used[v]++;
+    }
+  }
+  // reset used for hi
+  const used2 = { ...used };
+  for (let i = 0; i < hi.length; i++) {
+    const v = hi[i];
+    const cap = lazyDel[v] || 0;
+    used2[v] = used2[v] || 0;
+    if (used2[v] < cap) {
+      zs.push({ heap: 'hi', idx: i });
+      used2[v]++;
+    }
+  }
+  return zs;
+}
+
+function median(i, ansIdx) {
+  pushFrame('median()', {});
+  let m;
+  if (K % 2 === 1) {
+    m = lo[0];
+  } else {
+    m = (lo[0] + hi[0]) / 2;
+  }
+  ans[ansIdx] = m;
+  snapshot({
+    kind: 'median',
+    medianVal: m,
+    justFilledAns: ansIdx,
+    windowStart: windowFor(i).s, windowEnd: windowFor(i).e,
+    highlight: K % 2 === 1 ? [67] : [68],
+    title: `median() → ${m}`,
+    log: `<span class="ps">median()</span>: k is odd → return <code>lo.peek() = ${lo[0]}</code>. ans[${ansIdx}] = <span class="gh">${m}</span>.`,
+  });
+  popFrame();
+}
+
+// Driver
+snapshot({
+  kind: 'init',
+  windowStart: -1, windowEnd: -1,
+  highlight: [10, 11, 12, 13],
+  title: 'Initialize',
+  log: 'Build two empty heaps and an empty <code>lazyDelMap</code>. Click Next to start the prefill loop.',
+});
+
+// Prefill: first k elements
+for (let i = 0; i < K; i++) {
+  add(NUMS[i], i);
+}
+// First median (window is the first k elements)
+median(K - 1, 0);
+
+// Slide
+for (let i = K; i < NUMS.length; i++) {
+  add(NUMS[i], i);
+  remove(NUMS[i - K], i);
+  median(i, i - K + 1);
+}
+
+snapshot({
+  kind: 'done',
+  windowStart: NUMS.length - K, windowEnd: NUMS.length - 1,
+  highlight: [23],
+  title: 'Done',
+  log: `All ${ans.length} windows processed. Final <code>ans = [${ans.join(', ')}]</code>.`,
+});
+
+// ---------- RENDER ----------
+const SVGNS = "http://www.w3.org/2000/svg";
+const heapsSvg = document.getElementById('heaps');
+const streamEl = document.getElementById('stream');
+const stackEl  = document.getElementById('stack');
+const lazydelEl = document.getElementById('lazydel');
+const ansEl    = document.getElementById('ans');
+const logEl    = document.getElementById('log');
+const counterEl = document.getElementById('counter');
+const loSizeV  = document.getElementById('loSizeV');
+const hiSizeV  = document.getElementById('hiSizeV');
+const medV     = document.getElementById('medV');
+
+// Stream chips
+NUMS.forEach((v, i) => {
+  const chip = document.createElement('span');
+  chip.className = 'num-chip';
+  chip.dataset.idx = i;
+  chip.textContent = v;
+  streamEl.appendChild(chip);
+});
+
+// Heap positions
+const MAX_POS = [
+  [175, 55], [95, 135], [255, 135],
+  [55, 215], [135, 215], [215, 215], [295, 215],
+];
+const MIN_POS = [
+  [525, 55], [445, 135], [605, 135],
+  [405, 215], [485, 215], [565, 215], [645, 215],
+];
+const NODE_R = 21;
+
+function drawHeaps(step) {
+  while (heapsSvg.firstChild) heapsSvg.removeChild(heapsSvg.firstChild);
+
+  // Labels
+  const l1 = document.createElementNS(SVGNS, 'text');
+  l1.setAttribute('x', 175); l1.setAttribute('y', 22);
+  l1.setAttribute('class', 'heap-label'); l1.setAttribute('text-anchor', 'middle');
+  l1.textContent = 'maxHeap · lo (lower half)';
+  heapsSvg.appendChild(l1);
+
+  const l2 = document.createElementNS(SVGNS, 'text');
+  l2.setAttribute('x', 525); l2.setAttribute('y', 22);
+  l2.setAttribute('class', 'heap-label'); l2.setAttribute('text-anchor', 'middle');
+  l2.textContent = 'minHeap · hi (upper half)';
+  heapsSvg.appendChild(l2);
+
+  // Divider
+  const dv = document.createElementNS(SVGNS, 'line');
+  dv.setAttribute('x1', 350); dv.setAttribute('y1', 35);
+  dv.setAttribute('x2', 350); dv.setAttribute('y2', 280);
+  dv.setAttribute('class', 'divider-line');
+  heapsSvg.appendChild(dv);
+
+  const dvl = document.createElementNS(SVGNS, 'text');
+  dvl.setAttribute('x', 350); dvl.setAttribute('y', 296);
+  dvl.setAttribute('class', 'median-marker');
+  dvl.textContent = 'median line';
+  heapsSvg.appendChild(dvl);
+
+  drawEdges(MAX_POS, step.lo.length);
+  drawEdges(MIN_POS, step.hi.length);
+
+  const zombLo = new Set(step.zombieNodes.filter(z => z.heap === 'lo').map(z => z.idx));
+  const zombHi = new Set(step.zombieNodes.filter(z => z.heap === 'hi').map(z => z.idx));
+
+  step.lo.forEach((v, i) => {
+    let extra = null;
+    if (step.outgoing && step.outgoing.heap === 'lo' && step.outgoing.val === v && i === 0) extra = 'outgoing';
+    if (step.incoming && step.incoming.heap === 'lo' && step.incoming.val === v) extra = 'incoming';
+    if (!extra && zombLo.has(i)) extra = 'zombie';
+    drawNode(MAX_POS, i, v, 'max', extra);
+  });
+  step.hi.forEach((v, i) => {
+    let extra = null;
+    if (step.outgoing && step.outgoing.heap === 'hi' && step.outgoing.val === v && i === 0) extra = 'outgoing';
+    if (step.incoming && step.incoming.heap === 'hi' && step.incoming.val === v) extra = 'incoming';
+    if (!extra && zombHi.has(i)) extra = 'zombie';
+    drawNode(MIN_POS, i, v, 'min', extra);
+  });
+}
+
+function drawEdges(positions, nodeCount) {
+  for (let i = 0; i < nodeCount; i++) {
+    for (const c of [2*i + 1, 2*i + 2]) {
+      if (c >= nodeCount || c >= positions.length) continue;
+      const [px, py] = positions[i];
+      const [cx, cy] = positions[c];
+      const line = document.createElementNS(SVGNS, 'line');
+      line.setAttribute('x1', px); line.setAttribute('y1', py + NODE_R - 2);
+      line.setAttribute('x2', cx); line.setAttribute('y2', cy - NODE_R + 2);
+      line.setAttribute('class', 'tree-edge');
+      heapsSvg.appendChild(line);
+    }
+  }
+}
+
+function drawNode(positions, idx, val, heapKind, extra) {
+  const [cx, cy] = positions[idx] || [350, 260];
+  const g = document.createElementNS(SVGNS, 'g');
+  const cls = ['heap-node', heapKind];
+  if (idx === 0 && !extra) cls.push('root');
+  if (extra) cls.push(extra);
+  g.setAttribute('class', cls.join(' '));
+  g.setAttribute('transform', `translate(${cx},${cy})`);
+
+  const circle = document.createElementNS(SVGNS, 'circle');
+  circle.setAttribute('r', NODE_R);
+  g.appendChild(circle);
+
+  const text = document.createElementNS(SVGNS, 'text');
+  text.textContent = val;
+  g.appendChild(text);
+
+  heapsSvg.appendChild(g);
+}
+
+function renderStream(step) {
+  Array.from(streamEl.children).forEach((chip, idx) => {
+    chip.classList.remove('window', 'incoming', 'outgoing', 'consumed');
+    if (step.windowStart >= 0 && idx >= step.windowStart && idx <= step.windowEnd) {
+      chip.classList.add('window');
+    } else if (step.windowStart >= 0 && idx < step.windowStart) {
+      chip.classList.add('consumed');
+    }
+    if (step.incomingIdx === idx) chip.classList.add('incoming');
+    if (step.outgoingIdx === idx) chip.classList.add('outgoing');
+  });
+}
+
+function renderStack(step) {
+  stackEl.innerHTML = '';
+  if (step.callStack.length === 0) {
+    const div = document.createElement('div');
+    div.className = 'empty-frame';
+    div.textContent = '(stack empty — in driver)';
+    stackEl.appendChild(div);
+    return;
+  }
+  step.callStack.forEach((fr, i) => {
+    const el = document.createElement('div');
+    el.className = 'frame' + (i === step.callStack.length - 1 ? ' active' : '');
+    const head = document.createElement('div');
+    head.className = 'fn-head';
+    head.textContent = fr.name;
+    el.appendChild(head);
+    stackEl.appendChild(el);
+  });
+}
+
+function renderLazyDel(step) {
+  lazydelEl.innerHTML = '';
+  const keys = Object.keys(step.lazyDel);
+  if (keys.length === 0) {
+    const div = document.createElement('div');
+    div.className = 'lazydel-empty';
+    div.textContent = '(empty)';
+    lazydelEl.appendChild(div);
+    return;
+  }
+  keys.forEach(k => {
+    const e = document.createElement('span');
+    e.className = 'lazydel-entry';
+    e.textContent = `${k}:${step.lazyDel[k]}`;
+    lazydelEl.appendChild(e);
+  });
+}
+
+function renderAns(step) {
+  ansEl.innerHTML = '';
+  step.ans.forEach((v, i) => {
+    const cell = document.createElement('span');
+    cell.className = 'ans-cell';
+    if (v !== null) cell.classList.add('filled');
+    if (i === step.justFilledAns) cell.classList.add('just');
+    cell.textContent = v === null ? '·' : v;
+    ansEl.appendChild(cell);
+  });
+}
+
+function renderStep(i) {
+  const s = steps[i];
+  drawHeaps(s);
+  renderStream(s);
+  renderStack(s);
+  renderLazyDel(s);
+  renderAns(s);
+
+  loSizeV.textContent = s.loSize;
+  hiSizeV.textContent = s.hiSize;
+  if (s.medianVal != null) medV.textContent = s.medianVal;
+  else if (s.loSize + s.hiSize === K) medV.textContent = (K % 2 === 1) ? s.lo[0] : (s.lo[0] + s.hi[0]) / 2;
+  else medV.textContent = '—';
+
+  // Code highlight
+  document.querySelectorAll('pre.code .line').forEach(el => el.classList.remove('active'));
+  (s.highlight || []).forEach(ln => {
+    const el = document.querySelector(`pre.code .line[data-line="${ln}"]`);
+    if (el) el.classList.add('active');
+  });
+
+  logEl.innerHTML = s.log || s.title || '';
+  counterEl.textContent = `step ${i} / ${steps.length - 1}`;
+}
+
+// ---------- CONTROLS ----------
+let current = 0;
+let playing = false;
+let playTimer = null;
+const speedSel = document.getElementById('speed');
+
+const prevBtn = document.getElementById('prev');
+const nextBtn = document.getElementById('next');
+const playBtn = document.getElementById('play');
+const resetBtn = document.getElementById('reset');
+
+function go(i) {
+  current = Math.max(0, Math.min(steps.length - 1, i));
+  renderStep(current);
+  updateButtons();
+}
+function updateButtons() {
+  prevBtn.disabled = current === 0;
+  nextBtn.disabled = current === steps.length - 1;
+}
+function play() {
+  if (current === steps.length - 1) go(0);
+  playing = true;
+  playBtn.textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (current >= steps.length - 1) { pause(); return; }
+    go(current + 1);
+  }, parseInt(speedSel.value, 10));
+}
+function pause() {
+  playing = false;
+  playBtn.textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+
+prevBtn.addEventListener('click', () => { pause(); go(current - 1); });
+nextBtn.addEventListener('click', () => { pause(); go(current + 1); });
+playBtn.addEventListener('click', () => { playing ? pause() : play(); });
+resetBtn.addEventListener('click', () => { pause(); go(0); });
+speedSel.addEventListener('change', () => {
+  if (playing) { pause(); play(); }
+});
+
+renderStep(0);
+updateButtons();
+</script>
+</body>
+</html>
