@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 2054 · Two Best Non-Overlapping Events · Min-Heap + Running Max</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657; --yellow: #d29922; --purple: #bc8cff; --cyan: #39d2c7;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.55rem 0.9rem; gap: 0.45rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.0rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.75rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.75rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 8px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-line { background: rgba(210,153,34,0.15); border-color: var(--yellow); }
+  .legend .sw-pending { background: rgba(255,255,255,0.05); border-color: var(--fg-muted); }
+  .legend .sw-curr { background: rgba(255,166,87,0.3); border-color: var(--orange); }
+  .legend .sw-inheap { background: rgba(188,140,255,0.22); border-color: var(--purple); }
+  .legend .sw-drained { background: rgba(63,185,80,0.22); border-color: var(--green); }
+  main.stage { display: grid; grid-template-columns: 0.95fr 1.35fr 0.85fr; gap: 0.55rem; min-height: 0; }
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.5rem 0.65rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.3rem; font-size: 0.7rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.66rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .k { color: var(--accent); } pre.code .f { color: var(--purple); }
+  pre.code .s { color: var(--green); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px; transition: all 0.25s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); }
+
+  .mid { display: flex; flex-direction: column; gap: 0.6rem; justify-content: center; flex: 1; padding: 0.3rem; min-height: 0; }
+  .timeline { position: relative; background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.8rem; }
+  .tl-label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; display: flex; justify-content: space-between; align-items: center; }
+  .axis { position: relative; height: 22px; margin: 0.2rem 0 0.3rem; }
+  .axis-line { position: absolute; left: 0; right: 0; top: 11px; height: 1px; background: var(--border); }
+  .axis .tick { position: absolute; top: 7px; width: 1px; height: 8px; background: var(--fg-muted); }
+  .axis .label { position: absolute; top: 13px; font-family: monospace; font-size: 0.55rem;
+    color: var(--fg-muted); transform: translateX(-50%); }
+  .rows { position: relative; min-height: 20px; }
+  .row { position: relative; height: 24px; margin-bottom: 4px; }
+  .bar { position: absolute; top: 4px; height: 16px; border-radius: 3px; border: 1.5px solid; transition: all 0.4s;
+    display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.6rem; color: var(--fg); }
+  .bar.pending { background: rgba(255,255,255,0.04); border-color: var(--fg-muted); opacity: 0.6; }
+  .bar.curr { background: rgba(255,166,87,0.28); border-color: var(--orange); font-weight: 700; transform: translateY(-1px); box-shadow: 0 0 8px rgba(255,166,87,0.3); }
+  .bar.inheap { background: rgba(188,140,255,0.2); border-color: var(--purple); }
+  .bar.drained { background: rgba(63,185,80,0.22); border-color: var(--green); }
+
+  .heap-view { display: flex; gap: 6px; align-items: center; min-height: 60px; justify-content: center; flex-wrap: wrap; padding: 0.3rem 0; }
+  .heap-item { padding: 0.4rem 0.55rem; background: var(--bg); border: 1.5px solid var(--purple); border-radius: 5px;
+    display: flex; flex-direction: column; align-items: center; font-family: monospace; font-size: 0.72rem;
+    transition: all 0.3s; min-width: 68px; }
+  .heap-item .end { color: var(--red); font-size: 0.6rem; }
+  .heap-item .val { color: var(--purple); font-size: 0.9rem; font-weight: 700; }
+  .heap-item.top { box-shadow: 0 0 10px rgba(188,140,255,0.5); background: rgba(188,140,255,0.15); border-color: var(--yellow); }
+  .heap-item.popped { border-color: var(--green); background: rgba(63,185,80,0.18); opacity: 0.6; }
+  .heap-item.pushed { border-color: var(--green); background: rgba(63,185,80,0.14); transform: scale(1.08); }
+  .heap-empty { color: var(--fg-muted); font-style: italic; font-size: 0.72rem; }
+
+  .state-card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px;
+    padding: 0.5rem 0.7rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .state-card .grp { display: flex; flex-direction: column; gap: 2px; }
+  .state-card .lbl { font-size: 0.55rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .state-card .val { font-family: monospace; font-size: 0.85rem; }
+  .state-card .val .g { color: var(--green); }
+  .state-card .val .o { color: var(--orange); }
+  .state-card .val .p { color: var(--purple); }
+  .state-card .val .y { color: var(--yellow); font-weight: 700; }
+
+  .right { display: flex; flex-direction: column; gap: 0.5rem; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .card { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.45rem 0.55rem; text-align: center; }
+  .card .label { font-size: 0.55rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; }
+  .card .val { font-family: monospace; font-size: 0.95rem; margin-top: 2px; }
+  .card .val.big { font-size: 1.2rem; color: var(--green); }
+  .output { flex: 1; overflow-y: auto; background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.6rem; }
+  .output .lbl { font-size: 0.58rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.3rem; }
+  .output .out-list { display: flex; flex-direction: column; gap: 4px; }
+  .out-item { padding: 0.4rem 0.55rem; background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    font-family: monospace; font-size: 0.75rem; transition: all 0.3s; }
+  .out-item.curr { border-color: var(--orange); background: rgba(255,166,87,0.1); }
+  .out-item.winner { border-color: var(--green); background: rgba(63,185,80,0.14); font-weight: 700; }
+  .out-item.fresh { transform: scale(1.03); }
+
+  footer.bottombar { display: grid; grid-template-columns: 1fr auto; gap: 0.55rem; align-items: center; }
+  .log { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.45rem 0.7rem; font-family: monospace; font-size: 0.74rem; min-height: 2.2rem; display: flex; align-items: center; }
+  .log .hl { color: var(--orange); } .log .gh { color: var(--green); }
+  .log .nl { color: var(--red); } .log .ps { color: var(--accent); } .log .p { color: var(--purple); }
+  .controls { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+  .controls button { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.32rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.73rem; font-family: inherit; }
+  .controls .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .speed { color: var(--fg-dim); font-size: 0.68rem; }
+  .speed select { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); padding: 0.18rem; font-size: 0.7rem; }
+  .step-count { color: var(--fg-dim); font-family: monospace; font-size: 0.7rem; margin-left: 0.4rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 2054 · Two Best Non-Overlapping Events · Min-Heap by End + Running Max</h1>
+    <div class="sub">events = <code>[[1,3,2],[4,5,2],[2,4,3]]</code> · sort by start, pop end &lt; curr.start, track maxEndedValue</div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-line"></span> code line</span>
+    <span class="chip"><span class="swatch sw-pending"></span> pending</span>
+    <span class="chip"><span class="swatch sw-curr"></span> curr</span>
+    <span class="chip"><span class="swatch sw-inheap"></span> in heap</span>
+    <span class="chip"><span class="swatch sw-drained"></span> drained (compatible)</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public</span> <span class="k">int</span> <span class="f">maxTwoEvents</span>(<span class="k">int</span>[][] events) {</span>
+<span class="line" id="l-sort">    Arrays.sort(events, (a, b) -&gt; Integer.compare(a[0], b[0]));</span>
+<span class="line" id="l-heap">    PriorityQueue&lt;<span class="k">int</span>[]&gt; heap = <span class="k">new</span> PriorityQueue&lt;&gt;((a, b) -&gt; Integer.compare(a[0], b[0]));</span>
+<span class="line" id="l-init">    <span class="k">int</span> maxEndedValue = 0, ans = 0;</span>
+<span class="line" id="l-for">    <span class="k">for</span> (<span class="k">int</span>[] e : events) {</span>
+<span class="line" id="l-vars">        <span class="k">int</span> start = e[0], end = e[1], value = e[2];</span>
+<span class="line" id="l-while">        <span class="k">while</span> (!heap.isEmpty() &amp;&amp; heap.peek()[0] &lt; start) {</span>
+<span class="line" id="l-pop">            maxEndedValue = Math.max(maxEndedValue, heap.poll()[1]);</span>
+<span class="line">        }</span>
+<span class="line" id="l-update">        ans = Math.max(ans, value + maxEndedValue);</span>
+<span class="line" id="l-push">        heap.offer(<span class="k">new</span> <span class="k">int</span>[]{end, value});</span>
+<span class="line">    }</span>
+<span class="line" id="l-ret">    <span class="k">return</span> ans;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Events · heap · running max</h2>
+    <div class="mid">
+      <div class="timeline">
+        <div class="tl-label"><span>EVENTS (sorted by start) · value shown</span></div>
+        <div class="axis" data-role="axis"></div>
+        <div class="rows" data-role="rows"></div>
+      </div>
+      <div class="timeline">
+        <div class="tl-label"><span>MIN-HEAP (by end time, carrying value)</span><span data-role="heap-size">size = 0</span></div>
+        <div class="heap-view" data-role="heap-view">
+          <div class="heap-empty">(empty)</div>
+        </div>
+      </div>
+      <div class="state-card">
+        <div class="grp"><span class="lbl">curr</span><span class="val"><span class="o" data-role="v-curr">—</span></span></div>
+        <div class="grp"><span class="lbl">maxEndedValue</span><span class="val"><span class="g" data-role="v-mev">0</span></span></div>
+        <div class="grp"><span class="lbl">cand = val + mev</span><span class="val"><span class="p" data-role="v-cand">—</span></span></div>
+        <div class="grp"><span class="lbl">ans</span><span class="val"><span class="y" data-role="v-ans">0</span></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>State &amp; decisions</h2>
+    <div class="cards">
+      <div class="card"><div class="label">i</div><div class="val" data-role="v-i">—</div></div>
+      <div class="card"><div class="label">ans</div><div class="val big" data-role="v-ans-big">0</div></div>
+    </div>
+    <div class="output">
+      <div class="lbl">per-event evaluation</div>
+      <div class="out-list" data-role="out"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click Play or Next to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+const RAW = [[1,3,2],[4,5,2],[2,4,3]];
+const SORTED = RAW.slice().sort((a, b) => a[0] - b[0]);
+const N = SORTED.length;
+
+const AX_MIN = 0, AX_MAX = 6;
+function pct(x) { return ((x - AX_MIN) / (AX_MAX - AX_MIN)) * 100; }
+
+const frames = [];
+// state tracked per SORTED index: 'pending' | 'curr' | 'inheap' | 'drained'
+let stateArr = new Array(N).fill('pending');
+let heap = [];     // {end, value, idx}
+let maxEndedValue = 0;
+let ans = 0;
+let currIdx = -1;
+let candidate = null;
+let evaluations = []; // per sorted idx: {value, mev, cand} filled when evaluated
+
+function heapOffer(end, value, idx) {
+  heap.push({end, value, idx});
+  heap.sort((a, b) => a.end - b.end);
+}
+function heapPoll() {
+  return heap.shift();
+}
+
+function snap(log, codeLine = null) {
+  frames.push({
+    stateArr: stateArr.slice(),
+    heap: heap.map(h => ({...h})),
+    maxEndedValue, ans, currIdx, candidate,
+    evaluations: evaluations.map(e => e ? {...e} : null),
+    log, codeLine,
+  });
+}
+
+snap(`Initial state. events = ${JSON.stringify(RAW)}. Sort by start.`, "l-sort");
+snap(`After sort: ${JSON.stringify(SORTED)}.`, "l-sort");
+snap(`<span class="gh">maxEndedValue = 0, ans = 0, heap = []</span>.`, "l-init");
+
+for (let k = 0; k < N; k++) {
+  currIdx = k;
+  const e = SORTED[k];
+  stateArr[k] = 'curr';
+  candidate = null;
+  snap(`<span class="hl">iter ${k}</span>, event = [start=${e[0]}, end=${e[1]}, val=${e[2]}].`, "l-for");
+
+  // drain
+  while (heap.length && heap[0].end < e[0]) {
+    const popped = heapPoll();
+    stateArr[popped.idx] = 'drained';
+    const prev = maxEndedValue;
+    maxEndedValue = Math.max(maxEndedValue, popped.value);
+    snap(`Drain: heap.peek().end = ${popped.end} &lt; curr.start = ${e[0]} → <span class="gh">pop (end=${popped.end}, val=${popped.value})</span>. maxEndedValue = max(${prev}, ${popped.value}) = ${maxEndedValue}.`, "l-pop");
+  }
+  if (heap.length) {
+    snap(`Drain check: heap.peek().end = ${heap[0].end} ≥ ${e[0]} → stop draining.`, "l-while");
+  } else {
+    snap(`Drain check: heap empty. Done draining.`, "l-while");
+  }
+
+  // update
+  candidate = e[2] + maxEndedValue;
+  const prev = ans;
+  ans = Math.max(ans, candidate);
+  evaluations[k] = {value: e[2], mev: maxEndedValue, cand: candidate};
+  if (ans > prev) {
+    snap(`cand = value + maxEndedValue = ${e[2]} + ${maxEndedValue} = <span class="p">${candidate}</span>. <span class="gh">ans = max(${prev}, ${candidate}) = ${ans}</span>.`, "l-update");
+  } else {
+    snap(`cand = ${e[2]} + ${maxEndedValue} = <span class="p">${candidate}</span>. ans stays ${ans}.`, "l-update");
+  }
+
+  // push
+  heapOffer(e[1], e[2], k);
+  stateArr[k] = 'inheap';
+  snap(`<span class="gh">heap.offer((end=${e[1]}, val=${e[2]}))</span>. heap size = ${heap.length}.`, "l-push");
+  candidate = null;
+}
+
+currIdx = -1;
+snap(`<span class="gh">Done.</span> return ans = <span class="gh">${ans}</span>.`, "l-ret");
+
+// ====== Renderers ======
+function renderAxis(el) {
+  el.innerHTML = '';
+  const line = document.createElement('div'); line.className = 'axis-line';
+  el.appendChild(line);
+  for (let v = 0; v <= 6; v++) {
+    const t = document.createElement('div'); t.className = 'tick';
+    t.style.left = pct(v) + '%';
+    el.appendChild(t);
+    const l = document.createElement('div'); l.className = 'label';
+    l.style.left = pct(v) + '%';
+    l.textContent = v;
+    el.appendChild(l);
+  }
+}
+
+function renderBar(row, interval, cls, labelText) {
+  const bar = document.createElement('div');
+  bar.className = 'bar ' + cls;
+  bar.style.left = pct(interval[0]) + '%';
+  bar.style.width = Math.max(pct(interval[1]) - pct(interval[0]), 4) + '%';
+  bar.textContent = labelText;
+  row.appendChild(bar);
+}
+
+function renderAll(f) {
+  const rows = document.querySelector('[data-role="rows"]');
+  rows.innerHTML = '';
+  SORTED.forEach((e, idx) => {
+    const r = document.createElement('div'); r.className = 'row';
+    let cls = f.stateArr[idx];
+    if (idx === f.currIdx) cls = 'curr';
+    renderBar(r, [e[0], e[1]], cls, `v=${e[2]}`);
+    rows.appendChild(r);
+  });
+
+  const hv = document.querySelector('[data-role="heap-view"]');
+  hv.innerHTML = '';
+  if (f.heap.length === 0) {
+    const em = document.createElement('div'); em.className = 'heap-empty'; em.textContent = '(empty)';
+    hv.appendChild(em);
+  } else {
+    f.heap.forEach((h, pos) => {
+      const it = document.createElement('div'); it.className = 'heap-item' + (pos === 0 ? ' top' : '');
+      it.innerHTML = `<span class="end">end=${h.end}</span><span class="val">val=${h.value}</span>`;
+      hv.appendChild(it);
+    });
+  }
+
+  // state card
+  const vCurr = document.querySelector('[data-role="v-curr"]');
+  if (f.currIdx >= 0) {
+    const e = SORTED[f.currIdx];
+    vCurr.textContent = `[${e[0]}, ${e[1]}, v=${e[2]}]`;
+  } else { vCurr.textContent = '—'; }
+  document.querySelector('[data-role="v-mev"]').textContent = f.maxEndedValue;
+  document.querySelector('[data-role="v-cand"]').textContent = f.candidate !== null ? f.candidate : '—';
+  document.querySelector('[data-role="v-ans"]').textContent = f.ans;
+  document.querySelector('[data-role="v-ans-big"]').textContent = f.ans;
+  document.querySelector('[data-role="v-i"]').textContent = f.currIdx >= 0 ? f.currIdx : '—';
+  document.querySelector('[data-role="heap-size"]').textContent = `size = ${f.heap.length}`;
+
+  // out list
+  const out = document.querySelector('[data-role="out"]');
+  out.innerHTML = '';
+  SORTED.forEach((e, idx) => {
+    const it = document.createElement('div'); it.className = 'out-item';
+    if (idx === f.currIdx) it.classList.add('curr');
+    const ev = f.evaluations[idx];
+    if (ev) {
+      if (ev.cand === f.ans && f.ans > 0) it.classList.add('winner');
+      it.innerHTML = `<b>i=${idx}</b> [${e[0]},${e[1]},v=${e[2]}] · cand = ${ev.value} + ${ev.mev} = ${ev.cand}`;
+    } else {
+      it.innerHTML = `<b>i=${idx}</b> [${e[0]},${e[1]},v=${e[2]}] · pending`;
+    }
+    out.appendChild(it);
+  });
+}
+
+function highlightCode(id) {
+  document.querySelectorAll('pre.code .line.active').forEach(el => el.classList.remove('active'));
+  if (id) { document.getElementById(id)?.classList.add('active'); }
+}
+
+class Engine {
+  constructor() {
+    this.i = 0; this.playing = false; this.interval = null;
+    this.speed = parseInt(document.querySelector('[data-act="speed"]').value, 10);
+    document.querySelector('[data-act="next"]').onclick = () => this.step(1);
+    document.querySelector('[data-act="prev"]').onclick = () => this.step(-1);
+    document.querySelector('[data-act="reset"]').onclick = () => { this.pause(); this.i = 0; this.render(); };
+    this.playBtn = document.querySelector('[data-act="play"]');
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+      this.speed = parseInt(e.target.value, 10);
+      if (this.playing) { this.pause(); this.play(); }
+    });
+    this.counter = document.querySelector('[data-role="counter"]');
+    renderAxis(document.querySelector('[data-role="axis"]'));
+    this.render();
+  }
+  step(d) { const n = this.i + d; if (n < 0 || n >= frames.length) { return; } this.i = n; this.render(); }
+  play() {
+    if (this.i >= frames.length - 1) { this.i = 0; }
+    this.playing = true; this.playBtn.textContent = '❚❚ Pause';
+    this.interval = setInterval(() => {
+      if (this.i >= frames.length - 1) { this.pause(); return; }
+      this.i++; this.render();
+    }, this.speed);
+  }
+  pause() { this.playing = false; this.playBtn.textContent = '▶ Play';
+    if (this.interval) { clearInterval(this.interval); this.interval = null; } }
+  render() {
+    const f = frames[this.i];
+    renderAll(f);
+    document.querySelector('[data-role="log"]').innerHTML = f.log;
+    highlightCode(f.codeLine);
+    this.counter.textContent = `step ${this.i} / ${frames.length - 1}`;
+  }
+}
+window.addEventListener('load', () => { new Engine(); });
+</script>
+</body>
+</html>
