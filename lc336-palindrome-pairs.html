@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 336 — Palindrome Pairs</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f172a; color: #e2e8f0; height: 100vh; overflow: hidden; }
+  h1 { font-size: 14px; margin: 0 0 6px 0; color: #38bdf8; }
+  .wrap { display: grid; grid-template-columns: 440px 1fr 360px; gap: 8px; height: calc(100vh - 32px); }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 8px; overflow: hidden; display: flex; flex-direction: column; }
+  pre.code { background: #0b1220; border-radius: 4px; padding: 8px; margin: 0; font-size: 9.5px; line-height: 1.35; overflow: auto; flex: 1; font-family: "SF Mono", Menlo, monospace; }
+  .line { display: block; padding: 0 4px; border-left: 2px solid transparent; }
+  .line.hl { background: #1e3a5f; border-left-color: #38bdf8; }
+  .banner { padding: 5px 8px; border-radius: 4px; background: #0b1220; margin-bottom: 6px; font-size: 11px; font-weight: 600; }
+  .banner .ph { display: inline-block; padding: 2px 7px; border-radius: 3px; margin-right: 6px; font-size: 10px; }
+  .ph.BUILD { background: #7c3aed; color: #fff; }
+  .ph.INSERT { background: #a78bfa; color: #000; }
+  .ph.PALADD { background: #eab308; color: #000; }
+  .ph.QUERY { background: #0ea5e9; color: #000; }
+  .ph.WALK { background: #f59e0b; color: #000; }
+  .ph.TERM { background: #22c55e; color: #000; }
+  .ph.PALCHECK { background: #ec4899; color: #fff; }
+  .ph.PAIR { background: #22c55e; color: #000; font-weight: 700; }
+  .ph.FAIL { background: #ef4444; color: #fff; }
+  .ph.DONE { background: #10b981; color: #000; }
+
+  .strip { display: flex; gap: 5px; margin-bottom: 6px; flex-wrap: wrap; }
+  .word-pill { padding: 3px 7px; background: #334155; border-radius: 4px; font-size: 10px; font-family: "SF Mono", monospace; color: #cbd5e1; border: 1px solid #475569; }
+  .word-pill .num { color: #64748b; margin-right: 4px; }
+  .word-pill.inserting { background: #7c3aed; color: #fff; border-color: #a78bfa; }
+  .word-pill.inserted { background: #475569; color: #94a3b8; }
+  .word-pill.querying { background: #f59e0b; color: #000; border-color: #fde047; font-weight: 700; }
+  .word-pill.queried { background: #0ea5e9; color: #000; }
+  .word-pill.paired { background: #22c55e; color: #000; font-weight: 700; border-color: #86efac; }
+
+  .char-row { background: #0b1220; border-radius: 4px; padding: 7px; margin-bottom: 6px; }
+  .char-label { color: #64748b; font-size: 9px; margin-bottom: 3px; }
+  .chars { display: flex; gap: 2px; flex-wrap: wrap; }
+  .char-box {
+    width: 24px; height: 24px;
+    display: flex; align-items: center; justify-content: center;
+    background: #334155; border: 1px solid #475569; border-radius: 3px;
+    font-family: "SF Mono", monospace; font-size: 12px; font-weight: 700;
+    position: relative;
+  }
+  .char-box .idx { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); font-size: 7px; color: #64748b; }
+  .char-box.cursor { background: #f59e0b; color: #000; border-color: #fde047; }
+  .char-box.inserted { background: #a78bfa; color: #000; }
+  .char-box.palrange { background: #ec4899; color: #fff; border-color: #f9a8d4; }
+  .char-box.palrange-ok { background: #22c55e; color: #000; }
+  .char-box.palrange-no { background: #ef4444; color: #fff; }
+  .char-box.consumed { background: #0ea5e9; color: #000; }
+
+  svg { width: 100%; flex: 1; background: #0b1220; border-radius: 4px; }
+  .node-circ { fill: #334155; stroke: #64748b; stroke-width: 1.2; }
+  .node-circ.cursor { fill: #f59e0b; stroke: #fde047; }
+  .node-circ.on-path { fill: #0ea5e9; stroke: #7dd3fc; }
+  .node-circ.just-created { fill: #a78bfa; stroke: #c4b5fd; }
+  .node-circ.wordIdx { stroke: #22c55e; stroke-width: 2.5; }
+  .node-circ.has-palBelow { stroke-dasharray: 2 2; stroke: #eab308; stroke-width: 2; }
+  .node-circ.has-palBelow.wordIdx { stroke: #22c55e; }
+  .node-label { fill: #e2e8f0; font-family: "SF Mono", monospace; font-size: 10px; text-anchor: middle; dominant-baseline: central; font-weight: 700; }
+  .node-meta { fill: #fde047; font-family: "SF Mono", monospace; font-size: 8px; text-anchor: middle; dominant-baseline: central; }
+  .node-meta.pal { fill: #eab308; }
+  .edge { stroke: #64748b; stroke-width: 1.2; fill: none; }
+  .edge.active { stroke: #f59e0b; stroke-width: 2; }
+
+  .state { background: #0b1220; border-radius: 4px; padding: 5px 8px; margin-bottom: 5px; font-size: 10px; }
+  .state .lbl { color: #94a3b8; }
+  .state .val { color: #fde047; font-family: "SF Mono", monospace; font-weight: 600; margin-left: 5px; }
+  .state .val.ok { color: #22c55e; }
+
+  .pairs-panel { background: #0b1220; border-radius: 4px; padding: 5px 7px; margin-bottom: 5px; max-height: 120px; overflow: auto; font-size: 10px; font-family: "SF Mono", monospace; }
+  .pair-entry { padding: 2px 4px; margin: 2px 0; background: #164e63; border-radius: 3px; color: #22c55e; }
+  .pair-entry.new { outline: 2px solid #fde047; }
+
+  .log { flex: 1; overflow: auto; background: #0b1220; border-radius: 4px; padding: 5px 7px; font-size: 9.5px; font-family: "SF Mono", monospace; }
+  .log-entry { padding: 2px 0; border-bottom: 1px dotted #1e293b; color: #94a3b8; }
+  .log-entry.recent { color: #fde047; }
+  .controls { display: flex; gap: 5px; margin-bottom: 6px; }
+  button { background: #334155; color: #e2e8f0; border: 1px solid #475569; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 10px; font-weight: 600; }
+  button:hover { background: #475569; }
+  .progress { font-size: 10px; color: #94a3b8; margin-left: auto; align-self: center; }
+  .pill-row { display: flex; gap: 4px; align-items: center; margin-bottom: 5px; font-size: 10px; color: #94a3b8; }
+  .pill-row .label { color: #64748b; font-size: 9px; margin-right: 2px; min-width: 50px; }
+  .legend { font-size: 9px; color: #64748b; margin-bottom: 5px; }
+  .legend .lg { display: inline-block; padding: 1px 4px; border-radius: 2px; margin: 0 2px; }
+</style>
+</head>
+<body>
+<h1>LC 336 — Palindrome Pairs &nbsp;<span style="font-size: 10px; color: #94a3b8; font-weight: normal;">words=[abcd, dcba, lls, s, sssll] · reversed-Trie + palindromeBelow precompute</span></h1>
+<div class="wrap">
+
+  <div class="panel">
+    <div style="font-size: 10px; color: #94a3b8; margin-bottom: 3px;">Java (flat-array Trie)</div>
+    <pre class="code" id="code"></pre>
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <button id="btnPrev">◀ Prev</button>
+      <button id="btnPlay">▶ Play</button>
+      <button id="btnNext">Next ▶</button>
+      <button id="btnReset">↻ Reset</button>
+      <div class="progress" id="progress">0 / 0</div>
+    </div>
+    <div class="banner" id="banner"><span class="ph BUILD" id="phTag">BUILD</span><span id="phText">—</span></div>
+    <div class="pill-row"><span class="label">words</span><div class="strip" id="wordsStrip" style="margin: 0;"></div></div>
+    <div class="legend">
+      node ring: <span class="lg" style="border:2px solid #22c55e; border-radius:3px;">wordIdx</span>
+      <span class="lg" style="border:2px dashed #eab308; border-radius:3px;">palindromeBelow</span>
+      · meta below node = wordIdx &nbsp; meta above = palBelow list
+    </div>
+    <div class="char-row">
+      <div class="char-label" id="charsLabel">word chars</div>
+      <div class="chars" id="charsRow"></div>
+    </div>
+    <svg id="tree" viewBox="0 0 820 320" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="state"><span class="lbl">phase</span><span class="val" id="sPhase">—</span></div>
+    <div class="state"><span class="lbl">word</span><span class="val" id="sWord">—</span></div>
+    <div class="state"><span class="lbl">i</span><span class="val" id="sI">—</span></div>
+    <div class="state"><span class="lbl">node</span><span class="val" id="sNode">—</span></div>
+    <div class="state"><span class="lbl">check</span><span class="val" id="sCheck">—</span></div>
+    <div style="font-size: 10px; color: #94a3b8; margin: 4px 0 2px 0;">pairs found</div>
+    <div class="pairs-panel" id="pairs"></div>
+    <div style="font-size: 10px; color: #94a3b8; margin: 4px 0 2px 0;">rolling log</div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+const CODE = [
+  "class Solution {",
+  "    int[][] children; int[] wordIdx; List<Integer>[] palindromeBelow;",
+  "    int nodeCount;",
+  "",
+  "    public List<List<Integer>> palindromePairs(String[] words) {",
+  "        int totalChars = 0;",
+  "        for (String w : words) totalChars += w.length();",
+  "        /* init arrays, nodeCount = 1 (root = node 0) */",
+  "        for (int i = 0; i < words.length; i++) insertReversed(words[i], i);",
+  "        List<List<Integer>> result = new ArrayList<>();",
+  "        for (int i = 0; i < words.length; i++) search(words[i], i, result);",
+  "        return result;",
+  "    }",
+  "",
+  "    void insertReversed(String word, int idx) {",
+  "        int node = 0;",
+  "        for (int i = word.length() - 1; i >= 0; i--) {",
+  "            if (isPalindromeRange(word, 0, i)) {",
+  "                palindromeBelow[node].add(idx);",
+  "            }",
+  "            int c = word.charAt(i) - 'a';",
+  "            if (children[node][c] == -1) children[node][c] = nodeCount++;",
+  "            node = children[node][c];",
+  "        }",
+  "        wordIdx[node] = idx;",
+  "        palindromeBelow[node].add(idx);",
+  "    }",
+  "",
+  "    void search(String word, int idx, List<List<Integer>> result) {",
+  "        int node = 0;",
+  "        for (int i = 0; i < word.length(); i++) {",
+  "            if (wordIdx[node] != -1 && wordIdx[node] != idx) {",
+  "                if (isPalindromeRange(word, i, word.length() - 1)) {",
+  "                    result.add(Arrays.asList(idx, wordIdx[node]));",
+  "                }",
+  "            }",
+  "            int c = word.charAt(i) - 'a';",
+  "            if (children[node][c] == -1) return;",
+  "            node = children[node][c];",
+  "        }",
+  "        for (int k : palindromeBelow[node]) {",
+  "            if (k != idx) result.add(Arrays.asList(idx, k));",
+  "        }",
+  "    }",
+  "}"
+];
+
+const words = ["abcd", "dcba", "lls", "s", "sssll"];
+
+// Trie as flat arrays
+const trie = {
+  children: [[]],  // children[node][c] = child node id or -1
+  wordIdx: [-1],
+  palBelow: [[]],
+  parent: [null],
+  childChar: [null], // what char led into this node (for display)
+  count: 1
+};
+
+function newNode(parentId, ch) {
+  trie.children.push(new Array(26).fill(-1));
+  trie.wordIdx.push(-1);
+  trie.palBelow.push([]);
+  trie.parent.push(parentId);
+  trie.childChar.push(ch);
+  return trie.count++;
+}
+trie.children[0] = new Array(26).fill(-1);
+
+function isPal(s, l, r) {
+  while (l < r) { if (s[l] !== s[r]) return false; l++; r--; }
+  return true;
+}
+
+const events = [];
+function ev(d) { events.push(d); }
+function snap() {
+  return {
+    nodes: Array.from({length: trie.count}, (_, i) => ({
+      id: i,
+      parent: trie.parent[i],
+      ch: trie.childChar[i],
+      wordIdx: trie.wordIdx[i],
+      palBelow: [...trie.palBelow[i]]
+    }))
+  };
+}
+
+// BUILD PHASE
+function insertReversed(word, idx, wi) {
+  const chars = word.split("");
+  const n = word.length;
+
+  ev({ phase: "INSERT", phTag: "INSERT", text: `insertReversed("${word}", idx=${idx})`, line: 15,
+       wordsState: words.map((_, i) => i < wi ? 1 : (i === wi ? 0 : -1)),
+       currentWord: word, chars, cursorIdx: -1, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [],
+       trie: snap(), activeNode: 0,
+       sPhase: "INSERT", sWord: word, sI: null, sNode: "root (0)", sCheck: null, pairs: [] });
+
+  let node = 0;
+  const consumed = []; // positions in word that we've "inserted" (from the right)
+
+  for (let i = n - 1; i >= 0; i--) {
+    // Palindrome check BEFORE insert
+    const palResult = isPal(word, 0, i);
+    ev({ phase: "PALCHECK", phTag: "PALCHECK", text: `  i=${i}: isPalindromeRange(word, 0, ${i}) = "${word.substring(0, i+1)}" → ${palResult}`, line: 17,
+         wordsState: words.map((_, j) => j < wi ? 1 : (j === wi ? 0 : -1)),
+         currentWord: word, chars, cursorIdx: i, palRangeL: 0, palRangeR: i, palRangeResult: palResult, consumed: [...consumed],
+         trie: snap(), activeNode: node,
+         sPhase: "PALCHECK", sWord: word, sI: i, sNode: `node ${node}`, sCheck: `isPal(w, 0, ${i}) = ${palResult}`, pairs: [] });
+
+    if (palResult) {
+      trie.palBelow[node].push(idx);
+      ev({ phase: "PALADD", phTag: "PALADD", text: `    palindromeBelow[${node}].add(${idx})`, line: 18,
+           wordsState: words.map((_, j) => j < wi ? 1 : (j === wi ? 0 : -1)),
+           currentWord: word, chars, cursorIdx: i, palRangeL: 0, palRangeR: i, palRangeResult: true, consumed: [...consumed],
+           trie: snap(), activeNode: node,
+           sPhase: "PALADD", sWord: word, sI: i, sNode: `node ${node}`, sCheck: `palBelow[${node}] += ${idx}`, pairs: [] });
+    }
+
+    const c = chars[i].charCodeAt(0) - 'a'.charCodeAt(0);
+    let childId = trie.children[node][c];
+    const created = childId === -1;
+    if (created) {
+      childId = newNode(node, chars[i]);
+      trie.children[node][c] = childId;
+    }
+    consumed.push(i);
+    node = childId;
+
+    ev({ phase: "INSERT", phTag: "INSERT", text: `    insert '${chars[i]}' → node ${childId}${created ? " (new)" : ""}`, line: 23,
+         wordsState: words.map((_, j) => j < wi ? 1 : (j === wi ? 0 : -1)),
+         currentWord: word, chars, cursorIdx: i, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [...consumed],
+         trie: snap(), activeNode: node, justCreated: created ? node : null,
+         sPhase: "INSERT", sWord: word, sI: i, sNode: `node ${node}`, sCheck: `'${chars[i]}' → ${node}`, pairs: [] });
+  }
+
+  trie.wordIdx[node] = idx;
+  trie.palBelow[node].push(idx);
+
+  ev({ phase: "PALADD", phTag: "PALADD", text: `  terminal: wordIdx[${node}] = ${idx}; palindromeBelow[${node}].add(${idx})`, line: 26,
+       wordsState: words.map((_, j) => j <= wi ? 1 : -1),
+       currentWord: word, chars, cursorIdx: 0, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [...consumed],
+       trie: snap(), activeNode: node,
+       sPhase: "PALADD", sWord: word, sI: 0, sNode: `node ${node}`, sCheck: `wordIdx[${node}]=${idx}, palBelow +=${idx}`, pairs: [] });
+}
+
+for (let i = 0; i < words.length; i++) insertReversed(words[i], i, i);
+
+ev({ phase: "BUILD", phTag: "BUILD", text: `build complete (${trie.count} nodes)`, line: 9,
+     wordsState: words.map(_ => 1),
+     currentWord: null, chars: [], cursorIdx: -1, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [],
+     trie: snap(), activeNode: 0,
+     sPhase: "BUILD", sWord: null, sI: null, sNode: "root", sCheck: null, pairs: [] });
+
+// QUERY PHASE
+const pairs = [];
+function search(word, qIdx, wi) {
+  const chars = word.split("");
+  const n = word.length;
+
+  ev({ phase: "QUERY", phTag: "QUERY", text: `search("${word}", idx=${qIdx})`, line: 29,
+       wordsState: words.map((_, j) => j < wi ? "queried" : (j === wi ? "querying" : 1)).map((v, j) =>
+         pairs.some(p => p.includes(j)) ? "paired" : v),
+       currentWord: word, chars, cursorIdx: -1, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [],
+       trie: snap(), activeNode: 0,
+       sPhase: "QUERY", sWord: word, sI: null, sNode: "root (0)", sCheck: null, pairs: [...pairs] });
+
+  let node = 0;
+  const consumed = [];
+
+  for (let i = 0; i < n; i++) {
+    // Mid-walk: check if node is a terminal of some other word
+    if (trie.wordIdx[node] !== -1 && trie.wordIdx[node] !== qIdx) {
+      const palResult = isPal(word, i, n - 1);
+      ev({ phase: "PALCHECK", phTag: "PALCHECK",
+           text: `  i=${i}: node=${node} has wordIdx=${trie.wordIdx[node]}; isPal(q, ${i}, ${n-1}) = "${word.substring(i)}" → ${palResult}`, line: 32,
+           wordsState: words.map((_, j) => j < wi ? "queried" : (j === wi ? "querying" : 1)).map((v, j) =>
+             pairs.some(p => p.includes(j)) ? "paired" : v),
+           currentWord: word, chars, cursorIdx: i, palRangeL: i, palRangeR: n - 1, palRangeResult: palResult, consumed: [...consumed],
+           trie: snap(), activeNode: node,
+           sPhase: "PALCHECK", sWord: word, sI: i, sNode: `node ${node}`, sCheck: `wordIdx=${trie.wordIdx[node]}, isPal(q, ${i}, ${n-1})=${palResult}`, pairs: [...pairs] });
+
+      if (palResult) {
+        pairs.push([qIdx, trie.wordIdx[node]]);
+        ev({ phase: "PAIR", phTag: "PAIR", text: `  ✓ pair (${qIdx}, ${trie.wordIdx[node]})`, line: 33,
+             wordsState: words.map((_, j) => j < wi ? "queried" : (j === wi ? "querying" : 1)).map((v, j) =>
+               pairs.some(p => p.includes(j)) ? "paired" : v),
+             currentWord: word, chars, cursorIdx: i, palRangeL: i, palRangeR: n - 1, palRangeResult: true, consumed: [...consumed],
+             trie: snap(), activeNode: node,
+             sPhase: "PAIR", sWord: word, sI: i, sNode: `node ${node}`, sCheck: `emit (${qIdx}, ${trie.wordIdx[node]})`, pairs: [...pairs], newPair: true });
+      }
+    }
+
+    const c = chars[i].charCodeAt(0) - 'a'.charCodeAt(0);
+    const childId = trie.children[node][c];
+    if (childId === -1) {
+      ev({ phase: "FAIL", phTag: "FAIL", text: `  i=${i}: '${chars[i]}' has no child → stop walking`, line: 37,
+           wordsState: words.map((_, j) => j < wi ? "queried" : (j === wi ? "querying" : 1)).map((v, j) =>
+             pairs.some(p => p.includes(j)) ? "paired" : v),
+           currentWord: word, chars, cursorIdx: i, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [...consumed],
+           trie: snap(), activeNode: node,
+           sPhase: "FAIL", sWord: word, sI: i, sNode: `node ${node}`, sCheck: `'${chars[i]}' null child`, pairs: [...pairs] });
+      return;
+    }
+
+    consumed.push(i);
+    node = childId;
+
+    ev({ phase: "WALK", phTag: "WALK", text: `  i=${i}: walk '${chars[i]}' → node ${node}`, line: 38,
+         wordsState: words.map((_, j) => j < wi ? "queried" : (j === wi ? "querying" : 1)).map((v, j) =>
+           pairs.some(p => p.includes(j)) ? "paired" : v),
+         currentWord: word, chars, cursorIdx: i, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [...consumed],
+         trie: snap(), activeNode: node,
+         sPhase: "WALK", sWord: word, sI: i, sNode: `node ${node}`, sCheck: `'${chars[i]}' → ${node}`, pairs: [...pairs] });
+  }
+
+  // Fully consumed q
+  ev({ phase: "TERM", phTag: "TERM", text: `  q fully consumed at node ${node}. Check palindromeBelow[${node}] = [${trie.palBelow[node].join(",")}]`, line: 40,
+       wordsState: words.map((_, j) => j < wi ? "queried" : (j === wi ? "querying" : 1)).map((v, j) =>
+         pairs.some(p => p.includes(j)) ? "paired" : v),
+       currentWord: word, chars, cursorIdx: n - 1, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [...consumed],
+       trie: snap(), activeNode: node,
+       sPhase: "TERM", sWord: word, sI: n - 1, sNode: `node ${node}`, sCheck: `palBelow[${node}] = [${trie.palBelow[node].join(",")}]`, pairs: [...pairs] });
+
+  for (const k of trie.palBelow[node]) {
+    if (k !== qIdx) {
+      pairs.push([qIdx, k]);
+      ev({ phase: "PAIR", phTag: "PAIR", text: `  ✓ pair (${qIdx}, ${k}) via palindromeBelow`, line: 41,
+           wordsState: words.map((_, j) => j < wi ? "queried" : (j === wi ? "querying" : 1)).map((v, j) =>
+             pairs.some(p => p.includes(j)) ? "paired" : v),
+           currentWord: word, chars, cursorIdx: n - 1, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [...consumed],
+           trie: snap(), activeNode: node,
+           sPhase: "PAIR", sWord: word, sI: n - 1, sNode: `node ${node}`, sCheck: `emit (${qIdx}, ${k})`, pairs: [...pairs], newPair: true });
+    } else {
+      ev({ phase: "WALK", phTag: "WALK", text: `  skip k=${k} (== qIdx)`, line: 41,
+           wordsState: words.map((_, j) => j < wi ? "queried" : (j === wi ? "querying" : 1)).map((v, j) =>
+             pairs.some(p => p.includes(j)) ? "paired" : v),
+           currentWord: word, chars, cursorIdx: n - 1, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [...consumed],
+           trie: snap(), activeNode: node,
+           sPhase: "WALK", sWord: word, sI: n - 1, sNode: `node ${node}`, sCheck: `k == qIdx, skip`, pairs: [...pairs] });
+    }
+  }
+}
+
+for (let i = 0; i < words.length; i++) search(words[i], i, i);
+
+ev({ phase: "DONE", phTag: "DONE", text: `return ${pairs.length} pairs: [${pairs.map(p => "("+p.join(",")+")").join(", ")}]`, line: 11,
+     wordsState: words.map((_, j) => pairs.some(p => p.includes(j)) ? "paired" : "queried"),
+     currentWord: null, chars: [], cursorIdx: -1, palRangeL: -1, palRangeR: -1, palRangeResult: null, consumed: [],
+     trie: snap(), activeNode: 0,
+     sPhase: "DONE", sWord: null, sI: null, sNode: "root", sCheck: `${pairs.length} pairs found`, pairs: [...pairs] });
+
+// RENDER
+let eIdx = 0, playing = false, timer = null;
+const codeEl = document.getElementById("code");
+codeEl.innerHTML = CODE.map((l, i) => `<span class="line" id="ln${i}">${l.replace(/ /g, "&nbsp;") || "&nbsp;"}</span>`).join("\n");
+
+function renderCode(ln) { CODE.forEach((_, i) => document.getElementById("ln" + i).classList.toggle("hl", i === ln)); }
+
+function renderWords(states) {
+  document.getElementById("wordsStrip").innerHTML = words.map((w, i) => {
+    let cls = "word-pill";
+    const s = states[i];
+    if (s === 0) cls += " inserting";
+    else if (s === 1) cls += " inserted";
+    else if (s === "querying") cls += " querying";
+    else if (s === "queried") cls += " queried";
+    else if (s === "paired") cls += " paired";
+    return `<div class="${cls}"><span class="num">${i}:</span>${w}</div>`;
+  }).join("");
+}
+
+function renderChars(chars, cursorIdx, palL, palR, palResult, consumed) {
+  document.getElementById("charsRow").innerHTML = chars.map((c, i) => {
+    let cls = "char-box";
+    if (palL >= 0 && i >= palL && i <= palR) {
+      cls += palResult === true ? " palrange-ok" : palResult === false ? " palrange-no" : " palrange";
+    } else if (consumed.includes(i)) {
+      cls += " consumed";
+    }
+    if (i === cursorIdx) cls += " cursor";
+    return `<div class="${cls}">${c}<span class="idx">${i}</span></div>`;
+  }).join("");
+}
+
+function layoutTree(snap) {
+  const kids = {};
+  snap.nodes.forEach(n => { if (n.parent !== null) { kids[n.parent] = kids[n.parent] || []; kids[n.parent].push(n.id); }});
+  const widths = {}, pos = {};
+  function cw(id) {
+    const ks = kids[id] || [];
+    if (!ks.length) { widths[id] = 1; return 1; }
+    let w = 0; for (const k of ks) w += cw(k);
+    widths[id] = w; return w;
+  }
+  cw(0);
+  function place(id, d, x, w) {
+    pos[id] = { x: x + w / 2, y: 30 + d * 50 };
+    const ks = kids[id] || [];
+    let cx = x;
+    for (const k of ks) { place(k, d+1, cx, widths[k]); cx += widths[k]; }
+  }
+  place(0, 0, 0, widths[0]);
+  const W = 820;
+  const total = Math.max(1, widths[0]);
+  Object.values(pos).forEach(p => { p.x = 20 + p.x * (W - 40) / total; });
+  return pos;
+}
+
+function renderTree(snap, activeId, justCreated) {
+  const svg = document.getElementById("tree");
+  const pos = layoutTree(snap);
+  const parts = [];
+  for (const n of snap.nodes) {
+    if (n.parent !== null && pos[n.parent] && pos[n.id]) {
+      let cls = "edge";
+      if (n.id === activeId) cls += " active";
+      parts.push(`<line class="${cls}" x1="${pos[n.parent].x}" y1="${pos[n.parent].y}" x2="${pos[n.id].x}" y2="${pos[n.id].y}" />`);
+    }
+  }
+  for (const n of snap.nodes) {
+    const p = pos[n.id];
+    if (!p) continue;
+    let cls = "node-circ";
+    if (n.id === activeId) cls += " cursor";
+    else if (n.id === justCreated) cls += " just-created";
+    else cls += " on-path";
+    if (n.wordIdx !== -1) cls += " wordIdx";
+    if (n.palBelow.length > 0) cls += " has-palBelow";
+    parts.push(`<circle class="${cls}" cx="${p.x}" cy="${p.y}" r="12" />`);
+    const label = n.id === 0 ? "·" : n.ch;
+    parts.push(`<text class="node-label" x="${p.x}" y="${p.y}">${label}</text>`);
+    if (n.wordIdx !== -1) {
+      parts.push(`<text class="node-meta" x="${p.x}" y="${p.y + 18}">w=${n.wordIdx}</text>`);
+    }
+    if (n.palBelow.length > 0) {
+      parts.push(`<text class="node-meta pal" x="${p.x}" y="${p.y - 18}">p=[${n.palBelow.join(",")}]</text>`);
+    }
+  }
+  svg.innerHTML = parts.join("");
+}
+
+function renderPairs(pairs, newPair) {
+  document.getElementById("pairs").innerHTML = pairs.map((p, i) =>
+    `<div class="pair-entry ${newPair && i === pairs.length - 1 ? 'new' : ''}">(${p[0]}, ${p[1]}) &nbsp; "${words[p[0]]}" + "${words[p[1]]}" = "${words[p[0]] + words[p[1]]}"</div>`
+  ).join("") || "<span style='color:#64748b'>none yet</span>";
+}
+
+function renderLog(upto) {
+  const el = document.getElementById("log");
+  const start = Math.max(0, upto - 16);
+  el.innerHTML = events.slice(start, upto + 1).map((e, i) => {
+    const actual = start + i;
+    const cls = actual === upto ? "log-entry recent" : "log-entry";
+    return `<div class="${cls}">[${actual}] ${e.text}</div>`;
+  }).join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+function render(i) {
+  const e = events[i];
+  document.getElementById("progress").textContent = `${i + 1} / ${events.length}`;
+  document.getElementById("phTag").className = "ph " + e.phTag;
+  document.getElementById("phTag").textContent = e.phTag;
+  document.getElementById("phText").textContent = e.text;
+  renderCode(e.line);
+  renderWords(e.wordsState);
+  document.getElementById("charsLabel").textContent = e.currentWord ? `"${e.currentWord}" (cursor orange · pink=palCheck range · green=pal ✓ · red=pal ✗ · blue=consumed)` : "(no active word)";
+  renderChars(e.chars || [], e.cursorIdx ?? -1, e.palRangeL ?? -1, e.palRangeR ?? -1, e.palRangeResult, e.consumed || []);
+  renderTree(e.trie || {nodes: []}, e.activeNode, e.justCreated);
+  renderPairs(e.pairs || [], e.newPair);
+  document.getElementById("sPhase").textContent = e.sPhase || e.phase;
+  document.getElementById("sWord").textContent = e.sWord || "—";
+  document.getElementById("sI").textContent = (e.sI !== null && e.sI !== undefined) ? e.sI : "—";
+  document.getElementById("sNode").textContent = e.sNode || "—";
+  document.getElementById("sCheck").textContent = e.sCheck || "—";
+  renderLog(i);
+}
+
+document.getElementById("btnNext").onclick = () => { if (eIdx < events.length - 1) { eIdx++; render(eIdx); }};
+document.getElementById("btnPrev").onclick = () => { if (eIdx > 0) { eIdx--; render(eIdx); }};
+document.getElementById("btnReset").onclick = () => { eIdx = 0; render(0); if (playing) toggle(); };
+function toggle() {
+  playing = !playing;
+  document.getElementById("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Play";
+  if (playing) {
+    timer = setInterval(() => {
+      if (eIdx < events.length - 1) { eIdx++; render(eIdx); }
+      else { playing = false; clearInterval(timer); document.getElementById("btnPlay").textContent = "▶ Play"; }
+    }, 350);
+  } else clearInterval(timer);
+}
+document.getElementById("btnPlay").onclick = toggle;
+render(0);
+</script>
+</body>
+</html>
