@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 1032 — Stream of Characters</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 12px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f172a; color: #e2e8f0;
+    height: 100vh; overflow: hidden;
+  }
+  h1 { font-size: 15px; margin: 0 0 8px 0; color: #38bdf8; }
+  .wrap { display: grid; grid-template-columns: 440px 1fr 340px; gap: 10px; height: calc(100vh - 36px); }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  pre.code { background: #0b1220; border-radius: 4px; padding: 8px; margin: 0; font-size: 10.5px; line-height: 1.4; overflow: auto; flex: 1; font-family: "SF Mono", Menlo, monospace; }
+  .line { display: block; padding: 0 4px; border-left: 2px solid transparent; }
+  .line.hl { background: #1e3a5f; border-left-color: #38bdf8; }
+  .banner { padding: 6px 10px; border-radius: 4px; background: #0b1220; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
+  .banner .ph { display: inline-block; padding: 2px 8px; border-radius: 3px; margin-right: 8px; font-size: 11px; }
+  .ph.BUILD { background: #7c3aed; color: #fff; }
+  .ph.QUERY { background: #0ea5e9; color: #000; }
+  .ph.WALK { background: #f59e0b; color: #000; }
+  .ph.MATCH { background: #22c55e; color: #000; }
+  .ph.NULL { background: #ef4444; color: #fff; }
+  .ph.LIMIT { background: #475569; color: #cbd5e1; }
+  .ph.DONE { background: #10b981; color: #000; }
+  .strip { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .word-pill { padding: 3px 8px; background: #334155; border-radius: 4px; font-size: 11px; font-family: "SF Mono", monospace; color: #cbd5e1; border: 1px solid #475569; }
+  .word-pill.inserting { background: #7c3aed; color: #fff; border-color: #a78bfa; }
+  .word-pill.inserted { background: #475569; color: #94a3b8; }
+  .word-pill.matched { background: #22c55e; color: #000; font-weight: 700; border-color: #86efac; }
+
+  .stream-row { background: #0b1220; border-radius: 4px; padding: 10px; margin-bottom: 8px; }
+  .stream-label { color: #64748b; font-size: 10px; margin-bottom: 4px; }
+  .stream-chars { display: flex; gap: 3px; flex-wrap: wrap; }
+  .stream-char {
+    width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    background: #334155; border: 1px solid #475569; border-radius: 3px;
+    font-family: "SF Mono", monospace; font-size: 13px; font-weight: 600;
+    position: relative;
+  }
+  .stream-char.beyond-limit { opacity: 0.3; }
+  .stream-char.just-added { background: #0ea5e9; color: #000; border-color: #7dd3fc; }
+  .stream-char.walked { background: #0ea5e9; color: #000; }
+  .stream-char.cursor { background: #f59e0b; color: #000; border-color: #fde047; }
+  .stream-char.match { background: #22c55e; color: #000; border-color: #86efac; }
+  .stream-char.miss { background: #ef4444; color: #fff; }
+  .stream-char .idx {
+    position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%);
+    font-size: 8px; color: #64748b;
+  }
+  .limit-marker { position: relative; }
+  .limit-marker::before {
+    content: "|";
+    position: absolute; left: -2px; top: -2px;
+    color: #f59e0b; font-weight: 700; font-size: 20px;
+  }
+
+  svg { width: 100%; flex: 1; background: #0b1220; border-radius: 4px; }
+  .node-circ { fill: #334155; stroke: #64748b; stroke-width: 1.5; transition: all 0.15s; }
+  .node-circ.cursor { fill: #f59e0b; stroke: #fde047; }
+  .node-circ.on-path { fill: #0ea5e9; stroke: #7dd3fc; }
+  .node-circ.just-created { fill: #a78bfa; stroke: #c4b5fd; }
+  .node-circ.isEnd { stroke: #22c55e; stroke-width: 3; }
+  .node-circ.match-hit { fill: #22c55e; stroke: #86efac; }
+  .node-label { fill: #e2e8f0; font-family: "SF Mono", monospace; font-size: 11px; text-anchor: middle; dominant-baseline: central; font-weight: 700; }
+  .edge { stroke: #64748b; stroke-width: 1.5; fill: none; }
+  .edge.active { stroke: #f59e0b; stroke-width: 2.5; }
+  .edge.matched { stroke: #22c55e; stroke-width: 2.5; }
+
+  .state { background: #0b1220; border-radius: 4px; padding: 6px 10px; margin-bottom: 6px; font-size: 11px; }
+  .state .lbl { color: #94a3b8; }
+  .state .val { color: #fde047; font-family: "SF Mono", monospace; font-weight: 600; margin-left: 6px; }
+  .state .val.ok { color: #22c55e; }
+  .state .val.bad { color: #ef4444; }
+  .state .val.big { font-size: 15px; }
+
+  .query-history { background: #0b1220; border-radius: 4px; padding: 6px 8px; margin-bottom: 6px; max-height: 90px; overflow: auto; font-size: 10px; font-family: "SF Mono", monospace; }
+  .q-row { padding: 2px 0; display: flex; justify-content: space-between; }
+  .q-row .q-c { color: #94a3b8; }
+  .q-row .q-r { font-weight: 700; }
+  .q-row .q-r.true { color: #22c55e; }
+  .q-row .q-r.false { color: #94a3b8; }
+
+  .log { flex: 1; overflow: auto; background: #0b1220; border-radius: 4px; padding: 6px 8px; font-size: 10px; font-family: "SF Mono", monospace; }
+  .log-entry { padding: 2px 0; border-bottom: 1px dotted #1e293b; color: #94a3b8; }
+  .log-entry.recent { color: #fde047; }
+  .controls { display: flex; gap: 6px; margin-bottom: 8px; }
+  button { background: #334155; color: #e2e8f0; border: 1px solid #475569; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 11px; font-weight: 600; }
+  button:hover { background: #475569; }
+  .progress { font-size: 10px; color: #94a3b8; margin-left: auto; align-self: center; }
+  .pill-row { display: flex; gap: 4px; align-items: center; margin-bottom: 6px; font-size: 11px; color: #94a3b8; }
+  .pill-row .label { color: #64748b; font-size: 10px; margin-right: 2px; min-width: 50px; }
+</style>
+</head>
+<body>
+<h1>LC 1032 — Stream of Characters &nbsp;<span style="font-size: 11px; color: #94a3b8; font-weight: normal;">words=[cd, f, kl] · reversed-Trie + backward stream walk</span></h1>
+<div class="wrap">
+
+  <div class="panel">
+    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Java solution</div>
+    <pre class="code" id="code"></pre>
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <button id="btnPrev">◀ Prev</button>
+      <button id="btnPlay">▶ Play</button>
+      <button id="btnNext">Next ▶</button>
+      <button id="btnReset">↻ Reset</button>
+      <div class="progress" id="progress">0 / 0</div>
+    </div>
+    <div class="banner" id="banner"><span class="ph BUILD" id="phTag">BUILD</span><span id="phText">—</span></div>
+    <div class="pill-row"><span class="label">words</span><div class="strip" id="wordsStrip" style="margin: 0;"></div></div>
+    <div class="stream-row">
+      <div class="stream-label">stream (newest on right · | marks limit = n − maxLen)</div>
+      <div class="stream-chars" id="streamChars"></div>
+    </div>
+    <svg id="tree" viewBox="0 0 800 280" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="state"><span class="lbl">phase</span><span class="val" id="sPhase">—</span></div>
+    <div class="state"><span class="lbl">just-queried</span><span class="val" id="sChar">—</span></div>
+    <div class="state"><span class="lbl">i (walk)</span><span class="val" id="sI">—</span></div>
+    <div class="state"><span class="lbl">cursor path</span><span class="val" id="sCursor">root</span></div>
+    <div class="state"><span class="lbl">result</span><span class="val big" id="sResult">—</span></div>
+    <div style="font-size: 11px; color: #94a3b8; margin: 4px 0 2px 0;">query history</div>
+    <div class="query-history" id="qhist"></div>
+    <div style="font-size: 11px; color: #94a3b8; margin: 4px 0 2px 0;">rolling log</div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+const CODE = [
+  "class StreamChecker {",
+  "    private final TrieNode root = new TrieNode();",
+  "    private final StringBuilder stream = new StringBuilder();",
+  "    private int maxLen = 0;",
+  "",
+  "    public StreamChecker(String[] words) {",
+  "        for (String w : words) {",
+  "            insertReversed(w);",
+  "            maxLen = Math.max(maxLen, w.length());",
+  "        }",
+  "    }",
+  "",
+  "    public boolean query(char letter) {",
+  "        stream.append(letter);",
+  "        TrieNode curr = root;",
+  "        int n = stream.length();",
+  "        int limit = Math.max(0, n - maxLen);",
+  "        for (int i = n - 1; i >= limit; i--) {",
+  "            int idx = stream.charAt(i) - 'a';",
+  "            if (curr.children[idx] == null) {",
+  "                return false;",
+  "            }",
+  "            curr = curr.children[idx];",
+  "            if (curr.isEnd) {",
+  "                return true;",
+  "            }",
+  "        }",
+  "        return false;",
+  "    }",
+  "",
+  "    private void insertReversed(String w) {",
+  "        TrieNode curr = root;",
+  "        for (int i = w.length() - 1; i >= 0; i--) {",
+  "            int idx = w.charAt(i) - 'a';",
+  "            if (curr.children[idx] == null) {",
+  "                curr.children[idx] = new TrieNode();",
+  "            }",
+  "            curr = curr.children[idx];",
+  "        }",
+  "        curr.isEnd = true;",
+  "    }",
+  "",
+  "    private static class TrieNode {",
+  "        TrieNode[] children = new TrieNode[26];",
+  "        boolean isEnd = false;",
+  "    }",
+  "}"
+];
+
+const words = ["cd", "f", "kl"];
+const queries = "abcdefghijkl".split("");
+
+// Build trie reversed for viz
+const trie = [];
+let nid = 0;
+const ROOT = nid++;
+trie.push({ id: ROOT, parent: null, label: "·", letter: null, isEnd: false });
+
+const events = [];
+function ev(d) { events.push(d); }
+function snap() { return trie.map(n => ({...n})); }
+
+let maxLen = 0;
+
+function insertReversed(w, wi) {
+  maxLen = Math.max(maxLen, w.length);
+  ev({ phase: "BUILD", phTag: "BUILD", text: `insertReversed("${w}")  (walk chars from end)`, line: 7,
+       wordsState: words.map((_, i) => i < wi ? 1 : (i === wi ? 0 : -1)),
+       stream: "", limit: 0, walkedIdx: -1, cursorChar: null, matchResult: null, matchPath: [],
+       trie: snap(), activeNode: ROOT, cursor: "root",
+       currChar: null, i: null, result: null, history: [] });
+  let curr = ROOT;
+  const chars = [];
+  for (let i = w.length - 1; i >= 0; i--) {
+    chars.push(w[i]);
+  }
+  for (let k = 0; k < chars.length; k++) {
+    const c = chars[k];
+    let child = trie.find(n => n.parent === curr && n.letter === c);
+    if (!child) {
+      const newId = nid++;
+      trie.push({ id: newId, parent: curr, label: c, letter: c, isEnd: false, justCreated: true });
+      child = trie[trie.length - 1];
+    }
+    trie.forEach(n => { if (n.justCreated && n.id !== child.id) n.justCreated = false; });
+    curr = child.id;
+    ev({ phase: "BUILD", phTag: "BUILD", text: `  '${c}' (char ${w.length - 1 - k} of "${w}") → node ${curr}`, line: 32,
+         wordsState: words.map((_, i) => i < wi ? 1 : (i === wi ? 0 : -1)),
+         stream: "", limit: 0, walkedIdx: -1, cursorChar: null, matchResult: null, matchPath: [],
+         trie: snap(), activeNode: curr, cursor: "root → " + chars.slice(0, k+1).join(" → "),
+         currChar: null, i: null, result: null, history: [] });
+  }
+  trie.find(n => n.id === curr).isEnd = true;
+  trie.forEach(n => n.justCreated = false);
+  ev({ phase: "BUILD", phTag: "BUILD", text: `  isEnd = true for "${w}"`, line: 36,
+       wordsState: words.map((_, i) => i <= wi ? 1 : -1),
+       stream: "", limit: 0, walkedIdx: -1, cursorChar: null, matchResult: null, matchPath: [],
+       trie: snap(), activeNode: curr, cursor: "root → " + chars.join(" → ") + "★",
+       currChar: null, i: null, result: null, history: [] });
+}
+
+for (let i = 0; i < words.length; i++) insertReversed(words[i], i);
+
+ev({ phase: "BUILD", phTag: "BUILD", text: `build complete. maxLen = ${maxLen}`, line: 10,
+     wordsState: words.map(_ => 1),
+     stream: "", limit: 0, walkedIdx: -1, cursorChar: null, matchResult: null, matchPath: [],
+     trie: snap(), activeNode: ROOT, cursor: "root",
+     currChar: null, i: null, result: null, history: [] });
+
+// QUERY PHASE
+let stream = "";
+const history = [];
+
+for (let qi = 0; qi < queries.length; qi++) {
+  const c = queries[qi];
+  stream += c;
+  const n = stream.length;
+  const limit = Math.max(0, n - maxLen);
+
+  ev({ phase: "QUERY", phTag: "QUERY", text: `query('${c}') → stream = "${stream}"`, line: 13,
+       wordsState: words.map((_, i) => history.some(h => h.matched === words[i]) ? "matched" : 1),
+       stream, limit, walkedIdx: -1, cursorChar: null, matchResult: null, matchPath: [],
+       trie: snap(), activeNode: ROOT, cursor: "root",
+       currChar: c, i: null, result: null, history: [...history] });
+
+  let curr = ROOT;
+  const cursorPath = ["root"];
+  let result = false;
+  let matchPath = []; // chars walked successfully
+  let lastWalkedIdx = -1;
+  let matchedWord = null;
+
+  for (let i = n - 1; i >= limit; i--) {
+    const ch = stream[i];
+    const idx = ch.charCodeAt(0) - 'a'.charCodeAt(0);
+
+    ev({ phase: "WALK", phTag: "WALK", text: `  i=${i}: char '${ch}'; check curr.children['${ch}']`, line: 18,
+         wordsState: words.map((_, i2) => history.some(h => h.matched === words[i2]) ? "matched" : 1),
+         stream, limit, walkedIdx: i, cursorChar: ch, matchResult: null, matchPath: [...matchPath],
+         trie: snap(), activeNode: curr, cursor: cursorPath.join(" → "),
+         currChar: c, i, result: null, history: [...history] });
+
+    const child = trie.find(n => n.parent === curr && n.letter === ch);
+    if (!child) {
+      ev({ phase: "NULL", phTag: "NULL", text: `  null child → return false`, line: 20,
+           wordsState: words.map((_, i2) => history.some(h => h.matched === words[i2]) ? "matched" : 1),
+           stream, limit, walkedIdx: i, cursorChar: ch, matchResult: "miss", matchPath: [...matchPath],
+           trie: snap(), activeNode: curr, cursor: cursorPath.join(" → "),
+           currChar: c, i, result: false, history: [...history] });
+      result = false;
+      lastWalkedIdx = i;
+      break;
+    }
+    curr = child.id;
+    cursorPath.push(ch);
+    matchPath.push(i);
+    lastWalkedIdx = i;
+
+    if (child.isEnd) {
+      matchedWord = cursorPath.slice(1).reverse().join("");
+      ev({ phase: "MATCH", phTag: "MATCH", text: `  isEnd hit → suffix "${matchedWord}" matched! return true`, line: 23,
+           wordsState: words.map((_, i2) => history.some(h => h.matched === words[i2]) || words[i2] === matchedWord ? "matched" : 1),
+           stream, limit, walkedIdx: i, cursorChar: ch, matchResult: "match", matchPath: [...matchPath],
+           trie: snap(), activeNode: curr, cursor: cursorPath.join(" → "),
+           currChar: c, i, result: true, history: [...history] });
+      result = true;
+      break;
+    }
+
+    ev({ phase: "WALK", phTag: "WALK", text: `  descend to node ${curr} (not isEnd, continue)`, line: 22,
+         wordsState: words.map((_, i2) => history.some(h => h.matched === words[i2]) ? "matched" : 1),
+         stream, limit, walkedIdx: i, cursorChar: ch, matchResult: null, matchPath: [...matchPath],
+         trie: snap(), activeNode: curr, cursor: cursorPath.join(" → "),
+         currChar: c, i, result: null, history: [...history] });
+  }
+
+  if (!result && lastWalkedIdx === limit && matchedWord === null) {
+    // Loop exhausted
+    ev({ phase: "LIMIT", phTag: "LIMIT", text: `  walked ${n - limit} chars (maxLen limit) → return false`, line: 26,
+         wordsState: words.map((_, i2) => history.some(h => h.matched === words[i2]) ? "matched" : 1),
+         stream, limit, walkedIdx: limit - 1, cursorChar: null, matchResult: null, matchPath: [...matchPath],
+         trie: snap(), activeNode: curr, cursor: cursorPath.join(" → "),
+         currChar: c, i: null, result: false, history: [...history] });
+  }
+
+  history.push({ c, result, matched: matchedWord });
+}
+
+ev({ phase: "DONE", phTag: "DONE", text: `all ${queries.length} queries processed`, line: 10,
+     wordsState: words.map((_, i2) => history.some(h => h.matched === words[i2]) ? "matched" : 1),
+     stream, limit: Math.max(0, stream.length - maxLen), walkedIdx: -1, cursorChar: null, matchResult: null, matchPath: [],
+     trie: snap(), activeNode: ROOT, cursor: "root",
+     currChar: null, i: null, result: null, history: [...history] });
+
+// RENDER
+let eIdx = 0, playing = false, timer = null;
+
+const codeEl = document.getElementById("code");
+codeEl.innerHTML = CODE.map((l, i) => `<span class="line" id="ln${i}">${l.replace(/ /g, "&nbsp;") || "&nbsp;"}</span>`).join("\n");
+
+function renderCode(ln) {
+  CODE.forEach((_, i) => document.getElementById("ln" + i).classList.toggle("hl", i === ln));
+}
+
+function renderWords(states) {
+  const el = document.getElementById("wordsStrip");
+  el.innerHTML = words.map((w, i) => {
+    let cls = "word-pill";
+    const s = states[i];
+    if (s === 0) cls += " inserting";
+    else if (s === 1) cls += " inserted";
+    else if (s === "matched") cls += " matched";
+    return `<div class="${cls}">${w}</div>`;
+  }).join("");
+}
+
+function renderStream(stream, limit, walkedIdx, cursorChar, matchResult, matchPath) {
+  const el = document.getElementById("streamChars");
+  const parts = [];
+  for (let i = 0; i < stream.length; i++) {
+    let cls = "stream-char";
+    if (i < limit) cls += " beyond-limit";
+    if (i === limit && limit > 0) cls += " limit-marker";
+    if (matchPath && matchPath.includes(i)) {
+      if (matchResult === "match") cls += " match";
+      else cls += " walked";
+    }
+    if (i === walkedIdx) {
+      if (matchResult === "match") cls += " match";
+      else if (matchResult === "miss") cls += " miss";
+      else cls += " cursor";
+    }
+    if (i === stream.length - 1 && walkedIdx === -1) cls += " just-added";
+    parts.push(`<div class="${cls}">${stream[i]}<span class="idx">${i}</span></div>`);
+  }
+  el.innerHTML = parts.join("") || `<div style="color: #64748b; font-size: 11px;">(empty)</div>`;
+}
+
+function layoutTree(snap) {
+  const kids = {};
+  snap.forEach(n => { if (n.parent !== null) { kids[n.parent] = kids[n.parent] || []; kids[n.parent].push(n.id); }});
+  const widths = {}, pos = {};
+  function cw(id) {
+    const ks = kids[id] || [];
+    if (!ks.length) { widths[id] = 1; return 1; }
+    let w = 0; for (const k of ks) w += cw(k);
+    widths[id] = w; return w;
+  }
+  cw(ROOT);
+  function place(id, d, x, w) {
+    pos[id] = { x: x + w / 2, y: 30 + d * 60 };
+    const ks = kids[id] || [];
+    let cx = x;
+    for (const k of ks) { place(k, d+1, cx, widths[k]); cx += widths[k]; }
+  }
+  place(ROOT, 0, 0, widths[ROOT]);
+  const W = 800;
+  const total = Math.max(1, widths[ROOT]);
+  Object.values(pos).forEach(p => { p.x = 30 + p.x * (W - 60) / total; });
+  return pos;
+}
+
+function renderTree(snap, activeId) {
+  const svg = document.getElementById("tree");
+  const pos = layoutTree(snap);
+  const parts = [];
+  for (const n of snap) {
+    if (n.parent !== null && pos[n.parent] && pos[n.id]) {
+      let cls = "edge";
+      if (n.id === activeId) cls += " active";
+      parts.push(`<line class="${cls}" x1="${pos[n.parent].x}" y1="${pos[n.parent].y}" x2="${pos[n.id].x}" y2="${pos[n.id].y}" />`);
+    }
+  }
+  for (const n of snap) {
+    const p = pos[n.id];
+    if (!p) continue;
+    let cls = "node-circ";
+    if (n.id === activeId) cls += " cursor";
+    else if (n.justCreated) cls += " just-created";
+    else cls += " on-path";
+    if (n.isEnd) cls += " isEnd";
+    parts.push(`<circle class="${cls}" cx="${p.x}" cy="${p.y}" r="18" />`);
+    parts.push(`<text class="node-label" x="${p.x}" y="${p.y}">${n.label}</text>`);
+  }
+  svg.innerHTML = parts.join("");
+}
+
+function renderHistory(h) {
+  const el = document.getElementById("qhist");
+  el.innerHTML = h.map(q => `<div class="q-row"><span class="q-c">query('${q.c}')${q.matched ? ' [' + q.matched + ']' : ''}</span><span class="q-r ${q.result}">${q.result}</span></div>`).join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderLog(upto) {
+  const el = document.getElementById("log");
+  const start = Math.max(0, upto - 14);
+  el.innerHTML = events.slice(start, upto + 1).map((e, i) => {
+    const actual = start + i;
+    const cls = actual === upto ? "log-entry recent" : "log-entry";
+    return `<div class="${cls}">[${actual}] ${e.text}</div>`;
+  }).join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+function render(i) {
+  const e = events[i];
+  document.getElementById("progress").textContent = `${i + 1} / ${events.length}`;
+  document.getElementById("phTag").className = "ph " + e.phTag;
+  document.getElementById("phTag").textContent = e.phTag;
+  document.getElementById("phText").textContent = e.text;
+  renderCode(e.line);
+  renderWords(e.wordsState);
+  renderStream(e.stream || "", e.limit || 0, e.walkedIdx ?? -1, e.cursorChar, e.matchResult, e.matchPath);
+  renderTree(e.trie || [], e.activeNode);
+  renderHistory(e.history || []);
+  document.getElementById("sPhase").textContent = e.phase;
+  document.getElementById("sChar").textContent = e.currChar || "—";
+  document.getElementById("sI").textContent = (e.i !== null && e.i !== undefined) ? e.i : "—";
+  document.getElementById("sCursor").textContent = e.cursor || "root";
+  const resultEl = document.getElementById("sResult");
+  if (e.result === true) { resultEl.textContent = "TRUE"; resultEl.className = "val big ok"; }
+  else if (e.result === false) { resultEl.textContent = "false"; resultEl.className = "val big bad"; }
+  else { resultEl.textContent = "—"; resultEl.className = "val big"; }
+  renderLog(i);
+}
+
+document.getElementById("btnNext").onclick = () => { if (eIdx < events.length - 1) { eIdx++; render(eIdx); }};
+document.getElementById("btnPrev").onclick = () => { if (eIdx > 0) { eIdx--; render(eIdx); }};
+document.getElementById("btnReset").onclick = () => { eIdx = 0; render(0); if (playing) toggle(); };
+function toggle() {
+  playing = !playing;
+  document.getElementById("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Play";
+  if (playing) {
+    timer = setInterval(() => {
+      if (eIdx < events.length - 1) { eIdx++; render(eIdx); }
+      else { playing = false; clearInterval(timer); document.getElementById("btnPlay").textContent = "▶ Play"; }
+    }, 400);
+  } else clearInterval(timer);
+}
+document.getElementById("btnPlay").onclick = toggle;
+render(0);
+</script>
+</body>
+</html>
