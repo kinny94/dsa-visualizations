@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LC 472 — Concatenated Words</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f172a; color: #e2e8f0; height: 100vh; overflow: hidden; }
+  h1 { font-size: 15px; margin: 0 0 8px 0; color: #38bdf8; }
+  .wrap { display: grid; grid-template-columns: 440px 1fr 340px; gap: 10px; height: calc(100vh - 36px); }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  pre.code { background: #0b1220; border-radius: 4px; padding: 8px; margin: 0; font-size: 10px; line-height: 1.4; overflow: auto; flex: 1; font-family: "SF Mono", Menlo, monospace; }
+  .line { display: block; padding: 0 4px; border-left: 2px solid transparent; }
+  .line.hl { background: #1e3a5f; border-left-color: #38bdf8; }
+  .banner { padding: 6px 10px; border-radius: 4px; background: #0b1220; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
+  .banner .ph { display: inline-block; padding: 2px 8px; border-radius: 3px; margin-right: 8px; font-size: 11px; }
+  .ph.BUILD { background: #7c3aed; color: #fff; }
+  .ph.CHECK { background: #0ea5e9; color: #000; }
+  .ph.WALK { background: #f59e0b; color: #000; }
+  .ph.PIECE { background: #22c55e; color: #000; }
+  .ph.RECURSE { background: #a78bfa; color: #fff; }
+  .ph.MEMO { background: #eab308; color: #000; }
+  .ph.FAIL { background: #ef4444; color: #fff; }
+  .ph.FOUND { background: #22c55e; color: #000; }
+  .ph.DONE { background: #10b981; color: #000; }
+
+  .strip { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .word-pill { padding: 3px 8px; background: #334155; border-radius: 4px; font-size: 11px; font-family: "SF Mono", monospace; color: #cbd5e1; border: 1px solid #475569; }
+  .word-pill.inserting { background: #7c3aed; color: #fff; border-color: #a78bfa; }
+  .word-pill.inserted { background: #475569; color: #94a3b8; }
+  .word-pill.checking { background: #f59e0b; color: #000; border-color: #fde047; font-weight: 700; }
+  .word-pill.checked { background: #0ea5e9; color: #000; }
+  .word-pill.concat { background: #22c55e; color: #000; font-weight: 700; border-color: #86efac; }
+
+  .char-row { background: #0b1220; border-radius: 4px; padding: 10px; margin-bottom: 8px; }
+  .char-label { color: #64748b; font-size: 10px; margin-bottom: 4px; }
+  .chars { display: flex; gap: 3px; flex-wrap: wrap; }
+  .char-box {
+    width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    background: #334155; border: 1px solid #475569; border-radius: 3px;
+    font-family: "SF Mono", monospace; font-size: 13px; font-weight: 700;
+    position: relative;
+  }
+  .char-box .idx { position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); font-size: 8px; color: #64748b; }
+  .char-box.cursor { background: #f59e0b; color: #000; border-color: #fde047; }
+  .char-box.start { background: #a78bfa; color: #000; border-color: #c4b5fd; }
+  .char-box.piece-end { background: #22c55e; color: #000; border-color: #86efac; }
+  .char-box.piece-1 { background: rgba(34, 197, 94, 0.3); border-color: #22c55e; }
+  .char-box.piece-2 { background: rgba(14, 165, 233, 0.3); border-color: #0ea5e9; }
+  .char-box.piece-3 { background: rgba(236, 72, 153, 0.3); border-color: #ec4899; }
+  .char-box.piece-4 { background: rgba(234, 179, 8, 0.3); border-color: #eab308; }
+  .char-box.fail { background: #ef4444; color: #fff; }
+
+  svg { width: 100%; flex: 1; background: #0b1220; border-radius: 4px; }
+  .node-circ { fill: #334155; stroke: #64748b; stroke-width: 1.2; }
+  .node-circ.cursor { fill: #f59e0b; stroke: #fde047; }
+  .node-circ.on-path { fill: #0ea5e9; stroke: #7dd3fc; }
+  .node-circ.just-created { fill: #a78bfa; stroke: #c4b5fd; }
+  .node-circ.isEnd { stroke: #22c55e; stroke-width: 3; }
+  .node-label { fill: #e2e8f0; font-family: "SF Mono", monospace; font-size: 10px; text-anchor: middle; dominant-baseline: central; font-weight: 700; }
+  .edge { stroke: #64748b; stroke-width: 1.2; fill: none; }
+  .edge.active { stroke: #f59e0b; stroke-width: 2; }
+
+  .state { background: #0b1220; border-radius: 4px; padding: 6px 10px; margin-bottom: 6px; font-size: 11px; }
+  .state .lbl { color: #94a3b8; }
+  .state .val { color: #fde047; font-family: "SF Mono", monospace; font-weight: 600; margin-left: 6px; }
+  .state .val.ok { color: #22c55e; }
+  .state .val.bad { color: #ef4444; }
+
+  .memo-panel { background: #0b1220; border-radius: 4px; padding: 6px 8px; margin-bottom: 6px; font-size: 10px; font-family: "SF Mono", monospace; max-height: 70px; overflow: auto; }
+  .memo-entry { display: inline-block; padding: 2px 6px; margin: 2px; border-radius: 3px; background: #334155; border: 1px solid #475569; }
+  .memo-entry.true { background: #22c55e; color: #000; border-color: #86efac; }
+  .memo-entry.false { background: #4a1818; color: #fca5a5; border-color: #991b1b; }
+  .memo-entry.hit { outline: 2px solid #eab308; }
+
+  .stack-panel { background: #0b1220; border-radius: 4px; padding: 6px 8px; margin-bottom: 6px; max-height: 110px; overflow: auto; font-size: 10px; font-family: "SF Mono", monospace; }
+  .frame { padding: 2px 4px; border-left: 2px solid #475569; margin-bottom: 2px; color: #cbd5e1; }
+  .frame.top { border-left-color: #f59e0b; background: #1e293b; color: #fde047; }
+
+  .log { flex: 1; overflow: auto; background: #0b1220; border-radius: 4px; padding: 6px 8px; font-size: 10px; font-family: "SF Mono", monospace; }
+  .log-entry { padding: 2px 0; border-bottom: 1px dotted #1e293b; color: #94a3b8; }
+  .log-entry.recent { color: #fde047; }
+  .controls { display: flex; gap: 6px; margin-bottom: 8px; }
+  button { background: #334155; color: #e2e8f0; border: 1px solid #475569; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 11px; font-weight: 600; }
+  button:hover { background: #475569; }
+  .progress { font-size: 10px; color: #94a3b8; margin-left: auto; align-self: center; }
+  .pill-row { display: flex; gap: 4px; align-items: center; margin-bottom: 6px; font-size: 11px; color: #94a3b8; }
+  .pill-row .label { color: #64748b; font-size: 10px; margin-right: 2px; min-width: 50px; }
+</style>
+</head>
+<body>
+<h1>LC 472 — Concatenated Words &nbsp;<span style="font-size: 11px; color: #94a3b8; font-weight: normal;">words=[cat, cats, dog, catsdog, catsdogcats] · memoized DFS</span></h1>
+<div class="wrap">
+
+  <div class="panel">
+    <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Java (Trie + memoized canSplit)</div>
+    <pre class="code" id="code"></pre>
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <button id="btnPrev">◀ Prev</button>
+      <button id="btnPlay">▶ Play</button>
+      <button id="btnNext">Next ▶</button>
+      <button id="btnReset">↻ Reset</button>
+      <div class="progress" id="progress">0 / 0</div>
+    </div>
+    <div class="banner" id="banner"><span class="ph BUILD" id="phTag">BUILD</span><span id="phText">—</span></div>
+    <div class="pill-row"><span class="label">words</span><div class="strip" id="wordsStrip" style="margin: 0;"></div></div>
+    <div class="char-row">
+      <div class="char-label">current word (pieces shaded by piece #, cursor orange, start purple)</div>
+      <div class="chars" id="charsRow"></div>
+    </div>
+    <svg id="tree" viewBox="0 0 800 260" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+
+  <div class="panel">
+    <div class="state"><span class="lbl">phase</span><span class="val" id="sPhase">—</span></div>
+    <div class="state"><span class="lbl">word</span><span class="val" id="sWord">—</span></div>
+    <div class="state"><span class="lbl">start / i</span><span class="val" id="sStart">—</span></div>
+    <div style="font-size: 11px; color: #94a3b8; margin: 4px 0 2px 0;">memo[start]</div>
+    <div class="memo-panel" id="memo"></div>
+    <div style="font-size: 11px; color: #94a3b8; margin: 4px 0 2px 0;">call stack</div>
+    <div class="stack-panel" id="stack"></div>
+    <div class="state"><span class="lbl">result</span><span class="val ok" id="sResult">[]</span></div>
+    <div style="font-size: 11px; color: #94a3b8; margin: 4px 0 2px 0;">rolling log</div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+const CODE = [
+  "class Solution {",
+  "    private final TrieNode root = new TrieNode();",
+  "",
+  "    public List<String> findAllConcat(String[] words) {",
+  "        for (String w : words) { insert(w); }",
+  "        List<String> result = new ArrayList<>();",
+  "        for (String w : words) {",
+  "            if (isConcatenated(w)) result.add(w);",
+  "        }",
+  "        return result;",
+  "    }",
+  "",
+  "    private boolean isConcatenated(String word) {",
+  "        int n = word.length();",
+  "        Boolean[] memo = new Boolean[n + 1];",
+  "        TrieNode curr = root;",
+  "        for (int i = 0; i < n - 1; i++) {",
+  "            int idx = word.charAt(i) - 'a';",
+  "            if (curr.children[idx] == null) return false;",
+  "            curr = curr.children[idx];",
+  "            if (curr.isEnd && canSplit(word, i + 1, memo)) {",
+  "                return true;",
+  "            }",
+  "        }",
+  "        return false;",
+  "    }",
+  "",
+  "    private boolean canSplit(String word, int start, Boolean[] memo) {",
+  "        if (start == word.length()) return true;",
+  "        if (memo[start] != null) return memo[start];",
+  "        TrieNode curr = root;",
+  "        for (int i = start; i < word.length(); i++) {",
+  "            int idx = word.charAt(i) - 'a';",
+  "            if (curr.children[idx] == null) break;",
+  "            curr = curr.children[idx];",
+  "            if (curr.isEnd && canSplit(word, i + 1, memo)) {",
+  "                return memo[start] = true;",
+  "            }",
+  "        }",
+  "        return memo[start] = false;",
+  "    }",
+  "",
+  "    private static class TrieNode {",
+  "        TrieNode[] children = new TrieNode[26];",
+  "        boolean isEnd = false;",
+  "    }",
+  "}"
+];
+
+const words = ["cat", "cats", "dog", "catsdog", "catsdogcats"];
+
+const trie = [];
+let nid = 0;
+const ROOT = nid++;
+trie.push({ id: ROOT, parent: null, label: "·", letter: null, isEnd: false });
+
+const events = [];
+function ev(d) { events.push(d); }
+function snap() { return trie.map(n => ({...n})); }
+
+// BUILD
+function insertWord(w, wi) {
+  ev({ phase: "BUILD", phTag: "BUILD", text: `insert("${w}")`, line: 5,
+       wordsState: words.map((_, i) => i < wi ? 1 : (i === wi ? 0 : -1)),
+       currentWord: null, chars: [], pieces: [], cursorIdx: -1, startIdx: -1,
+       trie: snap(), activeNode: ROOT, memo: null, stack: [], result: [] });
+  let curr = ROOT;
+  for (const c of w) {
+    let child = trie.find(n => n.parent === curr && n.letter === c);
+    if (!child) {
+      const newId = nid++;
+      trie.push({ id: newId, parent: curr, label: c, letter: c, isEnd: false, justCreated: true });
+      child = trie[trie.length - 1];
+    }
+    trie.forEach(n => { if (n.justCreated && n.id !== child.id) n.justCreated = false; });
+    curr = child.id;
+  }
+  trie.find(n => n.id === curr).isEnd = true;
+  trie.forEach(n => n.justCreated = false);
+  ev({ phase: "BUILD", phTag: "BUILD", text: `  "${w}" inserted, isEnd set`, line: 5,
+       wordsState: words.map((_, i) => i <= wi ? 1 : -1),
+       currentWord: null, chars: [], pieces: [], cursorIdx: -1, startIdx: -1,
+       trie: snap(), activeNode: curr, memo: null, stack: [], result: [] });
+}
+for (let i = 0; i < words.length; i++) insertWord(words[i], i);
+
+ev({ phase: "BUILD", phTag: "BUILD", text: `Trie build complete`, line: 11,
+     wordsState: words.map(_ => 1),
+     currentWord: null, chars: [], pieces: [], cursorIdx: -1, startIdx: -1,
+     trie: snap(), activeNode: ROOT, memo: null, stack: [], result: [] });
+
+// CHECK PHASE
+const result = [];
+
+function isConcat(word, wi) {
+  const n = word.length;
+  const memo = new Array(n + 1).fill(null);
+  const pieces = []; // array of [start, endExclusive] for display
+  const chars = word.split("");
+
+  ev({ phase: "CHECK", phTag: "CHECK", text: `isConcatenated("${word}")`, line: 12,
+       wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+       currentWord: word, chars, pieces: [], cursorIdx: -1, startIdx: 0,
+       trie: snap(), activeNode: ROOT, memo: [...memo], stack: [`isConcatenated("${word}")`], result: [...result] });
+
+  let curr = ROOT;
+  for (let i = 0; i < n - 1; i++) {
+    const c = chars[i];
+    const idx = c.charCodeAt(0) - 'a'.charCodeAt(0);
+    ev({ phase: "WALK", phTag: "WALK", text: `  i=${i}: walk '${c}' from root chain`, line: 17,
+         wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+         currentWord: word, chars, pieces: [], cursorIdx: i, startIdx: 0,
+         trie: snap(), activeNode: curr, memo: [...memo], stack: [`isConcatenated("${word}")`], result: [...result] });
+
+    const child = trie.find(n => n.parent === curr && n.letter === c);
+    if (!child) {
+      ev({ phase: "FAIL", phTag: "FAIL", text: `  no child '${c}' → not concatenated`, line: 18,
+           wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+           currentWord: word, chars, pieces: [], cursorIdx: i, startIdx: 0,
+           trie: snap(), activeNode: curr, memo: [...memo], stack: [`isConcatenated("${word}")`], result: [...result] });
+      return false;
+    }
+    curr = child.id;
+
+    if (child.isEnd) {
+      // First-piece candidate: word[0..i+1]
+      const piece = { start: 0, end: i + 1, kind: 1 };
+      ev({ phase: "PIECE", phTag: "PIECE", text: `  isEnd at ${i}: candidate first piece "${word.substring(0, i + 1)}", try canSplit(${i+1})`, line: 20,
+           wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+           currentWord: word, chars, pieces: [piece], cursorIdx: i, startIdx: 0,
+           trie: snap(), activeNode: curr, memo: [...memo], stack: [`isConcatenated("${word}")`], result: [...result] });
+
+      const stack = [`isConcatenated("${word}")`];
+      const piecesStack = [piece];
+      if (canSplit(word, i + 1, memo, stack, piecesStack, wi, word)) {
+        ev({ phase: "FOUND", phTag: "FOUND", text: `  "${word}" IS concatenated ✓`, line: 21,
+             wordsState: words.map((_, j) => j <= wi ? (result.includes(words[j]) || j === wi ? "concat" : "checked") : -1),
+             currentWord: word, chars, pieces: piecesStack.slice(), cursorIdx: n - 1, startIdx: 0,
+             trie: snap(), activeNode: curr, memo: [...memo], stack: [], result: [...result, word] });
+        return true;
+      }
+    }
+  }
+
+  ev({ phase: "FAIL", phTag: "FAIL", text: `  no concatenation found for "${word}"`, line: 25,
+       wordsState: words.map((_, j) => j <= wi ? "checked" : -1),
+       currentWord: word, chars, pieces: [], cursorIdx: -1, startIdx: 0,
+       trie: snap(), activeNode: ROOT, memo: [...memo], stack: [], result: [...result] });
+  return false;
+}
+
+function canSplit(word, start, memo, stack, pieces, wi, outerWord) {
+  const n = word.length;
+  const frame = `canSplit(${start})`;
+  stack.push(frame);
+
+  ev({ phase: "RECURSE", phTag: "RECURSE", text: `    canSplit(start=${start})`, line: 29,
+       wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+       currentWord: outerWord, chars: outerWord.split(""), pieces: [...pieces], cursorIdx: start, startIdx: start,
+       trie: snap(), activeNode: ROOT, memo: [...memo], stack: [...stack], result: [...result] });
+
+  if (start === n) {
+    ev({ phase: "RECURSE", phTag: "RECURSE", text: `    start == len → return true`, line: 30,
+         wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+         currentWord: outerWord, chars: outerWord.split(""), pieces: [...pieces], cursorIdx: n - 1, startIdx: start,
+         trie: snap(), activeNode: ROOT, memo: [...memo], stack: [...stack], result: [...result] });
+    stack.pop();
+    return true;
+  }
+  if (memo[start] !== null) {
+    ev({ phase: "MEMO", phTag: "MEMO", text: `    memo[${start}] = ${memo[start]} (hit)`, line: 31,
+         wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+         currentWord: outerWord, chars: outerWord.split(""), pieces: [...pieces], cursorIdx: start, startIdx: start,
+         trie: snap(), activeNode: ROOT, memo: [...memo], stack: [...stack], result: [...result], memoHit: start });
+    stack.pop();
+    return memo[start];
+  }
+
+  let curr = ROOT;
+  const chars = outerWord.split("");
+  for (let i = start; i < n; i++) {
+    const c = chars[i];
+    const idx = c.charCodeAt(0) - 'a'.charCodeAt(0);
+    ev({ phase: "WALK", phTag: "WALK", text: `    i=${i}: walk '${c}' from root in canSplit(${start})`, line: 35,
+         wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+         currentWord: outerWord, chars, pieces: [...pieces], cursorIdx: i, startIdx: start,
+         trie: snap(), activeNode: curr, memo: [...memo], stack: [...stack], result: [...result] });
+
+    const child = trie.find(n => n.parent === curr && n.letter === c);
+    if (!child) {
+      ev({ phase: "FAIL", phTag: "FAIL", text: `    no child '${c}', break`, line: 36,
+           wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+           currentWord: outerWord, chars, pieces: [...pieces], cursorIdx: i, startIdx: start,
+           trie: snap(), activeNode: curr, memo: [...memo], stack: [...stack], result: [...result] });
+      break;
+    }
+    curr = child.id;
+
+    if (child.isEnd) {
+      const newPiece = { start, end: i + 1, kind: (pieces.length % 4) + 1 };
+      ev({ phase: "PIECE", phTag: "PIECE", text: `    isEnd at ${i}: piece "${outerWord.substring(start, i + 1)}", try canSplit(${i+1})`, line: 38,
+           wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+           currentWord: outerWord, chars, pieces: [...pieces, newPiece], cursorIdx: i, startIdx: start,
+           trie: snap(), activeNode: curr, memo: [...memo], stack: [...stack], result: [...result] });
+
+      pieces.push(newPiece);
+      if (canSplit(word, i + 1, memo, stack, pieces, wi, outerWord)) {
+        memo[start] = true;
+        ev({ phase: "MEMO", phTag: "MEMO", text: `    memo[${start}] = true`, line: 39,
+             wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+             currentWord: outerWord, chars, pieces: [...pieces], cursorIdx: i, startIdx: start,
+             trie: snap(), activeNode: curr, memo: [...memo], stack: [...stack], result: [...result] });
+        stack.pop();
+        return true;
+      }
+      pieces.pop();
+    }
+  }
+
+  memo[start] = false;
+  ev({ phase: "MEMO", phTag: "MEMO", text: `    memo[${start}] = false`, line: 42,
+       wordsState: words.map((_, j) => j < wi ? (result.includes(words[j]) ? "concat" : "checked") : (j === wi ? "checking" : -1)),
+       currentWord: outerWord, chars: outerWord.split(""), pieces: [...pieces], cursorIdx: -1, startIdx: start,
+       trie: snap(), activeNode: ROOT, memo: [...memo], stack: [...stack], result: [...result] });
+  stack.pop();
+  return false;
+}
+
+for (let i = 0; i < words.length; i++) {
+  if (isConcat(words[i], i)) {
+    result.push(words[i]);
+  }
+}
+
+ev({ phase: "DONE", phTag: "DONE", text: `return [${result.join(", ")}]`, line: 9,
+     wordsState: words.map(w => result.includes(w) ? "concat" : "checked"),
+     currentWord: null, chars: [], pieces: [], cursorIdx: -1, startIdx: -1,
+     trie: snap(), activeNode: ROOT, memo: null, stack: [], result: [...result] });
+
+// RENDER
+let eIdx = 0, playing = false, timer = null;
+const codeEl = document.getElementById("code");
+codeEl.innerHTML = CODE.map((l, i) => `<span class="line" id="ln${i}">${l.replace(/ /g, "&nbsp;") || "&nbsp;"}</span>`).join("\n");
+
+function renderCode(ln) { CODE.forEach((_, i) => document.getElementById("ln" + i).classList.toggle("hl", i === ln)); }
+
+function renderWords(states) {
+  document.getElementById("wordsStrip").innerHTML = words.map((w, i) => {
+    let cls = "word-pill";
+    const s = states[i];
+    if (s === 0) cls += " inserting";
+    else if (s === 1) cls += " inserted";
+    else if (s === "checking") cls += " checking";
+    else if (s === "checked") cls += " checked";
+    else if (s === "concat") cls += " concat";
+    return `<div class="${cls}">${w}</div>`;
+  }).join("");
+}
+
+function renderChars(chars, pieces, cursorIdx, startIdx) {
+  document.getElementById("charsRow").innerHTML = chars.map((c, i) => {
+    let cls = "char-box";
+    for (const p of pieces) {
+      if (i >= p.start && i < p.end) {
+        cls += " piece-" + (p.kind || 1);
+      }
+    }
+    if (i === cursorIdx) cls += " cursor";
+    else if (i === startIdx) cls += " start";
+    return `<div class="${cls}">${c}<span class="idx">${i}</span></div>`;
+  }).join("");
+}
+
+function layoutTree(snap) {
+  const kids = {};
+  snap.forEach(n => { if (n.parent !== null) { kids[n.parent] = kids[n.parent] || []; kids[n.parent].push(n.id); }});
+  const widths = {}, pos = {};
+  function cw(id) {
+    const ks = kids[id] || [];
+    if (!ks.length) { widths[id] = 1; return 1; }
+    let w = 0; for (const k of ks) w += cw(k);
+    widths[id] = w; return w;
+  }
+  cw(ROOT);
+  function place(id, d, x, w) {
+    pos[id] = { x: x + w / 2, y: 18 + d * 32 };
+    const ks = kids[id] || [];
+    let cx = x;
+    for (const k of ks) { place(k, d+1, cx, widths[k]); cx += widths[k]; }
+  }
+  place(ROOT, 0, 0, widths[ROOT]);
+  const W = 800;
+  const total = Math.max(1, widths[ROOT]);
+  Object.values(pos).forEach(p => { p.x = 20 + p.x * (W - 40) / total; });
+  return pos;
+}
+
+function renderTree(snap, activeId) {
+  const svg = document.getElementById("tree");
+  const pos = layoutTree(snap);
+  const parts = [];
+  for (const n of snap) {
+    if (n.parent !== null && pos[n.parent] && pos[n.id]) {
+      let cls = "edge";
+      if (n.id === activeId) cls += " active";
+      parts.push(`<line class="${cls}" x1="${pos[n.parent].x}" y1="${pos[n.parent].y}" x2="${pos[n.id].x}" y2="${pos[n.id].y}" />`);
+    }
+  }
+  for (const n of snap) {
+    const p = pos[n.id];
+    if (!p) continue;
+    let cls = "node-circ";
+    if (n.id === activeId) cls += " cursor";
+    else if (n.justCreated) cls += " just-created";
+    else cls += " on-path";
+    if (n.isEnd) cls += " isEnd";
+    parts.push(`<circle class="${cls}" cx="${p.x}" cy="${p.y}" r="10" />`);
+    parts.push(`<text class="node-label" x="${p.x}" y="${p.y}">${n.label}</text>`);
+  }
+  svg.innerHTML = parts.join("");
+}
+
+function renderMemo(memo, hit) {
+  const el = document.getElementById("memo");
+  if (!memo) { el.innerHTML = "<span style='color:#64748b'>—</span>"; return; }
+  el.innerHTML = memo.map((v, i) => {
+    if (v === null) return "";
+    let cls = "memo-entry " + (v ? "true" : "false");
+    if (i === hit) cls += " hit";
+    return `<span class="${cls}">[${i}]=${v}</span>`;
+  }).filter(x => x).join("") || "<span style='color:#64748b'>empty</span>";
+}
+
+function renderStack(stack) {
+  document.getElementById("stack").innerHTML = stack.map((f, i) =>
+    `<div class="frame ${i === stack.length - 1 ? 'top' : ''}">${f}</div>`
+  ).join("") || "<span style='color:#64748b'>empty</span>";
+}
+
+function renderLog(upto) {
+  const el = document.getElementById("log");
+  const start = Math.max(0, upto - 16);
+  el.innerHTML = events.slice(start, upto + 1).map((e, i) => {
+    const actual = start + i;
+    const cls = actual === upto ? "log-entry recent" : "log-entry";
+    return `<div class="${cls}">[${actual}] ${e.text}</div>`;
+  }).join("");
+  el.scrollTop = el.scrollHeight;
+}
+
+function render(i) {
+  const e = events[i];
+  document.getElementById("progress").textContent = `${i + 1} / ${events.length}`;
+  document.getElementById("phTag").className = "ph " + e.phTag;
+  document.getElementById("phTag").textContent = e.phTag;
+  document.getElementById("phText").textContent = e.text;
+  renderCode(e.line);
+  renderWords(e.wordsState);
+  renderChars(e.chars || [], e.pieces || [], e.cursorIdx ?? -1, e.startIdx ?? -1);
+  renderTree(e.trie || [], e.activeNode);
+  renderMemo(e.memo, e.memoHit);
+  renderStack(e.stack || []);
+  document.getElementById("sPhase").textContent = e.phase;
+  document.getElementById("sWord").textContent = e.currentWord || "—";
+  document.getElementById("sStart").textContent = e.startIdx >= 0 ? `start=${e.startIdx}, i=${e.cursorIdx}` : "—";
+  document.getElementById("sResult").textContent = "[" + (e.result || []).join(", ") + "]";
+  renderLog(i);
+}
+
+document.getElementById("btnNext").onclick = () => { if (eIdx < events.length - 1) { eIdx++; render(eIdx); }};
+document.getElementById("btnPrev").onclick = () => { if (eIdx > 0) { eIdx--; render(eIdx); }};
+document.getElementById("btnReset").onclick = () => { eIdx = 0; render(0); if (playing) toggle(); };
+function toggle() {
+  playing = !playing;
+  document.getElementById("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Play";
+  if (playing) {
+    timer = setInterval(() => {
+      if (eIdx < events.length - 1) { eIdx++; render(eIdx); }
+      else { playing = false; clearInterval(timer); document.getElementById("btnPlay").textContent = "▶ Play"; }
+    }, 400);
+  } else clearInterval(timer);
+}
+document.getElementById("btnPlay").onclick = toggle;
+render(0);
+</script>
+</body>
+</html>
