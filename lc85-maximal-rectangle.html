@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 85 · Maximal Rectangle · Row Histograms + Monotonic Stack</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39c5cf;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.7rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 11px; height: 11px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-1 { background: rgba(88,166,255,0.5); border-color: var(--accent); }
+  .legend .sw-0 { background: #1a1a1a; border-color: var(--fg-muted); }
+  .legend .sw-active { background: rgba(255,166,87,0.4); border-color: var(--orange); }
+  .legend .sw-best { background: rgba(63,185,80,0.4); border-color: var(--green); }
+  .legend .sw-popped { background: rgba(248,81,73,0.3); border-color: var(--red); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(350px, 1fr) minmax(420px, 1.3fr) minmax(260px, 0.9fr);
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  pre.code {
+    background: var(--bg-code); padding: 0.6rem 0.75rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.7rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .ln { display: block; padding: 0 0.3rem; border-radius: 3px; color: var(--fg-dim); }
+  pre.code .ln.on { background: rgba(210,153,34,0.15); border-left: 2px solid var(--yellow); color: var(--fg); }
+  pre.code .kw { color: var(--accent-2); }
+  pre.code .ty { color: var(--cyan); }
+  pre.code .num { color: var(--orange); }
+  pre.code .cm { color: var(--fg-muted); font-style: italic; }
+  pre.code .fn { color: var(--yellow); }
+
+  .phase {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    padding: 0.4rem 0.6rem; border-radius: 6px; font-size: 0.78rem;
+    display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+  }
+  .phase .lbl { color: var(--fg-dim); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .phase .val { color: var(--yellow); font-weight: 600; }
+  .phase .ctr { color: var(--cyan); }
+
+  .state-row { display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.72rem; margin: 0.4rem 0; }
+  .state-row .field { display: flex; flex-direction: column; background: var(--bg-code); padding: 0.3rem 0.5rem; border-radius: 4px; border: 1px solid var(--border-soft); min-width: 65px; }
+  .state-row .field .k { color: var(--fg-dim); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-row .field .v { color: var(--yellow); font-weight: 600; font-size: 0.85rem; font-family: "SF Mono", Menlo, monospace; }
+
+  .matrix-wrap {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    padding: 0.5rem; border-radius: 6px; margin-bottom: 0.5rem;
+  }
+  .matrix { display: grid; gap: 2px; }
+  .cell {
+    width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; font-weight: 600; color: var(--fg);
+    border-radius: 3px; transition: all 0.2s;
+  }
+  .cell.v0 { background: #1a1a1a; color: var(--fg-muted); border: 1px solid var(--border-soft); }
+  .cell.v1 { background: rgba(88,166,255,0.5); border: 1px solid var(--accent); }
+  .cell.row-active { outline: 2px solid var(--yellow); outline-offset: 1px; }
+  .cell.best { background: rgba(63,185,80,0.5); border-color: var(--green); outline: 2px solid var(--green); outline-offset: 1px; }
+
+  .hist-wrap {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    padding: 0.5rem; border-radius: 6px; margin-bottom: 0.5rem;
+  }
+  .hist-labels { display: flex; gap: 2px; font-size: 0.65rem; color: var(--fg-dim); margin-bottom: 0.2rem; }
+  .hist-labels .lbl { width: 32px; text-align: center; }
+  .hist { display: flex; gap: 2px; align-items: flex-end; height: 140px; border-bottom: 2px solid var(--border); padding-bottom: 2px; }
+  .bar {
+    width: 32px; background: rgba(88,166,255,0.4); border: 1px solid var(--accent); border-radius: 3px 3px 0 0;
+    display: flex; align-items: flex-start; justify-content: center; padding-top: 2px;
+    font-size: 0.65rem; color: var(--fg); font-weight: 600;
+    transition: all 0.25s;
+  }
+  .bar.current { background: rgba(255,166,87,0.5); border-color: var(--orange); }
+  .bar.popped { background: rgba(248,81,73,0.4); border-color: var(--red); }
+  .bar.in-rect { background: rgba(63,185,80,0.4); border-color: var(--green); }
+  .bar.sentinel { opacity: 0.3; background: #333; border: 1px dashed var(--fg-muted); }
+
+  .stack-row { display: flex; gap: 0.3rem; align-items: center; margin-top: 0.4rem; flex-wrap: wrap; }
+  .stack-row .lbl { color: var(--fg-dim); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .stack-chip {
+    background: var(--bg-code); border: 1px solid var(--accent);
+    padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem;
+    color: var(--accent); font-family: "SF Mono", Menlo, monospace;
+    display: inline-flex; flex-direction: column; align-items: center;
+  }
+  .stack-chip .ii { color: var(--fg-muted); font-size: 0.55rem; }
+
+  .log {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    padding: 0.5rem; border-radius: 6px; font-size: 0.7rem;
+    overflow-y: auto; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  .log .entry { padding: 0.25rem 0; border-bottom: 1px solid var(--border-soft); color: var(--fg-dim); }
+  .log .entry:last-child { border-bottom: none; }
+  .log .entry.active { color: var(--yellow); font-weight: 600; background: rgba(210,153,34,0.1); border-radius: 3px; padding: 0.25rem 0.4rem; }
+  .log .entry .step { color: var(--purple); margin-right: 0.3rem; }
+
+  footer.controls {
+    display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem;
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+  }
+  footer.controls button {
+    background: var(--bg-code); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.35rem 0.8rem; border-radius: 5px; cursor: pointer;
+    font-family: inherit; font-size: 0.78rem;
+    transition: all 0.15s;
+  }
+  footer.controls button:hover { background: var(--bg); border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls .step-info { color: var(--fg-dim); font-size: 0.78rem; margin-left: auto; }
+  footer.controls .step-info strong { color: var(--yellow); }
+  footer.controls .speed { display: flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; color: var(--fg-dim); }
+  footer.controls .speed select { background: var(--bg-code); color: var(--fg); border: 1px solid var(--border); padding: 0.15rem 0.3rem; border-radius: 4px; font-size: 0.72rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 85 · Maximal Rectangle — Row Histograms + Monotonic Stack (LC 84 per row)</h1>
+    <div class="sub">
+      Demo: <code>4 × 5 binary matrix</code>. For each row, update heights; run LC 84 monotonic-stack histogram scan; track global max.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-1"></span> cell = 1</span>
+    <span class="chip"><span class="swatch sw-0"></span> cell = 0</span>
+    <span class="chip"><span class="swatch sw-active"></span> current bar/row</span>
+    <span class="chip"><span class="swatch sw-popped"></span> popped (closing rect)</span>
+    <span class="chip"><span class="swatch sw-best"></span> current global max rect</span>
+  </div>
+</header>
+
+<main class="stage">
+
+  <!-- Code panel -->
+  <section class="panel col-code">
+    <h2>Code (Java)</h2>
+    <pre class="code" id="codeBlock"></pre>
+  </section>
+
+  <!-- Middle: matrix + histogram + stack -->
+  <section class="panel">
+    <h2>Simulation</h2>
+    <div class="phase">
+      <span class="lbl">Phase:</span>
+      <span class="val" id="phase">INIT</span>
+      <span class="ctr" id="phaseInfo"></span>
+    </div>
+    <div class="state-row">
+      <div class="field"><div class="k">row i</div><div class="v" id="rowI">—</div></div>
+      <div class="field"><div class="k">col j / stack i</div><div class="v" id="scanI">—</div></div>
+      <div class="field"><div class="k">curArea</div><div class="v" id="curArea">0</div></div>
+      <div class="field"><div class="k">maxArea</div><div class="v" id="maxArea">0</div></div>
+    </div>
+    <div style="font-size: 0.68rem; color: var(--fg-dim); margin-bottom: 0.25rem; text-transform: uppercase; letter-spacing: 0.5px;">Matrix</div>
+    <div class="matrix-wrap">
+      <div class="matrix" id="matrix"></div>
+    </div>
+    <div style="font-size: 0.68rem; color: var(--fg-dim); margin-bottom: 0.25rem; text-transform: uppercase; letter-spacing: 0.5px;">Row Histogram (heights after row-i update)</div>
+    <div class="hist-wrap">
+      <div class="hist-labels" id="histLabels"></div>
+      <div class="hist" id="hist"></div>
+    </div>
+    <div class="stack-row">
+      <span class="lbl">stack (increasing by height, indices):</span>
+      <span id="stackChips" style="display: flex; gap: 0.3rem; flex-wrap: wrap;"></span>
+    </div>
+  </section>
+
+  <!-- Right: step log -->
+  <section class="panel">
+    <h2>Step Log</h2>
+    <div class="log" id="log"></div>
+  </section>
+
+</main>
+
+<footer class="controls">
+  <button id="btnFirst">⇤ First</button>
+  <button id="btnPrev">◀ Prev</button>
+  <button id="btnPlay">▶ Play</button>
+  <button id="btnNext">Next ▶</button>
+  <button id="btnLast">Last ⇥</button>
+  <div class="speed">
+    <span>Speed:</span>
+    <select id="speed">
+      <option value="300">Fast</option>
+      <option value="700" selected>Normal</option>
+      <option value="1400">Slow</option>
+    </select>
+  </div>
+  <div class="step-info">Step <strong id="curStep">0</strong> / <strong id="totSteps">0</strong></div>
+</footer>
+
+</div>
+
+<script>
+// === Problem setup ===
+const MATRIX = [
+  [1,0,1,0,0],
+  [1,0,1,1,1],
+  [1,1,1,1,1],
+  [1,0,0,1,0],
+];
+const ROWS = MATRIX.length;
+const COLS = MATRIX[0].length;
+
+// === Java code source for display ===
+const CODE = [
+  { l: 1,  t: 'public int maximalRectangle(char[][] matrix) {' },
+  { l: 2,  t: '    int rows = matrix.length, cols = matrix[0].length;' },
+  { l: 3,  t: '    int[] heights = new int[cols];' },
+  { l: 4,  t: '    int maxArea = 0;' },
+  { l: 5,  t: '    for (int i = 0; i < rows; i++) {' },
+  { l: 6,  t: '        for (int j = 0; j < cols; j++) {' },
+  { l: 7,  t: '            if (matrix[i][j] == \'1\') heights[j]++;' },
+  { l: 8,  t: '            else heights[j] = 0;' },
+  { l: 9,  t: '        }' },
+  { l: 10, t: '        maxArea = Math.max(maxArea, largestRect(heights));' },
+  { l: 11, t: '    }' },
+  { l: 12, t: '    return maxArea;' },
+  { l: 13, t: '}' },
+  { l: 14, t: '' },
+  { l: 15, t: 'private int largestRect(int[] heights) {' },
+  { l: 16, t: '    Deque<Integer> stack = new ArrayDeque<>();' },
+  { l: 17, t: '    int maxArea = 0, n = heights.length;' },
+  { l: 18, t: '    for (int i = 0; i <= n; i++) {' },
+  { l: 19, t: '        int h = (i == n) ? 0 : heights[i];' },
+  { l: 20, t: '        while (!stack.isEmpty() && heights[stack.peek()] >= h) {' },
+  { l: 21, t: '            int top = stack.pop();' },
+  { l: 22, t: '            int left = stack.isEmpty() ? -1 : stack.peek();' },
+  { l: 23, t: '            int width = i - left - 1;' },
+  { l: 24, t: '            maxArea = Math.max(maxArea, heights[top] * width);' },
+  { l: 25, t: '        }' },
+  { l: 26, t: '        stack.push(i);' },
+  { l: 27, t: '    }' },
+  { l: 28, t: '    return maxArea;' },
+  { l: 29, t: '}' },
+];
+
+// === Build steps ===
+function buildSteps() {
+  const steps = [];
+  let heights = new Array(COLS).fill(0);
+  let maxArea = 0;
+  let bestRect = null; // {row, left, right, height} for highlighting on matrix
+
+  steps.push({
+    line: 4, phase: 'INIT', rowI: null, scanI: null,
+    heights: [...heights], stack: [], curArea: 0, maxArea: 0, bestRect: null,
+    rowActive: null, poppedTop: null, inRect: null,
+    log: `Initialize heights[${COLS}]=0, maxArea=0. Process each row.`,
+  });
+
+  for (let i = 0; i < ROWS; i++) {
+    // Update heights for row i
+    for (let j = 0; j < COLS; j++) {
+      if (MATRIX[i][j] === 1) heights[j]++;
+      else heights[j] = 0;
+    }
+    steps.push({
+      line: 9, phase: `ROW ${i} · UPDATE HEIGHTS`,
+      rowI: i, scanI: null,
+      heights: [...heights], stack: [], curArea: 0, maxArea, bestRect,
+      rowActive: i, poppedTop: null, inRect: null,
+      log: `Row ${i}: heights = [${heights.join(', ')}].`,
+    });
+
+    // Run LC 84 on heights
+    const stack = [];
+    for (let k = 0; k <= COLS; k++) {
+      const h = (k === COLS) ? 0 : heights[k];
+      steps.push({
+        line: 19, phase: `ROW ${i} · LC84 i=${k}`,
+        rowI: i, scanI: k,
+        heights: [...heights], stack: [...stack], curArea: 0, maxArea, bestRect,
+        rowActive: i, currentBar: k, poppedTop: null, inRect: null,
+        log: k === COLS
+          ? `End sentinel: h = 0 → flush remaining stack.`
+          : `Scan bar ${k}: h = ${h}.`,
+      });
+
+      while (stack.length > 0 && heights[stack[stack.length-1]] >= h) {
+        const top = stack.pop();
+        const left = stack.length === 0 ? -1 : stack[stack.length-1];
+        const width = k - left - 1;
+        const area = heights[top] * width;
+        const isNewBest = area > maxArea;
+        steps.push({
+          line: 24, phase: `ROW ${i} · POP ${top}`,
+          rowI: i, scanI: k,
+          heights: [...heights], stack: [...stack, top], curArea: area, maxArea,
+          bestRect, rowActive: i, currentBar: k, poppedTop: top,
+          inRect: { left: left + 1, right: k - 1, height: heights[top] },
+          log: `Pop bar ${top} (h=${heights[top]}). Rect: width = ${k} - ${left} - 1 = ${width}, area = ${heights[top]} * ${width} = ${area}.${isNewBest ? ' (NEW MAX)' : ''}`,
+        });
+        if (area > maxArea) {
+          maxArea = area;
+          bestRect = { row: i, left: left + 1, right: k - 1, height: heights[top] };
+          steps.push({
+            line: 24, phase: `ROW ${i} · NEW MAX = ${area}`,
+            rowI: i, scanI: k,
+            heights: [...heights], stack: [...stack], curArea: area, maxArea,
+            bestRect, rowActive: i, currentBar: k, poppedTop: null,
+            inRect: { left: left + 1, right: k - 1, height: heights[top] },
+            log: `maxArea updated to ${area}. Best rect: row[${i - heights[top] + 1}..${i}], col[${left + 1}..${k - 1}].`,
+          });
+        }
+      }
+      if (k < COLS) {
+        stack.push(k);
+        steps.push({
+          line: 26, phase: `ROW ${i} · PUSH ${k}`,
+          rowI: i, scanI: k,
+          heights: [...heights], stack: [...stack], curArea: 0, maxArea,
+          bestRect, rowActive: i, currentBar: k, poppedTop: null, inRect: null,
+          log: `Push ${k} onto stack. stack = [${stack.join(', ')}].`,
+        });
+      }
+    }
+
+    steps.push({
+      line: 10, phase: `ROW ${i} · DONE`,
+      rowI: i, scanI: null,
+      heights: [...heights], stack: [], curArea: 0, maxArea, bestRect,
+      rowActive: i, poppedTop: null, inRect: null,
+      log: `Row ${i} complete. maxArea so far = ${maxArea}.`,
+    });
+  }
+
+  steps.push({
+    line: 12, phase: 'RETURN', rowI: null, scanI: null,
+    heights: [...heights], stack: [], curArea: 0, maxArea, bestRect,
+    rowActive: null, poppedTop: null, inRect: null,
+    log: `Return maxArea = ${maxArea}.`,
+  });
+
+  return steps;
+}
+
+const STEPS = buildSteps();
+
+// === Rendering ===
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renderCode(curLine) {
+  const el = document.getElementById('codeBlock');
+  el.innerHTML = CODE.map(({l, t}) => {
+    const cls = l === curLine ? 'ln on' : 'ln';
+    let highlighted = escapeHtml(t)
+      .replace(/\b(public|private|int|new|for|if|else|while|return|char)\b/g, '<span class="kw">$1</span>')
+      .replace(/\b(Deque|ArrayDeque|Math)\b/g, '<span class="ty">$1</span>')
+      .replace(/\b(\d+)\b/g, '<span class="num">$1</span>')
+      .replace(/(\/\/.*$)/g, '<span class="cm">$1</span>')
+      .replace(/\b(maximalRectangle|largestRect|max|isEmpty|peek|pop|push)\b/g, '<span class="fn">$1</span>');
+    return `<span class="${cls}">${String(l).padStart(2, ' ')}  ${highlighted || ' '}</span>`;
+  }).join('');
+}
+
+function renderMatrix(step) {
+  const el = document.getElementById('matrix');
+  el.style.gridTemplateColumns = `repeat(${COLS}, 30px)`;
+  const cells = [];
+  for (let i = 0; i < ROWS; i++) {
+    for (let j = 0; j < COLS; j++) {
+      const v = MATRIX[i][j];
+      let cls = `cell v${v}`;
+      // Highlight active row
+      if (step.rowActive === i) cls += ' row-active';
+      // Highlight best rect
+      if (step.bestRect) {
+        const r = step.bestRect;
+        const rowTop = r.row - r.height + 1;
+        if (i >= rowTop && i <= r.row && j >= r.left && j <= r.right) {
+          cls = `cell v${v} best`;
+        }
+      }
+      cells.push(`<div class="${cls}">${v}</div>`);
+    }
+  }
+  el.innerHTML = cells.join('');
+}
+
+function renderHist(step) {
+  const labelsEl = document.getElementById('histLabels');
+  const histEl = document.getElementById('hist');
+  const labels = [];
+  const bars = [];
+  const maxH = Math.max(...step.heights, 1);
+  // Also include sentinel bar at position COLS
+  for (let j = 0; j <= COLS; j++) {
+    const h = (j === COLS) ? 0 : step.heights[j];
+    const isSentinel = (j === COLS);
+    labels.push(`<span class="lbl">${isSentinel ? '*' : j}</span>`);
+    let cls = 'bar';
+    if (step.currentBar === j) cls += ' current';
+    if (step.poppedTop === j) cls += ' popped';
+    if (step.inRect && j >= step.inRect.left && j <= step.inRect.right) cls += ' in-rect';
+    if (isSentinel) cls += ' sentinel';
+    const displayH = isSentinel ? 10 : (h / maxH * 130);
+    bars.push(`<div class="${cls}" style="height: ${displayH}px;">${isSentinel ? '0' : h}</div>`);
+  }
+  labelsEl.innerHTML = labels.join('');
+  histEl.innerHTML = bars.join('');
+}
+
+function renderStack(step) {
+  const el = document.getElementById('stackChips');
+  if (step.stack.length === 0) {
+    el.innerHTML = '<span style="color: var(--fg-muted); font-size: 0.7rem;">empty</span>';
+    return;
+  }
+  el.innerHTML = step.stack.map(i => {
+    const h = step.heights[i];
+    return `<div class="stack-chip">${h}<span class="ii">i=${i}</span></div>`;
+  }).join('');
+}
+
+function renderPhase(step) {
+  document.getElementById('phase').textContent = step.phase || '';
+  document.getElementById('phaseInfo').textContent = '';
+  document.getElementById('rowI').textContent = step.rowI !== null ? step.rowI : '—';
+  document.getElementById('scanI').textContent = step.scanI !== null ? step.scanI : '—';
+  document.getElementById('curArea').textContent = step.curArea || 0;
+  document.getElementById('maxArea').textContent = step.maxArea || 0;
+}
+
+function renderLog(curStep) {
+  const el = document.getElementById('log');
+  el.innerHTML = STEPS.map((s, i) => {
+    const cls = i === curStep ? 'entry active' : 'entry';
+    return `<div class="${cls}"><span class="step">#${i}</span>${escapeHtml(s.log)}</div>`;
+  }).join('');
+  const active = el.querySelector('.entry.active');
+  if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+// === State ===
+let curStep = 0;
+let playing = false;
+let playTimer = null;
+
+function render() {
+  const s = STEPS[curStep];
+  renderCode(s.line);
+  renderPhase(s);
+  renderMatrix(s);
+  renderHist(s);
+  renderStack(s);
+  renderLog(curStep);
+  document.getElementById('curStep').textContent = curStep;
+  document.getElementById('totSteps').textContent = STEPS.length - 1;
+  document.getElementById('btnPrev').disabled = curStep === 0;
+  document.getElementById('btnFirst').disabled = curStep === 0;
+  document.getElementById('btnNext').disabled = curStep === STEPS.length - 1;
+  document.getElementById('btnLast').disabled = curStep === STEPS.length - 1;
+}
+
+function goTo(step) {
+  curStep = Math.max(0, Math.min(STEPS.length - 1, step));
+  render();
+}
+
+function play() {
+  if (playing) return;
+  playing = true;
+  document.getElementById('btnPlay').textContent = '⏸ Pause';
+  const speed = parseInt(document.getElementById('speed').value, 10);
+  playTimer = setInterval(() => {
+    if (curStep >= STEPS.length - 1) {
+      pause();
+      return;
+    }
+    goTo(curStep + 1);
+  }, speed);
+}
+
+function pause() {
+  playing = false;
+  document.getElementById('btnPlay').textContent = '▶ Play';
+  if (playTimer) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+}
+
+document.getElementById('btnFirst').addEventListener('click', () => { pause(); goTo(0); });
+document.getElementById('btnPrev').addEventListener('click', () => { pause(); goTo(curStep - 1); });
+document.getElementById('btnNext').addEventListener('click', () => { pause(); goTo(curStep + 1); });
+document.getElementById('btnLast').addEventListener('click', () => { pause(); goTo(STEPS.length - 1); });
+document.getElementById('btnPlay').addEventListener('click', () => { playing ? pause() : play(); });
+document.getElementById('speed').addEventListener('change', () => { if (playing) { pause(); play(); } });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { pause(); goTo(curStep + 1); }
+  if (e.key === 'ArrowLeft') { pause(); goTo(curStep - 1); }
+  if (e.key === ' ') { e.preventDefault(); playing ? pause() : play(); }
+  if (e.key === 'Home') { pause(); goTo(0); }
+  if (e.key === 'End') { pause(); goTo(STEPS.length - 1); }
+});
+
+render();
+</script>
+</body>
+</html>
