@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 2296 · Design a Text Editor · Two-Stack Gap Buffer</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657;
+    --yellow: #d29922; --purple: #bc8cff; --cyan: #39c5cf;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.7rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 11px; height: 11px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-l { background: rgba(88,166,255,0.5); border-color: var(--accent); }
+  .legend .sw-r { background: rgba(188,140,255,0.5); border-color: var(--purple); }
+  .legend .sw-cursor { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-recent { background: rgba(63,185,80,0.35); border-color: var(--green); }
+
+  main.stage { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(400px, 1.3fr) minmax(260px, 0.9fr); gap: 0.6rem; min-height: 0; }
+  @media (max-width: 1100px) { main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; } main.stage .col-code { grid-column: 1 / span 2; } }
+
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+
+  pre.code { background: var(--bg-code); padding: 0.6rem 0.75rem; border-radius: 6px; border: 1px solid var(--border-soft); font-size: 0.7rem; line-height: 1.5; overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .ln { display: block; padding: 0 0.3rem; border-radius: 3px; color: var(--fg-dim); }
+  pre.code .ln.on { background: rgba(210,153,34,0.15); border-left: 2px solid var(--yellow); color: var(--fg); }
+  pre.code .kw { color: var(--accent-2); }
+  pre.code .ty { color: var(--cyan); }
+  pre.code .num { color: var(--orange); }
+  pre.code .cm { color: var(--fg-muted); font-style: italic; }
+  pre.code .fn { color: var(--yellow); }
+
+  .phase { background: var(--bg-code); border: 1px solid var(--border-soft); padding: 0.4rem 0.6rem; border-radius: 6px; font-size: 0.78rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .phase .lbl { color: var(--fg-dim); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .phase .val { color: var(--yellow); font-weight: 600; }
+
+  .state-row { display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.72rem; margin: 0.4rem 0; }
+  .state-row .field { display: flex; flex-direction: column; background: var(--bg-code); padding: 0.3rem 0.5rem; border-radius: 4px; border: 1px solid var(--border-soft); min-width: 65px; }
+  .state-row .field .k { color: var(--fg-dim); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-row .field .v { color: var(--yellow); font-weight: 600; font-size: 0.85rem; font-family: "SF Mono", Menlo, monospace; }
+
+  .doc-wrap { background: var(--bg-code); border: 1px solid var(--border-soft); padding: 0.6rem; border-radius: 6px; margin-bottom: 0.4rem; overflow-x: auto; }
+  .doc-label { font-size: 0.65rem; color: var(--fg-dim); margin-bottom: 0.3rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .doc-view { display: flex; align-items: center; gap: 1px; font-family: "SF Mono", Menlo, monospace; min-height: 42px; }
+  .char { min-width: 22px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 600; border-radius: 3px; color: var(--fg); transition: all 0.25s; }
+  .char.l { background: rgba(88,166,255,0.35); border: 1px solid var(--accent); }
+  .char.r { background: rgba(188,140,255,0.35); border: 1px solid var(--purple); }
+  .char.recent { outline: 2px solid var(--green); outline-offset: 1px; background: rgba(63,185,80,0.35); border-color: var(--green); }
+  .cursor-bar { width: 3px; height: 32px; background: var(--yellow); border-radius: 2px; box-shadow: 0 0 6px var(--yellow); animation: blink 1.1s infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+
+  .stacks-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.4rem; }
+  .stack-col { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.5rem; display: flex; flex-direction: column; align-items: center; min-height: 90px; }
+  .stack-col .title { font-size: 0.66rem; color: var(--fg-dim); margin-bottom: 0.3rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .stack-chips { display: flex; flex-direction: column-reverse; gap: 2px; align-items: center; max-height: 160px; overflow-y: auto; padding: 0.2rem 0; }
+  .stack-chip { padding: 0.15rem 0.5rem; border-radius: 3px; font-size: 0.72rem; font-family: "SF Mono", Menlo, monospace; min-width: 28px; text-align: center; font-weight: 600; }
+  .stack-chip.l { background: rgba(88,166,255,0.3); border: 1px solid var(--accent); color: var(--fg); }
+  .stack-chip.r { background: rgba(188,140,255,0.3); border: 1px solid var(--purple); color: var(--fg); }
+  .stack-chip.top { outline: 2px solid var(--yellow); outline-offset: 1px; }
+  .stack-col .empty-note { color: var(--fg-muted); font-size: 0.7rem; padding: 0.4rem; }
+
+  .return-display { background: var(--bg-code); border: 1px solid var(--border-soft); padding: 0.45rem 0.6rem; border-radius: 6px; font-family: "SF Mono", Menlo, monospace; font-size: 0.78rem; color: var(--green); margin-top: 0.3rem; }
+  .return-display .lbl { color: var(--fg-dim); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 0.4rem; }
+  .return-display .val { font-weight: 600; }
+
+  .log { background: var(--bg-code); border: 1px solid var(--border-soft); padding: 0.5rem; border-radius: 6px; font-size: 0.7rem; overflow-y: auto; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  .log .entry { padding: 0.25rem 0; border-bottom: 1px solid var(--border-soft); color: var(--fg-dim); }
+  .log .entry:last-child { border-bottom: none; }
+  .log .entry.active { color: var(--yellow); font-weight: 600; background: rgba(210,153,34,0.1); border-radius: 3px; padding: 0.25rem 0.4rem; }
+  .log .entry .step { color: var(--purple); margin-right: 0.3rem; }
+
+  footer.controls { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; }
+  footer.controls button { background: var(--bg-code); color: var(--fg); border: 1px solid var(--border); padding: 0.35rem 0.8rem; border-radius: 5px; cursor: pointer; font-family: inherit; font-size: 0.78rem; transition: all 0.15s; }
+  footer.controls button:hover { background: var(--bg); border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls .step-info { color: var(--fg-dim); font-size: 0.78rem; margin-left: auto; }
+  footer.controls .step-info strong { color: var(--yellow); }
+  footer.controls .speed { display: flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; color: var(--fg-dim); }
+  footer.controls .speed select { background: var(--bg-code); color: var(--fg); border: 1px solid var(--border); padding: 0.15rem 0.3rem; border-radius: 4px; font-size: 0.72rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 2296 · Design a Text Editor — Two-Stack Gap Buffer</h1>
+    <div class="sub">
+      Demo: <code>addText, deleteText, cursorLeft, cursorRight</code> via dual stacks straddling the cursor. All ops O(k) in the actual work done.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-l"></span> left stack (chars L of cursor)</span>
+    <span class="chip"><span class="swatch sw-r"></span> right stack (chars R of cursor)</span>
+    <span class="chip"><span class="swatch sw-cursor"></span> cursor</span>
+    <span class="chip"><span class="swatch sw-recent"></span> touched this step</span>
+  </div>
+</header>
+
+<main class="stage">
+
+  <section class="panel col-code">
+    <h2>Code (Java)</h2>
+    <pre class="code" id="codeBlock"></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Simulation</h2>
+    <div class="phase">
+      <span class="lbl">Op:</span>
+      <span class="val" id="phase">INIT</span>
+    </div>
+    <div class="state-row">
+      <div class="field"><div class="k">|left|</div><div class="v" id="leftSize">0</div></div>
+      <div class="field"><div class="k">|right|</div><div class="v" id="rightSize">0</div></div>
+      <div class="field"><div class="k">cursor pos</div><div class="v" id="cursorPos">0</div></div>
+      <div class="field"><div class="k">doc length</div><div class="v" id="docLen">0</div></div>
+    </div>
+
+    <div class="doc-label">Logical Document (left ∪ cursor ∪ right)</div>
+    <div class="doc-wrap">
+      <div class="doc-view" id="docView"></div>
+    </div>
+
+    <div class="doc-label">Two Stacks (top annotated)</div>
+    <div class="stacks-wrap">
+      <div class="stack-col">
+        <div class="title">LEFT stack (top = char immediately L of cursor)</div>
+        <div class="stack-chips" id="leftStack"></div>
+      </div>
+      <div class="stack-col">
+        <div class="title">RIGHT stack (top = char immediately R of cursor)</div>
+        <div class="stack-chips" id="rightStack"></div>
+      </div>
+    </div>
+
+    <div class="return-display" id="returnBox" style="display: none;">
+      <span class="lbl">return</span><span class="val" id="returnVal"></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Step Log</h2>
+    <div class="log" id="log"></div>
+  </section>
+
+</main>
+
+<footer class="controls">
+  <button id="btnFirst">⇤ First</button>
+  <button id="btnPrev">◀ Prev</button>
+  <button id="btnPlay">▶ Play</button>
+  <button id="btnNext">Next ▶</button>
+  <button id="btnLast">Last ⇥</button>
+  <div class="speed">
+    <span>Speed:</span>
+    <select id="speed">
+      <option value="400">Fast</option>
+      <option value="900" selected>Normal</option>
+      <option value="1600">Slow</option>
+    </select>
+  </div>
+  <div class="step-info">Step <strong id="curStep">0</strong> / <strong id="totSteps">0</strong></div>
+</footer>
+
+</div>
+
+<script>
+// === Demo API sequence ===
+const OPS = [
+  { op: 'addText',     args: 'leetcode' },
+  { op: 'deleteText',  args: 4 },
+  { op: 'addText',     args: 'practice' },
+  { op: 'cursorRight', args: 3 },
+  { op: 'cursorLeft',  args: 8 },
+  { op: 'deleteText',  args: 10 },
+  { op: 'cursorLeft',  args: 2 },
+  { op: 'cursorRight', args: 6 },
+];
+
+// === Java code (compressed) ===
+const CODE = [
+  { l: 1,  t: 'class TextEditor {' },
+  { l: 2,  t: '    Deque<Character> left = new ArrayDeque<>();' },
+  { l: 3,  t: '    Deque<Character> right = new ArrayDeque<>();' },
+  { l: 4,  t: '' },
+  { l: 5,  t: '    public void addText(String text) {' },
+  { l: 6,  t: '        for (char c : text.toCharArray()) left.push(c);' },
+  { l: 7,  t: '    }' },
+  { l: 8,  t: '' },
+  { l: 9,  t: '    public int deleteText(int k) {' },
+  { l: 10, t: '        int deleted = 0;' },
+  { l: 11, t: '        while (deleted < k && !left.isEmpty()) {' },
+  { l: 12, t: '            left.pop(); deleted++;' },
+  { l: 13, t: '        }' },
+  { l: 14, t: '        return deleted;' },
+  { l: 15, t: '    }' },
+  { l: 16, t: '' },
+  { l: 17, t: '    public String cursorLeft(int k) {' },
+  { l: 18, t: '        int moves = 0;' },
+  { l: 19, t: '        while (moves < k && !left.isEmpty()) {' },
+  { l: 20, t: '            right.push(left.pop()); moves++;' },
+  { l: 21, t: '        }' },
+  { l: 22, t: '        return getLeftText();' },
+  { l: 23, t: '    }' },
+  { l: 24, t: '' },
+  { l: 25, t: '    public String cursorRight(int k) {' },
+  { l: 26, t: '        int moves = 0;' },
+  { l: 27, t: '        while (moves < k && !right.isEmpty()) {' },
+  { l: 28, t: '            left.push(right.pop()); moves++;' },
+  { l: 29, t: '        }' },
+  { l: 30, t: '        return getLeftText();' },
+  { l: 31, t: '    }' },
+  { l: 32, t: '' },
+  { l: 33, t: '    private String getLeftText() {' },
+  { l: 34, t: '        int count = Math.min(10, left.size());' },
+  { l: 35, t: '        char[] chars = new char[count];' },
+  { l: 36, t: '        Iterator<Character> it = left.iterator();' },
+  { l: 37, t: '        for (int i = count - 1; i >= 0; i--)' },
+  { l: 38, t: '            chars[i] = it.next();' },
+  { l: 39, t: '        return new String(chars);' },
+  { l: 40, t: '    }' },
+  { l: 41, t: '}' },
+];
+
+// === Build steps ===
+function buildSteps() {
+  const steps = [];
+  let left = [];  // stack: index 0 = bottom, end = top
+  let right = []; // stack
+
+  function snap(line, phase, log, ret, recent) {
+    steps.push({
+      line, phase, log, ret,
+      left: [...left], right: [...right],
+      recent: recent || { leftIdx: null, rightIdx: null, count: 0 },
+    });
+  }
+
+  function getLeftText() {
+    const count = Math.min(10, left.length);
+    return left.slice(left.length - count).join('');
+  }
+
+  snap(1, 'INIT', 'Initialize empty left and right stacks.', null, null);
+
+  for (const op of OPS) {
+    if (op.op === 'addText') {
+      snap(5, `addText("${op.args}")`, `Call addText("${op.args}"). Push each char onto LEFT.`, null, null);
+      const initialLen = left.length;
+      for (const c of op.args) {
+        left.push(c);
+      }
+      snap(7, `addText DONE`, `Pushed ${op.args.length} chars onto left. left.size = ${left.length}.`, null, { leftIdx: initialLen, rightIdx: null, count: op.args.length });
+    } else if (op.op === 'deleteText') {
+      snap(9, `deleteText(${op.args})`, `Call deleteText(${op.args}). Pop up to ${op.args} chars from LEFT.`, null, null);
+      let deleted = 0;
+      while (deleted < op.args && left.length > 0) {
+        left.pop();
+        deleted++;
+      }
+      snap(14, `deleteText RETURN`, `Deleted ${deleted} chars. left.size = ${left.length}.`, `${deleted}`, null);
+    } else if (op.op === 'cursorLeft') {
+      snap(17, `cursorLeft(${op.args})`, `Call cursorLeft(${op.args}). Move up to ${op.args} chars from LEFT → RIGHT.`, null, null);
+      let moves = 0;
+      const rightStart = right.length;
+      while (moves < op.args && left.length > 0) {
+        right.push(left.pop());
+        moves++;
+      }
+      const ret = getLeftText();
+      snap(22, `cursorLeft RETURN`, `Moved ${moves} chars. Return last 10 chars left of cursor: "${ret}".`, `"${ret}"`, { leftIdx: null, rightIdx: rightStart, count: moves });
+    } else if (op.op === 'cursorRight') {
+      snap(25, `cursorRight(${op.args})`, `Call cursorRight(${op.args}). Move up to ${op.args} chars from RIGHT → LEFT.`, null, null);
+      let moves = 0;
+      const leftStart = left.length;
+      while (moves < op.args && right.length > 0) {
+        left.push(right.pop());
+        moves++;
+      }
+      const ret = getLeftText();
+      snap(30, `cursorRight RETURN`, `Moved ${moves} chars. Return last 10 chars left of cursor: "${ret}".`, `"${ret}"`, { leftIdx: leftStart, rightIdx: null, count: moves });
+    }
+  }
+
+  return steps;
+}
+
+const STEPS = buildSteps();
+
+// === Rendering ===
+function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+function renderCode(curLine) {
+  const el = document.getElementById('codeBlock');
+  el.innerHTML = CODE.map(({l, t}) => {
+    const cls = l === curLine ? 'ln on' : 'ln';
+    let highlighted = escapeHtml(t)
+      .replace(/\b(class|public|private|int|new|for|if|while|return|char|void)\b/g, '<span class="kw">$1</span>')
+      .replace(/\b(Deque|ArrayDeque|Character|String|Math|Iterator)\b/g, '<span class="ty">$1</span>')
+      .replace(/\b(\d+)\b/g, '<span class="num">$1</span>')
+      .replace(/(\/\/.*$)/g, '<span class="cm">$1</span>')
+      .replace(/\b(addText|deleteText|cursorLeft|cursorRight|getLeftText|push|pop|peek|isEmpty|size|min|iterator|next|toCharArray)\b/g, '<span class="fn">$1</span>');
+    return `<span class="${cls}">${String(l).padStart(2, ' ')}  ${highlighted || ' '}</span>`;
+  }).join('');
+}
+
+function renderDoc(step) {
+  const el = document.getElementById('docView');
+  const parts = [];
+  // Left chars in physical left-to-right order (bottom to top of left stack)
+  step.left.forEach((c, i) => {
+    let cls = 'char l';
+    if (step.recent && step.recent.leftIdx !== null && i >= step.recent.leftIdx) cls += ' recent';
+    parts.push(`<div class="${cls}">${escapeHtml(c)}</div>`);
+  });
+  // Cursor
+  parts.push(`<div class="cursor-bar"></div>`);
+  // Right chars in physical left-to-right order (top to bottom of right stack)
+  for (let i = step.right.length - 1; i >= 0; i--) {
+    let cls = 'char r';
+    if (step.recent && step.recent.rightIdx !== null && i >= step.recent.rightIdx) cls += ' recent';
+    parts.push(`<div class="${cls}">${escapeHtml(step.right[i])}</div>`);
+  }
+  el.innerHTML = parts.join('');
+}
+
+function renderStacks(step) {
+  const leftEl = document.getElementById('leftStack');
+  const rightEl = document.getElementById('rightStack');
+  if (step.left.length === 0) {
+    leftEl.innerHTML = '<div class="empty-note">empty</div>';
+  } else {
+    leftEl.innerHTML = step.left.map((c, i) => {
+      const cls = 'stack-chip l' + (i === step.left.length - 1 ? ' top' : '');
+      return `<div class="${cls}">${escapeHtml(c)}</div>`;
+    }).join('');
+  }
+  if (step.right.length === 0) {
+    rightEl.innerHTML = '<div class="empty-note">empty</div>';
+  } else {
+    rightEl.innerHTML = step.right.map((c, i) => {
+      const cls = 'stack-chip r' + (i === step.right.length - 1 ? ' top' : '');
+      return `<div class="${cls}">${escapeHtml(c)}</div>`;
+    }).join('');
+  }
+}
+
+function renderPhase(step) {
+  document.getElementById('phase').textContent = step.phase || '';
+  document.getElementById('leftSize').textContent = step.left.length;
+  document.getElementById('rightSize').textContent = step.right.length;
+  document.getElementById('cursorPos').textContent = step.left.length;
+  document.getElementById('docLen').textContent = step.left.length + step.right.length;
+  const retBox = document.getElementById('returnBox');
+  if (step.ret !== null) {
+    retBox.style.display = 'block';
+    document.getElementById('returnVal').textContent = step.ret;
+  } else {
+    retBox.style.display = 'none';
+  }
+}
+
+function renderLog(curStep) {
+  const el = document.getElementById('log');
+  el.innerHTML = STEPS.map((s, i) => {
+    const cls = i === curStep ? 'entry active' : 'entry';
+    return `<div class="${cls}"><span class="step">#${i}</span>${escapeHtml(s.log)}</div>`;
+  }).join('');
+  const active = el.querySelector('.entry.active');
+  if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+let curStep = 0;
+let playing = false;
+let playTimer = null;
+
+function render() {
+  const s = STEPS[curStep];
+  renderCode(s.line);
+  renderPhase(s);
+  renderDoc(s);
+  renderStacks(s);
+  renderLog(curStep);
+  document.getElementById('curStep').textContent = curStep;
+  document.getElementById('totSteps').textContent = STEPS.length - 1;
+  document.getElementById('btnPrev').disabled = curStep === 0;
+  document.getElementById('btnFirst').disabled = curStep === 0;
+  document.getElementById('btnNext').disabled = curStep === STEPS.length - 1;
+  document.getElementById('btnLast').disabled = curStep === STEPS.length - 1;
+}
+
+function goTo(step) { curStep = Math.max(0, Math.min(STEPS.length - 1, step)); render(); }
+
+function play() {
+  if (playing) return;
+  playing = true;
+  document.getElementById('btnPlay').textContent = '⏸ Pause';
+  const speed = parseInt(document.getElementById('speed').value, 10);
+  playTimer = setInterval(() => { if (curStep >= STEPS.length - 1) { pause(); return; } goTo(curStep + 1); }, speed);
+}
+function pause() { playing = false; document.getElementById('btnPlay').textContent = '▶ Play'; if (playTimer) { clearInterval(playTimer); playTimer = null; } }
+
+document.getElementById('btnFirst').addEventListener('click', () => { pause(); goTo(0); });
+document.getElementById('btnPrev').addEventListener('click', () => { pause(); goTo(curStep - 1); });
+document.getElementById('btnNext').addEventListener('click', () => { pause(); goTo(curStep + 1); });
+document.getElementById('btnLast').addEventListener('click', () => { pause(); goTo(STEPS.length - 1); });
+document.getElementById('btnPlay').addEventListener('click', () => { playing ? pause() : play(); });
+document.getElementById('speed').addEventListener('change', () => { if (playing) { pause(); play(); } });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { pause(); goTo(curStep + 1); }
+  if (e.key === 'ArrowLeft') { pause(); goTo(curStep - 1); }
+  if (e.key === ' ') { e.preventDefault(); playing ? pause() : play(); }
+  if (e.key === 'Home') { pause(); goTo(0); }
+  if (e.key === 'End') { pause(); goTo(STEPS.length - 1); }
+});
+
+render();
+</script>
+</body>
+</html>
