@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 642 · Design Autocomplete System · Trie + Top-3 Maintained Per Node</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657;
+    --yellow: #d29922; --purple: #bc8cff; --cyan: #39c5cf;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.7rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 11px; height: 11px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-node { background: rgba(88,166,255,0.3); border-color: var(--accent); }
+  .legend .sw-cur { background: rgba(210,153,34,0.4); border-color: var(--yellow); }
+  .legend .sw-updated { background: rgba(63,185,80,0.4); border-color: var(--green); }
+  .legend .sw-dead { background: rgba(248,81,73,0.3); border-color: var(--red); }
+
+  main.stage { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(400px, 1.3fr) minmax(260px, 0.9fr); gap: 0.6rem; min-height: 0; }
+  @media (max-width: 1100px) { main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; } main.stage .col-code { grid-column: 1 / span 2; } }
+
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+
+  pre.code { background: var(--bg-code); padding: 0.6rem 0.75rem; border-radius: 6px; border: 1px solid var(--border-soft); font-size: 0.68rem; line-height: 1.5; overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  pre.code .ln { display: block; padding: 0 0.3rem; border-radius: 3px; color: var(--fg-dim); }
+  pre.code .ln.on { background: rgba(210,153,34,0.15); border-left: 2px solid var(--yellow); color: var(--fg); }
+  pre.code .kw { color: var(--accent-2); }
+  pre.code .ty { color: var(--cyan); }
+  pre.code .num { color: var(--orange); }
+  pre.code .cm { color: var(--fg-muted); font-style: italic; }
+  pre.code .fn { color: var(--yellow); }
+
+  .phase { background: var(--bg-code); border: 1px solid var(--border-soft); padding: 0.4rem 0.6rem; border-radius: 6px; font-size: 0.78rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .phase .lbl { color: var(--fg-dim); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .phase .val { color: var(--yellow); font-weight: 600; }
+
+  .state-row { display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.72rem; margin: 0.4rem 0; }
+  .state-row .field { display: flex; flex-direction: column; background: var(--bg-code); padding: 0.3rem 0.5rem; border-radius: 4px; border: 1px solid var(--border-soft); min-width: 65px; }
+  .state-row .field .k { color: var(--fg-dim); font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-row .field .v { color: var(--yellow); font-weight: 600; font-size: 0.85rem; font-family: "SF Mono", Menlo, monospace; }
+
+  .input-bar { background: var(--bg-code); border: 1px solid var(--border-soft); padding: 0.5rem; border-radius: 6px; margin-bottom: 0.4rem; font-family: "SF Mono", Menlo, monospace; font-size: 0.88rem; }
+  .input-bar .lbl { color: var(--fg-dim); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 0.4rem; }
+  .input-bar .prefix { color: var(--accent-2); font-weight: 600; letter-spacing: 1px; }
+  .input-bar .caret { color: var(--yellow); animation: blink 1.1s infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+
+  .trie-wrap { background: var(--bg-code); border: 1px solid var(--border-soft); padding: 0.4rem; border-radius: 6px; flex: 1; min-height: 240px; overflow: auto; }
+  .trie-wrap svg { width: 100%; height: 100%; min-height: 240px; }
+  .tn-circle { fill: var(--bg-elev); stroke: var(--accent); stroke-width: 1.4; }
+  .tn-circle.root { fill: var(--bg-elev); stroke: var(--accent-2); stroke-width: 2; }
+  .tn-circle.cur { fill: rgba(210,153,34,0.35); stroke: var(--yellow); stroke-width: 2.5; }
+  .tn-circle.updated { fill: rgba(63,185,80,0.3); stroke: var(--green); stroke-width: 2; }
+  .tn-char { fill: var(--fg); font-family: "SF Mono", Menlo, monospace; font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  .tn-top3 { fill: var(--fg-dim); font-family: "SF Mono", Menlo, monospace; font-size: 8px; text-anchor: middle; }
+  .tn-edge { stroke: var(--border); stroke-width: 1; fill: none; }
+
+  .results-box { background: var(--bg-code); border: 1px solid var(--border-soft); padding: 0.5rem; border-radius: 6px; margin-top: 0.3rem; }
+  .results-box .lbl { color: var(--fg-dim); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.3rem; }
+  .results-box .row { display: flex; gap: 0.4rem; align-items: center; padding: 0.2rem 0; font-family: "SF Mono", Menlo, monospace; font-size: 0.78rem; }
+  .results-box .rank { background: var(--yellow); color: #000; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.68rem; font-weight: 700; }
+  .results-box .name { color: var(--green); flex: 1; }
+  .results-box .ct { color: var(--orange); font-size: 0.72rem; }
+  .results-box .none { color: var(--fg-muted); font-style: italic; padding: 0.3rem; }
+
+  .log { background: var(--bg-code); border: 1px solid var(--border-soft); padding: 0.5rem; border-radius: 6px; font-size: 0.7rem; overflow-y: auto; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, monospace; }
+  .log .entry { padding: 0.25rem 0; border-bottom: 1px solid var(--border-soft); color: var(--fg-dim); }
+  .log .entry:last-child { border-bottom: none; }
+  .log .entry.active { color: var(--yellow); font-weight: 600; background: rgba(210,153,34,0.1); border-radius: 3px; padding: 0.25rem 0.4rem; }
+  .log .entry .step { color: var(--purple); margin-right: 0.3rem; }
+
+  footer.controls { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; }
+  footer.controls button { background: var(--bg-code); color: var(--fg); border: 1px solid var(--border); padding: 0.35rem 0.8rem; border-radius: 5px; cursor: pointer; font-family: inherit; font-size: 0.78rem; transition: all 0.15s; }
+  footer.controls button:hover { background: var(--bg); border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls .step-info { color: var(--fg-dim); font-size: 0.78rem; margin-left: auto; }
+  footer.controls .step-info strong { color: var(--yellow); }
+  footer.controls .speed { display: flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; color: var(--fg-dim); }
+  footer.controls .speed select { background: var(--bg-code); color: var(--fg); border: 1px solid var(--border); padding: 0.15rem 0.3rem; border-radius: 4px; font-size: 0.72rem; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 642 · Design Autocomplete System — Trie + Top-3 Per Node</h1>
+    <div class="sub">
+      Demo: seed <code>["i love you":5, "island":3, "i love leetcode":2]</code>, then type <code>'i'</code>, <code>' '</code>, <code>'a'</code>, <code>'#'</code>. Flat-array trie; each node pre-computes top-3 by (count DESC, name ASC).
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-node"></span> trie node</span>
+    <span class="chip"><span class="swatch sw-cur"></span> current (cursor)</span>
+    <span class="chip"><span class="swatch sw-updated"></span> updateTop3 touched this step</span>
+    <span class="chip"><span class="swatch sw-dead"></span> dead branch (no match)</span>
+  </div>
+</header>
+
+<main class="stage">
+
+  <section class="panel col-code">
+    <h2>Code (Java)</h2>
+    <pre class="code" id="codeBlock"></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Simulation</h2>
+    <div class="phase">
+      <span class="lbl">Phase:</span>
+      <span class="val" id="phase">INIT</span>
+    </div>
+    <div class="state-row">
+      <div class="field"><div class="k">buf</div><div class="v" id="bufVal">""</div></div>
+      <div class="field"><div class="k">curNode</div><div class="v" id="curNode">0</div></div>
+      <div class="field"><div class="k">#nodes</div><div class="v" id="nodeCount">0</div></div>
+    </div>
+    <div class="input-bar">
+      <span class="lbl">prefix:</span>
+      <span class="prefix" id="prefixDisplay"></span><span class="caret">▎</span>
+    </div>
+    <div class="trie-wrap">
+      <svg id="trieSvg" viewBox="0 0 600 420" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+    <div class="results-box">
+      <div class="lbl">Top-3 Result (from cur.top3)</div>
+      <div id="resultsList"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Step Log</h2>
+    <div class="log" id="log"></div>
+  </section>
+
+</main>
+
+<footer class="controls">
+  <button id="btnFirst">⇤ First</button>
+  <button id="btnPrev">◀ Prev</button>
+  <button id="btnPlay">▶ Play</button>
+  <button id="btnNext">Next ▶</button>
+  <button id="btnLast">Last ⇥</button>
+  <div class="speed">
+    <span>Speed:</span>
+    <select id="speed">
+      <option value="400">Fast</option>
+      <option value="900" selected>Normal</option>
+      <option value="1600">Slow</option>
+    </select>
+  </div>
+  <div class="step-info">Step <strong id="curStep">0</strong> / <strong id="totSteps">0</strong></div>
+</footer>
+
+</div>
+
+<script>
+// === Demo setup ===
+const SEEDS = [
+  { s: "i love you", t: 5 },
+  { s: "island",     t: 3 },
+  { s: "i love leetcode", t: 2 },
+];
+const OPS = ['i', ' ', 'a', '#'];
+
+// === Java code (compressed) ===
+const CODE = [
+  { l: 1,  t: 'Map<String, Integer> counts;' },
+  { l: 2,  t: 'int[][] children;    // per node: int[27] child IDs' },
+  { l: 3,  t: 'List<String>[] top3; // per node: top-3 by (ct DESC, name ASC)' },
+  { l: 4,  t: 'int nodeCount, currentNode;  StringBuilder buf;' },
+  { l: 5,  t: '' },
+  { l: 6,  t: 'void insertIntoTrie(String s) {' },
+  { l: 7,  t: '    int node = 0;' },
+  { l: 8,  t: '    updateTop3(node, s);        // update ROOT first' },
+  { l: 9,  t: '    for (char c : s.toCharArray()) {' },
+  { l: 10, t: '        int idx = charIndex(c);' },
+  { l: 11, t: '        if (children[node][idx] == -1) {' },
+  { l: 12, t: '            children[node][idx] = nodeCount++;  // new node' },
+  { l: 13, t: '        }' },
+  { l: 14, t: '        node = children[node][idx];' },
+  { l: 15, t: '        updateTop3(node, s);    // update every node on path' },
+  { l: 16, t: '    }' },
+  { l: 17, t: '}' },
+  { l: 18, t: '' },
+  { l: 19, t: 'void updateTop3(int node, String s) {' },
+  { l: 20, t: '    top3[node].remove(s);       // O(3)' },
+  { l: 21, t: '    top3[node].add(s);' },
+  { l: 22, t: '    top3[node].sort((a,b) -> {' },
+  { l: 23, t: '        int cmp = counts.get(b) - counts.get(a);' },
+  { l: 24, t: '        return cmp != 0 ? cmp : a.compareTo(b);' },
+  { l: 25, t: '    });' },
+  { l: 26, t: '    while (top3[node].size() > 3) top3[node].removeLast();' },
+  { l: 27, t: '}' },
+  { l: 28, t: '' },
+  { l: 29, t: 'List<String> input(char c) {' },
+  { l: 30, t: '    if (c == \'#\') {' },
+  { l: 31, t: '        counts.merge(buf.toString(), 1, Integer::sum);' },
+  { l: 32, t: '        insertIntoTrie(buf.toString());' },
+  { l: 33, t: '        buf.setLength(0); currentNode = 0;' },
+  { l: 34, t: '        return List.of();' },
+  { l: 35, t: '    }' },
+  { l: 36, t: '    buf.append(c);' },
+  { l: 37, t: '    if (currentNode == -1) return List.of();' },
+  { l: 38, t: '    int next = children[currentNode][charIndex(c)];' },
+  { l: 39, t: '    if (next == -1) { currentNode = -1; return List.of(); }' },
+  { l: 40, t: '    currentNode = next;' },
+  { l: 41, t: '    return new ArrayList<>(top3[currentNode]);' },
+  { l: 42, t: '}' },
+];
+
+// === Simulate: build trie model ===
+function charIdx(c) { return c === ' ' ? 26 : c.charCodeAt(0) - 'a'.charCodeAt(0); }
+function charLabel(c) { return c === ' ' ? '␣' : c; }
+
+function cmp(a, b, counts) {
+  const d = (counts[b] || 0) - (counts[a] || 0);
+  return d !== 0 ? d : a.localeCompare(b);
+}
+
+function cloneTrie(trie) {
+  return {
+    children: trie.children.map(c => [...c]),
+    top3: trie.top3.map(l => [...l]),
+    chars: [...trie.chars],
+    parents: [...trie.parents],
+    nodeCount: trie.nodeCount,
+  };
+}
+
+function updateTop3(trie, node, sentence, counts) {
+  let list = trie.top3[node];
+  const idx = list.indexOf(sentence);
+  if (idx >= 0) list.splice(idx, 1);
+  list.push(sentence);
+  list.sort((a, b) => cmp(a, b, counts));
+  while (list.length > 3) list.pop();
+}
+
+function insertIntoTrie(trie, sentence, counts, visited) {
+  let node = 0;
+  updateTop3(trie, node, sentence, counts);
+  visited.push(node);
+  for (const c of sentence) {
+    const idx = charIdx(c);
+    if (trie.children[node][idx] === -1) {
+      const newNode = trie.nodeCount++;
+      // Ensure capacity
+      if (newNode >= trie.children.length) {
+        trie.children.push(new Array(27).fill(-1));
+        trie.top3.push([]);
+        trie.chars.push(c);
+        trie.parents.push(node);
+      } else {
+        trie.children[newNode] = new Array(27).fill(-1);
+        trie.top3[newNode] = [];
+        trie.chars[newNode] = c;
+        trie.parents[newNode] = node;
+      }
+      trie.children[node][idx] = newNode;
+    }
+    node = trie.children[node][idx];
+    updateTop3(trie, node, sentence, counts);
+    visited.push(node);
+  }
+  return visited;
+}
+
+// === Build steps ===
+function buildSteps() {
+  const steps = [];
+  const counts = {};
+  const trie = {
+    children: [new Array(27).fill(-1)],
+    top3: [[]],
+    chars: [''],   // root has no char
+    parents: [-1],
+    nodeCount: 1,
+  };
+  let buf = '';
+  let cur = 0;
+
+  function snap(line, phase, log, results, visited, dead) {
+    steps.push({
+      line, phase, log,
+      trie: cloneTrie(trie),
+      counts: { ...counts },
+      buf, cur,
+      results: results || [],
+      visited: visited || [],
+      dead: !!dead,
+    });
+  }
+
+  snap(1, 'INIT', 'Create empty trie (root only). counts = {}.', [], [], false);
+
+  for (const seed of SEEDS) {
+    counts[seed.s] = seed.t;
+    const visited = [];
+    insertIntoTrie(trie, seed.s, counts, visited);
+    snap(6, `SEED "${seed.s}" × ${seed.t}`,
+      `Insert "${seed.s}" (count=${seed.t}). Walk trie, updateTop3 at ${visited.length} nodes.`,
+      [], visited, false);
+  }
+
+  for (const op of OPS) {
+    if (op === '#') {
+      const sentence = buf;
+      counts[sentence] = (counts[sentence] || 0) + 1;
+      snap(31, `input('#')`, `Commit "${sentence}". counts["${sentence}"] = ${counts[sentence]}. Reset.`, [], [], false);
+      const visited = [];
+      insertIntoTrie(trie, sentence, counts, visited);
+      snap(32, `COMMIT "${sentence}"`, `insertIntoTrie("${sentence}") touches ${visited.length} nodes.`, [], visited, false);
+      buf = '';
+      cur = 0;
+      snap(33, 'RESET', `buf = "", currentNode = 0. Return [].`, [], [], false);
+    } else {
+      buf += op;
+      snap(36, `input('${charLabel(op)}')`, `Append '${charLabel(op)}' to buf = "${buf}".`, [], [], cur === -1);
+      if (cur === -1) {
+        snap(37, 'DEAD', `curNode already -1. Return [].`, [], [], true);
+        continue;
+      }
+      const next = trie.children[cur][charIdx(op)];
+      if (next === -1) {
+        cur = -1;
+        snap(39, 'NO CHILD', `children[curNode]['${charLabel(op)}'] = -1. Prefix dies. Return [].`, [], [], true);
+      } else {
+        cur = next;
+        const results = [...trie.top3[cur]];
+        snap(40, `DESCEND → node ${cur}`, `Descend to node ${cur}. top3 = [${results.join(', ')}].`, results, [], false);
+      }
+    }
+  }
+
+  return steps;
+}
+
+const STEPS = buildSteps();
+
+// === Rendering ===
+function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+function renderCode(curLine) {
+  const el = document.getElementById('codeBlock');
+  el.innerHTML = CODE.map(({l, t}) => {
+    const cls = l === curLine ? 'ln on' : 'ln';
+    let h = escapeHtml(t)
+      .replace(/\b(void|int|char|if|else|for|while|return|new|public|private|class)\b/g, '<span class="kw">$1</span>')
+      .replace(/\b(Map|List|ArrayList|String|Integer|StringBuilder)\b/g, '<span class="ty">$1</span>')
+      .replace(/\b(\d+)\b/g, '<span class="num">$1</span>')
+      .replace(/(\/\/.*$)/g, '<span class="cm">$1</span>')
+      .replace(/\b(insertIntoTrie|updateTop3|input|charIndex|sort|remove|add|merge|size|removeLast|append|setLength|toString|toCharArray)\b/g, '<span class="fn">$1</span>');
+    return `<span class="${cls}">${String(l).padStart(2, ' ')}  ${h || ' '}</span>`;
+  }).join('');
+}
+
+function layoutTrie(trie) {
+  // BFS layout: each level has X positions equally spaced within level's used slots.
+  const n = trie.nodeCount;
+  const children = trie.children;
+  const parents = trie.parents;
+  const level = new Array(n).fill(0);
+  const byLevel = [];
+  // Build levels via BFS
+  const queue = [0];
+  const seen = new Set([0]);
+  while (queue.length) {
+    const node = queue.shift();
+    (byLevel[level[node]] = byLevel[level[node]] || []).push(node);
+    for (let ci = 0; ci < 27; ci++) {
+      const child = children[node][ci];
+      if (child !== -1 && !seen.has(child)) {
+        seen.add(child);
+        level[child] = level[node] + 1;
+        queue.push(child);
+      }
+    }
+  }
+  const W = 600, H = 420;
+  const levelH = Math.min(70, (H - 60) / Math.max(byLevel.length, 1));
+  const pos = {};
+  byLevel.forEach((nodes, li) => {
+    const y = 30 + li * levelH;
+    nodes.forEach((node, idx) => {
+      const x = (W * (idx + 1)) / (nodes.length + 1);
+      pos[node] = { x, y };
+    });
+  });
+  return pos;
+}
+
+function renderTrie(step) {
+  const svg = document.getElementById('trieSvg');
+  const trie = step.trie;
+  const pos = layoutTrie(trie);
+  const edges = [];
+  for (let node = 0; node < trie.nodeCount; node++) {
+    for (let ci = 0; ci < 27; ci++) {
+      const child = trie.children[node][ci];
+      if (child === -1) continue;
+      const p1 = pos[node], p2 = pos[child];
+      if (!p1 || !p2) continue;
+      edges.push(`<line class="tn-edge" x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" />`);
+    }
+  }
+  const nodes = [];
+  for (let n = 0; n < trie.nodeCount; n++) {
+    const p = pos[n];
+    if (!p) continue;
+    let cls = 'tn-circle';
+    if (n === 0) cls += ' root';
+    if (step.visited.includes(n)) cls += ' updated';
+    if (step.cur === n && !step.dead) cls += ' cur';
+    const label = n === 0 ? '∅' : charLabel(trie.chars[n]);
+    const top3Text = trie.top3[n].slice(0, 3).join(', ') || '(empty)';
+    // Short top3 hint below node
+    const hintText = top3Text.length > 20 ? top3Text.slice(0, 17) + '…' : top3Text;
+    nodes.push(`
+      <g>
+        <circle class="${cls}" cx="${p.x}" cy="${p.y}" r="14" />
+        <text class="tn-char" x="${p.x}" y="${p.y}">${label}</text>
+        <text class="tn-top3" x="${p.x}" y="${p.y + 24}">${hintText}</text>
+      </g>
+    `);
+  }
+  svg.innerHTML = edges.join('') + nodes.join('');
+}
+
+function renderResults(step) {
+  const el = document.getElementById('resultsList');
+  if (step.dead) {
+    el.innerHTML = '<div class="none">prefix dead — no matches</div>';
+    return;
+  }
+  if (step.results.length === 0) {
+    el.innerHTML = '<div class="none">—</div>';
+    return;
+  }
+  el.innerHTML = step.results.map((s, i) => `
+    <div class="row">
+      <span class="rank">${i + 1}</span>
+      <span class="name">"${escapeHtml(s)}"</span>
+      <span class="ct">×${step.counts[s]}</span>
+    </div>
+  `).join('');
+}
+
+function renderPhase(step) {
+  document.getElementById('phase').textContent = step.phase || '';
+  document.getElementById('bufVal').textContent = '"' + step.buf + '"';
+  document.getElementById('curNode').textContent = step.cur === -1 ? '✗' : step.cur;
+  document.getElementById('nodeCount').textContent = step.trie.nodeCount;
+  document.getElementById('prefixDisplay').textContent = step.buf;
+}
+
+function renderLog(curStep) {
+  const el = document.getElementById('log');
+  el.innerHTML = STEPS.map((s, i) => {
+    const cls = i === curStep ? 'entry active' : 'entry';
+    return `<div class="${cls}"><span class="step">#${i}</span>${escapeHtml(s.log)}</div>`;
+  }).join('');
+  const active = el.querySelector('.entry.active');
+  if (active) active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+let curStep = 0, playing = false, playTimer = null;
+function render() {
+  const s = STEPS[curStep];
+  renderCode(s.line);
+  renderPhase(s);
+  renderTrie(s);
+  renderResults(s);
+  renderLog(curStep);
+  document.getElementById('curStep').textContent = curStep;
+  document.getElementById('totSteps').textContent = STEPS.length - 1;
+  document.getElementById('btnPrev').disabled = curStep === 0;
+  document.getElementById('btnFirst').disabled = curStep === 0;
+  document.getElementById('btnNext').disabled = curStep === STEPS.length - 1;
+  document.getElementById('btnLast').disabled = curStep === STEPS.length - 1;
+}
+function goTo(step) { curStep = Math.max(0, Math.min(STEPS.length - 1, step)); render(); }
+function play() {
+  if (playing) return;
+  playing = true;
+  document.getElementById('btnPlay').textContent = '⏸ Pause';
+  const speed = parseInt(document.getElementById('speed').value, 10);
+  playTimer = setInterval(() => { if (curStep >= STEPS.length - 1) { pause(); return; } goTo(curStep + 1); }, speed);
+}
+function pause() { playing = false; document.getElementById('btnPlay').textContent = '▶ Play'; if (playTimer) { clearInterval(playTimer); playTimer = null; } }
+document.getElementById('btnFirst').addEventListener('click', () => { pause(); goTo(0); });
+document.getElementById('btnPrev').addEventListener('click', () => { pause(); goTo(curStep - 1); });
+document.getElementById('btnNext').addEventListener('click', () => { pause(); goTo(curStep + 1); });
+document.getElementById('btnLast').addEventListener('click', () => { pause(); goTo(STEPS.length - 1); });
+document.getElementById('btnPlay').addEventListener('click', () => { playing ? pause() : play(); });
+document.getElementById('speed').addEventListener('change', () => { if (playing) { pause(); play(); } });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { pause(); goTo(curStep + 1); }
+  if (e.key === 'ArrowLeft') { pause(); goTo(curStep - 1); }
+  if (e.key === ' ') { e.preventDefault(); playing ? pause() : play(); }
+  if (e.key === 'Home') { pause(); goTo(0); }
+  if (e.key === 'End') { pause(); goTo(STEPS.length - 1); }
+});
+render();
+</script>
+</body>
+</html>
