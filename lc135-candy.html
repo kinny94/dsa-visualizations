@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 135 · Candy · Two-pass Greedy Visualization</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.7rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 11px; height: 11px; border-radius: 2px; border: 1px solid var(--border); }
+  .legend .sw-current { background: rgba(210,153,34,0.3); border-color: var(--yellow); }
+  .legend .sw-updated { background: rgba(63,185,80,0.3); border-color: var(--green); }
+  .legend .sw-skipped { background: rgba(248,81,73,0.15); border-color: var(--red); }
+  .legend .sw-neighbor { background: rgba(88,166,255,0.15); border-color: var(--accent); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(400px, 1.1fr) minmax(360px, 1.3fr) minmax(240px, 0.8fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+  .col { display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; min-width: 0; }
+
+  /* ===== Code panel ===== */
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.6rem 0.75rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.72rem; line-height: 1.45;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  /* ===== Bars panel ===== */
+  .panel.bars-panel { overflow: auto; }
+  .bars-wrap { display: flex; flex-direction: column; gap: 1.1rem; padding: 0.4rem 0.2rem; }
+  .bars-row { display: flex; flex-direction: column; gap: 0.3rem; }
+  .bars-label {
+    font-size: 0.7rem; color: var(--fg-dim);
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0 0.1rem;
+  }
+  .bars-label .sum { color: var(--accent-2); font-weight: 600; font-family: "SF Mono", monospace; }
+  .bars-container {
+    display: flex; align-items: flex-end; gap: 0.4rem; height: 140px;
+    padding: 0.3rem 0.1rem 0; border-bottom: 1px solid var(--border);
+  }
+  .bar {
+    flex: 1; min-width: 28px; position: relative;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    transition: all 0.25s ease;
+  }
+  .bar .fill {
+    background: var(--bg-code); border: 1px solid var(--border);
+    border-radius: 3px 3px 0 0; width: 100%;
+    display: flex; align-items: flex-start; justify-content: center;
+    padding-top: 0.2rem;
+    color: var(--fg); font-weight: 600; font-size: 0.82rem;
+    font-family: "SF Mono", monospace;
+    transition: height 0.3s ease, background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+  }
+  .bar.ratings .fill { background: rgba(88,166,255,0.12); border-color: var(--accent); color: var(--accent); }
+  .bar.candies .fill { background: rgba(188,140,255,0.12); border-color: var(--purple); color: var(--purple); }
+  .bar.current .fill {
+    background: rgba(210,153,34,0.3); border-color: var(--yellow); color: var(--yellow);
+    box-shadow: 0 0 0 2px rgba(210,153,34,0.3);
+  }
+  .bar.updated .fill {
+    background: rgba(63,185,80,0.3); border-color: var(--green); color: var(--green);
+    box-shadow: 0 0 0 2px rgba(63,185,80,0.3);
+  }
+  .bar.skipped .fill {
+    background: rgba(248,81,73,0.1); border-color: var(--red); color: var(--red);
+  }
+  .bar.neighbor .fill {
+    background: rgba(88,166,255,0.22); border-color: var(--accent);
+  }
+  .bar .idx {
+    text-align: center; font-size: 0.65rem; color: var(--fg-muted);
+    font-family: "SF Mono", monospace; margin-top: 0.2rem;
+  }
+
+  /* ===== State panel ===== */
+  .state-items { display: flex; flex-direction: column; gap: 0.5rem; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.95rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; }
+  .state-item .value.pass-ltr { color: var(--accent); }
+  .state-item .value.pass-rtl { color: var(--orange); }
+  .state-item .value.pass-sum { color: var(--green); }
+  .state-item .value.pass-init { color: var(--fg-dim); }
+  .state-item .value .big { font-size: 1.3rem; }
+  .state-item .value .num { color: var(--accent-2); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+
+  /* ===== Footer ===== */
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 135 · Candy</h1>
+    <div class="sub">
+      Two-pass greedy on <code>ratings = [1, 2, 5, 4, 3, 2, 1]</code>: L-to-R enforces "greater than left neighbor", R-to-L enforces "greater than right neighbor" with <code>max</code>.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-current"></span>current i</span>
+    <span class="chip"><span class="swatch sw-neighbor"></span>neighbor being compared</span>
+    <span class="chip"><span class="swatch sw-updated"></span>candies updated</span>
+    <span class="chip"><span class="swatch sw-skipped"></span>skipped (no change)</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-init"><span class="k">public int</span> <span class="f">candy</span>(<span class="k">int</span>[] ratings) {</span>
+<span class="line">    <span class="k">int</span> n = ratings.length;</span>
+<span class="line" id="l-alloc">    <span class="k">int</span>[] candies = <span class="k">new int</span>[n];</span>
+<span class="line" id="l-fill">    Arrays.<span class="f">fill</span>(candies, 1);              <span class="c">// everyone gets at least 1</span></span>
+<span class="line"></span>
+<span class="line" id="l-ltr-start">    <span class="c">// Left-to-right: enforce "&gt; left neighbor"</span></span>
+<span class="line" id="l-ltr-for">    <span class="k">for</span> (<span class="k">int</span> i = 1; i &lt; n; i++) {</span>
+<span class="line" id="l-ltr-check">        <span class="k">if</span> (ratings[i] &gt; ratings[i - 1]) {</span>
+<span class="line" id="l-ltr-set">            candies[i] = candies[i - 1] + 1;</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line"></span>
+<span class="line" id="l-rtl-start">    <span class="c">// Right-to-left: enforce "&gt; right neighbor"</span></span>
+<span class="line" id="l-rtl-for">    <span class="k">for</span> (<span class="k">int</span> i = n - 2; i &gt;= 0; i--) {</span>
+<span class="line" id="l-rtl-check">        <span class="k">if</span> (ratings[i] &gt; ratings[i + 1]) {</span>
+<span class="line" id="l-rtl-set">            candies[i] = Math.<span class="f">max</span>(candies[i], candies[i + 1] + 1);</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line"></span>
+<span class="line" id="l-sum-start">    <span class="k">int</span> total = 0;</span>
+<span class="line" id="l-sum-loop">    <span class="k">for</span> (<span class="k">int</span> c : candies) {</span>
+<span class="line" id="l-sum-add">        total += c;</span>
+<span class="line">    }</span>
+<span class="line" id="l-return">    <span class="k">return</span> total;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="col">
+    <div class="panel bars-panel">
+      <h2>Children — ratings &amp; candies</h2>
+      <div class="bars-wrap">
+        <div class="bars-row">
+          <div class="bars-label"><span>ratings</span><span class="sum" data-role="ratings-sum"></span></div>
+          <div class="bars-container" data-role="ratings-bars"></div>
+        </div>
+        <div class="bars-row">
+          <div class="bars-label"><span>candies</span><span class="sum" data-role="candies-sum">sum = 0</span></div>
+          <div class="bars-container" data-role="candies-bars"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">Phase</div>
+        <div class="value" data-role="phase">INIT</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Index i</div>
+        <div class="value" data-role="idx">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Comparison</div>
+        <div class="value" data-role="compare" style="font-size:0.82rem;">—</div>
+        <div class="hint" data-role="compare-hint">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Action</div>
+        <div class="value" data-role="action" style="font-size:0.82rem;">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Running total</div>
+        <div class="value"><span class="big" data-role="total">0</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// Simulate LC 135 Candy on ratings = [1, 2, 5, 4, 3, 2, 1]
+// Emits a snapshot per observable step.
+// =============================================================
+const RATINGS = [1, 2, 5, 4, 3, 2, 1];
+const N = RATINGS.length;
+
+const frames = [];
+const candies = new Array(N).fill(1);
+
+function snapshot({ log, codeLine, phase, idx, compare, compareHint, action, highlights }) {
+  frames.push({
+    candies: candies.slice(),
+    total: candies.reduce((a, b) => a + b, 0),
+    log, codeLine,
+    phase, idx, compare, compareHint, action,
+    highlights: highlights || {},
+  });
+}
+
+// --- Frame 0: initial
+snapshot({
+  log: 'Starting LC 135 Candy on <code>ratings = [1, 2, 5, 4, 3, 2, 1]</code>. Allocate <code>candies[]</code> of length 7, fill with 1s — every child gets at least 1 candy.',
+  codeLine: 'l-fill',
+  phase: 'INIT',
+  idx: '—',
+  compare: 'all candies = 1',
+  compareHint: '7 × 1 = 7',
+  action: 'baseline established',
+  highlights: {},
+});
+
+// --- L-to-R pass
+snapshot({
+  log: '<span class="hl">LEFT-TO-RIGHT pass</span> — for each i ≥ 1, if <code>ratings[i] &gt; ratings[i-1]</code>, set <code>candies[i] = candies[i-1] + 1</code>. Enforces "greater than left neighbor" everywhere.',
+  codeLine: 'l-ltr-start',
+  phase: 'L→R',
+  idx: '—',
+  compare: '—',
+  compareHint: 'about to walk i = 1 → n-1',
+  action: 'starting left-to-right pass',
+  highlights: {},
+});
+
+for (let i = 1; i < N; i++) {
+  const left = RATINGS[i - 1];
+  const here = RATINGS[i];
+  const greater = here > left;
+  snapshot({
+    log: `i=${i}: compare <code>ratings[${i}]=${here}</code> with <code>ratings[${i-1}]=${left}</code>. ${greater ? '<span class="gh">'+here+' &gt; '+left+'</span> → update needed.' : '<span class="nl">'+here+' ≤ '+left+'</span> → skip.'}`,
+    codeLine: 'l-ltr-check',
+    phase: 'L→R',
+    idx: `i = ${i}`,
+    compare: `ratings[${i}] = ${here}  vs  ratings[${i-1}] = ${left}`,
+    compareHint: greater ? `${here} > ${left}  (yes)` : `${here} ≤ ${left}  (no)`,
+    action: greater ? 'will update candies[i]' : 'skip — no change',
+    highlights: { current: i, neighbor: i - 1 },
+  });
+  if (greater) {
+    const newVal = candies[i - 1] + 1;
+    candies[i] = newVal;
+    snapshot({
+      log: `Set <code>candies[${i}] = candies[${i-1}] + 1 = ${candies[i-1]} + 1 = ${newVal}</code>.`,
+      codeLine: 'l-ltr-set',
+      phase: 'L→R',
+      idx: `i = ${i}`,
+      compare: `candies[${i-1}] = ${candies[i-1]}`,
+      compareHint: `candies[${i}] ← ${candies[i-1]} + 1 = ${newVal}`,
+      action: `candies[${i}] = ${newVal}`,
+      highlights: { updated: i, neighbor: i - 1 },
+    });
+  } else {
+    snapshot({
+      log: `candies[${i}] unchanged (= ${candies[i]}).`,
+      codeLine: 'l-ltr-for',
+      phase: 'L→R',
+      idx: `i = ${i}`,
+      compare: `candies[${i}] stays ${candies[i]}`,
+      compareHint: '—',
+      action: 'skipped',
+      highlights: { skipped: i, neighbor: i - 1 },
+    });
+  }
+}
+
+snapshot({
+  log: `L-to-R pass complete. <code>candies = [${candies.join(', ')}]</code>. Sum so far = ${candies.reduce((a,b)=>a+b,0)}. Note children in the descent (indices 3..6) all still have 1 candy — the R-to-L pass will fix them.`,
+  codeLine: 'l-rtl-start',
+  phase: 'L→R ✓',
+  idx: '—',
+  compare: `candies = [${candies.join(', ')}]`,
+  compareHint: `sum = ${candies.reduce((a,b)=>a+b,0)}`,
+  action: 'pass complete',
+  highlights: {},
+});
+
+// --- R-to-L pass
+snapshot({
+  log: '<span class="hl">RIGHT-TO-LEFT pass</span> — for each i ≤ n-2, if <code>ratings[i] &gt; ratings[i+1]</code>, set <code>candies[i] = max(candies[i], candies[i+1] + 1)</code>. The <code>max</code> preserves L-to-R work.',
+  codeLine: 'l-rtl-start',
+  phase: 'R→L',
+  idx: '—',
+  compare: '—',
+  compareHint: 'about to walk i = n-2 → 0',
+  action: 'starting right-to-left pass',
+  highlights: {},
+});
+
+for (let i = N - 2; i >= 0; i--) {
+  const right = RATINGS[i + 1];
+  const here = RATINGS[i];
+  const greater = here > right;
+  snapshot({
+    log: `i=${i}: compare <code>ratings[${i}]=${here}</code> with <code>ratings[${i+1}]=${right}</code>. ${greater ? '<span class="gh">'+here+' &gt; '+right+'</span> → may update.' : '<span class="nl">'+here+' ≤ '+right+'</span> → skip.'}`,
+    codeLine: 'l-rtl-check',
+    phase: 'R→L',
+    idx: `i = ${i}`,
+    compare: `ratings[${i}] = ${here}  vs  ratings[${i+1}] = ${right}`,
+    compareHint: greater ? `${here} > ${right}  (yes)` : `${here} ≤ ${right}  (no)`,
+    action: greater ? 'will check max(candies[i], candies[i+1]+1)' : 'skip — no change',
+    highlights: { current: i, neighbor: i + 1 },
+  });
+  if (greater) {
+    const candidate = candies[i + 1] + 1;
+    const oldVal = candies[i];
+    const newVal = Math.max(oldVal, candidate);
+    candies[i] = newVal;
+    const bumped = newVal > oldVal;
+    snapshot({
+      log: bumped
+        ? `<code>candies[${i}] = max(${oldVal}, ${candidate}) = <span class="gh">${newVal}</span></code>. ${oldVal === candidate ? '' : (oldVal < candidate ? 'Second pass raised it.' : 'First pass already had it higher.')}`
+        : `<code>candies[${i}] = max(${oldVal}, ${candidate}) = ${newVal}</code>. L-to-R value already satisfies both constraints — no change.`,
+      codeLine: 'l-rtl-set',
+      phase: 'R→L',
+      idx: `i = ${i}`,
+      compare: `max(${oldVal}, ${candidate}) = ${newVal}`,
+      compareHint: bumped ? `candies[${i}]: ${oldVal} → ${newVal}` : `candies[${i}] stays ${newVal}`,
+      action: bumped ? `candies[${i}] = ${newVal}` : 'no change',
+      highlights: bumped ? { updated: i, neighbor: i + 1 } : { skipped: i, neighbor: i + 1 },
+    });
+  } else {
+    snapshot({
+      log: `candies[${i}] unchanged (= ${candies[i]}).`,
+      codeLine: 'l-rtl-for',
+      phase: 'R→L',
+      idx: `i = ${i}`,
+      compare: `candies[${i}] stays ${candies[i]}`,
+      compareHint: '—',
+      action: 'skipped',
+      highlights: { skipped: i, neighbor: i + 1 },
+    });
+  }
+}
+
+const finalSum = candies.reduce((a, b) => a + b, 0);
+snapshot({
+  log: `R-to-L pass complete. Final <code>candies = [${candies.join(', ')}]</code>. Both direction constraints satisfied. Summing...`,
+  codeLine: 'l-sum-start',
+  phase: 'R→L ✓',
+  idx: '—',
+  compare: `candies = [${candies.join(', ')}]`,
+  compareHint: `sum will be ${finalSum}`,
+  action: 'pass complete',
+  highlights: {},
+});
+
+snapshot({
+  log: `<span class="gh">Return ${finalSum}</span> — minimum total candies for the given ratings.`,
+  codeLine: 'l-return',
+  phase: 'DONE',
+  idx: '—',
+  compare: `total = ${finalSum}`,
+  compareHint: '✓',
+  action: `return ${finalSum}`,
+  highlights: {},
+});
+
+// =============================================================
+// Rendering
+// =============================================================
+const maxRating = Math.max(...RATINGS);
+const maxCandy = 6; // reasonable upper bound for this demo
+
+function initBars() {
+  const ratingsContainer = document.querySelector('[data-role="ratings-bars"]');
+  const candiesContainer = document.querySelector('[data-role="candies-bars"]');
+  for (let i = 0; i < N; i++) {
+    const rbar = document.createElement('div');
+    rbar.className = 'bar ratings';
+    rbar.innerHTML = `<div class="fill" data-role="r-fill-${i}">${RATINGS[i]}</div><div class="idx">${i}</div>`;
+    ratingsContainer.appendChild(rbar);
+
+    const cbar = document.createElement('div');
+    cbar.className = 'bar candies';
+    cbar.innerHTML = `<div class="fill" data-role="c-fill-${i}">1</div><div class="idx">${i}</div>`;
+    candiesContainer.appendChild(cbar);
+  }
+  // Size rating bars once (they don't change)
+  for (let i = 0; i < N; i++) {
+    const rfill = document.querySelector(`[data-role="r-fill-${i}"]`);
+    rfill.style.height = `${20 + (RATINGS[i] / maxRating) * 110}px`;
+  }
+  const rsum = RATINGS.reduce((a, b) => a + b, 0);
+  document.querySelector('[data-role="ratings-sum"]').textContent = `sum = ${rsum}`;
+}
+
+function renderFrame(f) {
+  // candy bars
+  for (let i = 0; i < N; i++) {
+    const bar = document.querySelectorAll('[data-role="candies-bars"] .bar')[i];
+    const fill = document.querySelector(`[data-role="c-fill-${i}"]`);
+    bar.className = 'bar candies';
+    fill.textContent = f.candies[i];
+    fill.style.height = `${20 + (f.candies[i] / maxCandy) * 110}px`;
+  }
+  // ratings-bars highlight only on comparison
+  for (let i = 0; i < N; i++) {
+    const bar = document.querySelectorAll('[data-role="ratings-bars"] .bar')[i];
+    bar.className = 'bar ratings';
+  }
+  const h = f.highlights || {};
+  if (h.current !== undefined) {
+    document.querySelectorAll('[data-role="candies-bars"] .bar')[h.current].classList.add('current');
+    document.querySelectorAll('[data-role="ratings-bars"] .bar')[h.current].classList.add('current');
+  }
+  if (h.neighbor !== undefined) {
+    document.querySelectorAll('[data-role="candies-bars"] .bar')[h.neighbor].classList.add('neighbor');
+    document.querySelectorAll('[data-role="ratings-bars"] .bar')[h.neighbor].classList.add('neighbor');
+  }
+  if (h.updated !== undefined) {
+    const bars = document.querySelectorAll('[data-role="candies-bars"] .bar');
+    bars[h.updated].classList.remove('current');
+    bars[h.updated].classList.add('updated');
+  }
+  if (h.skipped !== undefined) {
+    const bars = document.querySelectorAll('[data-role="candies-bars"] .bar');
+    bars[h.skipped].classList.remove('current');
+    bars[h.skipped].classList.add('skipped');
+  }
+
+  // state panel
+  const phaseEl = document.querySelector('[data-role="phase"]');
+  phaseEl.textContent = f.phase;
+  phaseEl.className = 'value ' + (
+    f.phase.startsWith('L') ? 'pass-ltr' :
+    f.phase.startsWith('R') ? 'pass-rtl' :
+    f.phase === 'DONE' ? 'pass-sum' : 'pass-init'
+  );
+  document.querySelector('[data-role="idx"]').textContent = f.idx;
+  document.querySelector('[data-role="compare"]').innerHTML = f.compare;
+  document.querySelector('[data-role="compare-hint"]').innerHTML = f.compareHint;
+  document.querySelector('[data-role="action"]').innerHTML = f.action;
+  document.querySelector('[data-role="total"]').textContent = f.total;
+  document.querySelector('[data-role="candies-sum"]').textContent = `sum = ${f.total}`;
+
+  // log + code
+  document.querySelector('[data-role="log"]').innerHTML = f.log;
+  highlightCodeLine(f.codeLine);
+}
+
+function highlightCodeLine(lineId) {
+  document.querySelectorAll('pre.code .line.active').forEach(el => el.classList.remove('active'));
+  if (!lineId) return;
+  const el = document.getElementById(lineId);
+  if (el) el.classList.add('active');
+}
+
+class Engine {
+  constructor() {
+    this.i = 0;
+    this.playing = false;
+    this.interval = null;
+    this.speed = parseInt(document.querySelector('[data-act="speed"]').value, 10);
+    document.querySelector('[data-act="next"]').onclick = () => this.step(1);
+    document.querySelector('[data-act="prev"]').onclick = () => this.step(-1);
+    document.querySelector('[data-act="reset"]').onclick = () => { this.pause(); this.i = 0; this.render(); };
+    this.playBtn = document.querySelector('[data-act="play"]');
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+      this.speed = parseInt(e.target.value, 10);
+      if (this.playing) { this.pause(); this.play(); }
+    });
+    this.counter = document.querySelector('[data-role="counter"]');
+    // keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'n') { this.step(1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'p') { this.step(-1); }
+      else if (e.key === ' ') { e.preventDefault(); this.playing ? this.pause() : this.play(); }
+      else if (e.key === 'r') { this.pause(); this.i = 0; this.render(); }
+    });
+    this.render();
+  }
+  step(d) {
+    const next = this.i + d;
+    if (next < 0 || next >= frames.length) return;
+    this.i = next;
+    this.render();
+  }
+  play() {
+    if (this.i >= frames.length - 1) this.i = 0;
+    this.playing = true;
+    this.playBtn.textContent = '❚❚ Pause';
+    this.interval = setInterval(() => {
+      if (this.i >= frames.length - 1) { this.pause(); return; }
+      this.i++;
+      this.render();
+    }, this.speed);
+  }
+  pause() {
+    this.playing = false;
+    this.playBtn.textContent = '▶ Play';
+    if (this.interval) { clearInterval(this.interval); this.interval = null; }
+  }
+  render() {
+    renderFrame(frames[this.i]);
+    this.counter.textContent = `step ${this.i} / ${frames.length - 1}`;
+  }
+}
+
+window.addEventListener('load', () => { initBars(); new Engine(); });
+</script>
+</body>
+</html>
