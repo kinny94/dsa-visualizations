@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 733 · Flood Fill · Grid DFS</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+
+    --cell-src: #4a90e2;       /* original color 1 — blue */
+    --cell-new: #bc8cff;       /* new color 2 — purple */
+    --cell-barrier: #30363d;   /* color 0 — barrier */
+    --cell-outside: #1a1f27;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.7rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-src { background: var(--cell-src); border-color: var(--cell-src); }
+  .legend .sw-new { background: var(--cell-new); border-color: var(--cell-new); }
+  .legend .sw-barrier { background: var(--cell-barrier); border-color: var(--border); }
+  .legend .sw-current { background: transparent; border: 2px solid var(--yellow); }
+  .legend .sw-neighbor { background: transparent; border: 2px dashed var(--cyan); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(380px, 1.0fr) minmax(360px, 1.1fr) minmax(260px, 0.9fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  /* Code panel */
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.7rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  /* Grid panel */
+  .panel.grid-panel { overflow: hidden; }
+  .grid-wrap {
+    flex: 1; min-height: 0; overflow: auto;
+    padding: 0.4rem 0.2rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.6rem;
+  }
+  .grid-svg {
+    width: 100%; height: 310px;
+    display: block;
+  }
+  .cell {
+    stroke: var(--border); stroke-width: 1.5;
+    transition: fill 0.3s ease, stroke 0.2s ease, stroke-width 0.2s ease;
+  }
+  .cell.src { fill: var(--cell-src); }
+  .cell.new { fill: var(--cell-new); }
+  .cell.barrier { fill: var(--cell-barrier); }
+  .cell.current { stroke: var(--yellow); stroke-width: 4; }
+  .cell.neighbor { stroke: var(--cyan); stroke-width: 3; stroke-dasharray: 5 3; }
+  .cell.just-painted { stroke: var(--green); stroke-width: 4; }
+  .cell-label {
+    fill: var(--fg); font-family: "SF Mono", monospace;
+    font-size: 1.05rem; font-weight: 700;
+    text-anchor: middle; dominant-baseline: central;
+    pointer-events: none;
+    transition: fill 0.2s ease;
+  }
+  .cell-coord {
+    fill: var(--fg-dim); font-family: "SF Mono", monospace;
+    font-size: 0.55rem;
+    text-anchor: middle; dominant-baseline: hanging;
+    pointer-events: none;
+  }
+  .arrow {
+    stroke: var(--cyan); stroke-width: 2; fill: none;
+    marker-end: url(#arrowhead);
+    opacity: 0.85;
+  }
+
+  /* State panel */
+  .state-items { display: flex; flex-direction: column; gap: 0.45rem; overflow: auto; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.92rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; }
+  .state-item .value .big { font-size: 1.3rem; color: var(--accent-2); }
+  .state-item .value.paint { color: var(--green); }
+  .state-item .value.skip { color: var(--red); }
+  .state-item .value.return { color: var(--orange); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+  .stack-list {
+    display: flex; flex-direction: column-reverse; gap: 0.15rem;
+    max-height: 100px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+  }
+  .stack-frame {
+    font-family: "SF Mono", monospace;
+    font-size: 0.75rem; color: var(--accent);
+    padding: 0.15rem 0.35rem;
+    background: var(--bg-code); border-radius: 3px;
+    border-left: 3px solid var(--purple);
+  }
+  .stack-frame.top { border-left-color: var(--yellow); color: var(--yellow); font-weight: 600; }
+  .stack-empty { font-size: 0.7rem; color: var(--fg-muted); font-style: italic; text-align: center; }
+
+  /* Footer */
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 733 · Flood Fill</h1>
+    <div class="sub">
+      Recursive DFS on <code>image=[[1,1,1],[1,1,0],[1,0,1]]</code>, start=<code>(1,1)</code>, newColor=<code>2</code>. Paint on push; use color-match as visited flag.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-src"></span>src color (1)</span>
+    <span class="chip"><span class="swatch sw-new"></span>painted (2)</span>
+    <span class="chip"><span class="swatch sw-barrier"></span>barrier (0)</span>
+    <span class="chip"><span class="swatch sw-current"></span>current</span>
+    <span class="chip"><span class="swatch sw-neighbor"></span>neighbor check</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public int</span>[][] <span class="f">floodFill</span>(<span class="k">int</span>[][] image, <span class="k">int</span> sr, <span class="k">int</span> sc, <span class="k">int</span> color) {</span>
+<span class="line" id="l-guard">    <span class="k">if</span> (image[sr][sc] == color) <span class="k">return</span> image;   <span class="c">// short-circuit: old==new ⇒ no work (and avoids ∞ loop)</span></span>
+<span class="line" id="l-temp">    <span class="k">int</span> oldColor = image[sr][sc];</span>
+<span class="line" id="l-paint0">    image[sr][sc] = color;                           <span class="c">// paint start, then flood</span></span>
+<span class="line" id="l-call0">    <span class="f">dfs</span>(image, sr, sc, oldColor, color);</span>
+<span class="line" id="l-ret">    <span class="k">return</span> image;</span>
+<span class="line">}</span>
+<span class="line"></span>
+<span class="line" id="l-dfs-sig"><span class="k">private void</span> <span class="f">dfs</span>(<span class="k">int</span>[][] image, <span class="k">int</span> r, <span class="k">int</span> c, <span class="k">int</span> oldColor, <span class="k">int</span> newColor) {</span>
+<span class="line" id="l-dirs">    <span class="k">int</span>[][] dirs = {{<span class="n">1</span>,<span class="n">0</span>}, {<span class="n">0</span>,<span class="n">1</span>}, {-<span class="n">1</span>,<span class="n">0</span>}, {<span class="n">0</span>,-<span class="n">1</span>}};</span>
+<span class="line" id="l-for">    <span class="k">for</span> (<span class="k">int</span>[] d : dirs) {</span>
+<span class="line" id="l-nr">        <span class="k">int</span> nr = r + d[<span class="n">0</span>], nc = c + d[<span class="n">1</span>];</span>
+<span class="line" id="l-check">        <span class="k">if</span> (nr &gt;= <span class="n">0</span> &amp;&amp; nr &lt; image.length &amp;&amp; nc &gt;= <span class="n">0</span> &amp;&amp; nc &lt; image[<span class="n">0</span>].length</span>
+<span class="line">                &amp;&amp; image[nr][nc] == oldColor) {           <span class="c">// same color = unvisited</span></span>
+<span class="line" id="l-paint">            image[nr][nc] = newColor;                    <span class="c">// paint BEFORE recurse</span></span>
+<span class="line" id="l-recurse">            <span class="f">dfs</span>(image, nr, nc, oldColor, newColor);</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel grid-panel">
+    <h2>Image grid</h2>
+    <div class="grid-wrap">
+      <svg class="grid-svg" viewBox="0 0 320 310" preserveAspectRatio="xMidYMid meet" data-role="grid">
+        <defs>
+          <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--cyan)" />
+          </marker>
+        </defs>
+      </svg>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">Source color · new color</div>
+        <div class="value" data-role="colors">— · —</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Current (r, c)</div>
+        <div class="value" data-role="cur-cell">—</div>
+        <div class="hint" data-role="cur-action">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Painted so far</div>
+        <div class="value"><span class="big" data-role="painted">0</span></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Call stack (top = active)</div>
+        <div class="stack-list" data-role="stack"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1800">Slow</option>
+      <option value="1100" selected>Normal</option>
+      <option value="600">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// LC 733 — image = [[1,1,1],[1,1,0],[1,0,1]], start=(1,1), new=2
+// =============================================================
+const INITIAL = [
+  [1, 1, 1],
+  [1, 1, 0],
+  [1, 0, 1],
+];
+const SR = 1, SC = 1, NEW_COLOR = 2;
+const DIRS = [[1,0],[0,1],[-1,0],[0,-1]];
+const DIR_LABEL = ['↓','→','↑','←'];
+
+const ROWS = INITIAL.length;
+const COLS = INITIAL[0].length;
+
+// Working grid (mutated as frames are generated)
+const grid = INITIAL.map(row => row.slice());
+
+const frames = [];
+const stack = []; // array of {r,c}
+
+function snapshot(opts) {
+  frames.push({
+    log: opts.log,
+    codeLine: opts.codeLine || null,
+    grid: grid.map(row => row.slice()),
+    stack: stack.map(f => ({r: f.r, c: f.c})),
+    current: opts.current || null,      // {r,c} — highlight yellow
+    neighbor: opts.neighbor || null,    // {r,c} — neighbor being checked (dashed cyan)
+    justPainted: opts.justPainted || null, // {r,c} — green pop
+    action: opts.action || '—',
+    actionKind: opts.actionKind || 'info',
+    arrow: opts.arrow || null,          // {fromR, fromC, toR, toC}
+  });
+}
+
+// Frame 0 — initial state
+snapshot({
+  log: `Input <code>image</code> drawn on the right. Start pixel = <code>(${SR},${SC})</code> with original color <b>${INITIAL[SR][SC]}</b>. Target newColor = <b>${NEW_COLOR}</b>.`,
+  codeLine: 'l-sig',
+  action: 'ready',
+  actionKind: 'info',
+});
+
+// Guard check
+snapshot({
+  log: `<code>image[${SR}][${SC}] == color</code>? → <code>${INITIAL[SR][SC]} == ${NEW_COLOR}</code>? <b>No</b>. Proceed.`,
+  codeLine: 'l-guard',
+  action: 'skip short-circuit',
+  actionKind: 'info',
+});
+
+const OLD = INITIAL[SR][SC];
+
+snapshot({
+  log: `Save <code>oldColor = ${OLD}</code>. Any cell storing <b>${OLD}</b> that we can reach through 4-way neighbors is paintable.`,
+  codeLine: 'l-temp',
+  action: `oldColor = ${OLD}`,
+  actionKind: 'info',
+});
+
+// Paint start, push frame
+grid[SR][SC] = NEW_COLOR;
+snapshot({
+  log: `<span class="gh">Paint</span> <code>(${SR},${SC})</code>: <b>${OLD}</b> → <b>${NEW_COLOR}</b>. Then call <code>dfs(${SR},${SC})</code>.`,
+  codeLine: 'l-paint0',
+  current: {r: SR, c: SC},
+  justPainted: {r: SR, c: SC},
+  action: `paint (${SR},${SC})`,
+  actionKind: 'paint',
+});
+
+// Now simulate the recursive DFS, producing frames
+function dfs(r, c) {
+  stack.push({r, c});
+  snapshot({
+    log: `Enter <code>dfs(${r}, ${c})</code>. Scan 4 neighbors in order ↓ → ↑ ←.`,
+    codeLine: 'l-dfs-sig',
+    current: {r, c},
+    action: `enter dfs(${r},${c})`,
+    actionKind: 'info',
+  });
+
+  for (let i = 0; i < DIRS.length; i++) {
+    const [dr, dc] = DIRS[i];
+    const nr = r + dr, nc = c + dc;
+
+    // Show neighbor check
+    const inBounds = nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS;
+    const neighborColor = inBounds ? grid[nr][nc] : null;
+
+    if (!inBounds) {
+      snapshot({
+        log: `Check neighbor <code>${DIR_LABEL[i]}</code> = <code>(${nr},${nc})</code>: <span class="nl">out of bounds</span>. Skip.`,
+        codeLine: 'l-check',
+        current: {r, c},
+        action: `skip (${nr},${nc}) OOB`,
+        actionKind: 'skip',
+      });
+      continue;
+    }
+
+    if (neighborColor !== OLD) {
+      const why = neighborColor === NEW_COLOR
+        ? `already painted (<b>${neighborColor}</b>)`
+        : `color is <b>${neighborColor}</b> ≠ oldColor ${OLD} <span class="nl">(barrier)</span>`;
+      snapshot({
+        log: `Check neighbor <code>${DIR_LABEL[i]}</code> = <code>(${nr},${nc})</code>: ${why}. Skip.`,
+        codeLine: 'l-check',
+        current: {r, c},
+        neighbor: {r: nr, c: nc},
+        arrow: {fromR: r, fromC: c, toR: nr, toC: nc},
+        action: neighborColor === NEW_COLOR
+          ? `skip (${nr},${nc}) visited`
+          : `skip (${nr},${nc}) barrier`,
+        actionKind: 'skip',
+      });
+      continue;
+    }
+
+    // Matching color: paint before recurse
+    snapshot({
+      log: `Check neighbor <code>${DIR_LABEL[i]}</code> = <code>(${nr},${nc})</code>: value <b>${neighborColor}</b> == oldColor. <span class="gh">Paint</span> and recurse.`,
+      codeLine: 'l-paint',
+      current: {r, c},
+      neighbor: {r: nr, c: nc},
+      arrow: {fromR: r, fromC: c, toR: nr, toC: nc},
+      action: `paint (${nr},${nc})`,
+      actionKind: 'paint',
+    });
+    grid[nr][nc] = NEW_COLOR;
+    snapshot({
+      log: `<span class="gh">Painted</span> <code>(${nr},${nc})</code>: ${OLD} → ${NEW_COLOR}. Now dive into <code>dfs(${nr},${nc})</code>.`,
+      codeLine: 'l-recurse',
+      current: {r, c},
+      justPainted: {r: nr, c: nc},
+      action: `recurse into (${nr},${nc})`,
+      actionKind: 'paint',
+    });
+
+    dfs(nr, nc);
+
+    // After return
+    snapshot({
+      log: `Back in <code>dfs(${r},${c})</code>. Continue scanning remaining neighbors.`,
+      codeLine: 'l-for',
+      current: {r, c},
+      action: `resume dfs(${r},${c})`,
+      actionKind: 'info',
+    });
+  }
+
+  stack.pop();
+  snapshot({
+    log: `All 4 directions explored. <code>dfs(${r},${c})</code> returns.`,
+    codeLine: 'l-dfs-sig',
+    action: `return dfs(${r},${c})`,
+    actionKind: 'return',
+  });
+}
+
+dfs(SR, SC);
+
+snapshot({
+  log: `All reachable same-colored cells are painted. Return the modified image. <span class="gh">Done.</span>`,
+  codeLine: 'l-ret',
+  action: 'return image',
+  actionKind: 'return',
+});
+
+// =============================================================
+// Rendering
+// =============================================================
+const CELL = 85;
+const PAD = 12;
+
+function cellX(c) { return PAD + c * CELL; }
+function cellY(r) { return PAD + r * CELL; }
+
+const gridSvg = document.querySelector('[data-role="grid"]');
+
+function renderFrame(f) {
+  // Clear existing cells (keep defs)
+  const defs = gridSvg.querySelector('defs');
+  gridSvg.innerHTML = '';
+  if (defs) gridSvg.appendChild(defs);
+  else {
+    // Recreate marker
+    const newDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    newDefs.innerHTML = `<marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5"
+      markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#39d0d8" /></marker>`;
+    gridSvg.appendChild(newDefs);
+  }
+
+  // Draw cells
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const v = f.grid[r][c];
+      let cls = 'cell';
+      if (v === OLD) cls += ' src';
+      else if (v === NEW_COLOR) cls += ' new';
+      else cls += ' barrier';
+
+      if (f.justPainted && f.justPainted.r === r && f.justPainted.c === c) {
+        cls += ' just-painted';
+      } else if (f.current && f.current.r === r && f.current.c === c) {
+        cls += ' current';
+      } else if (f.neighbor && f.neighbor.r === r && f.neighbor.c === c) {
+        cls += ' neighbor';
+      }
+
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('class', cls);
+      rect.setAttribute('x', cellX(c));
+      rect.setAttribute('y', cellY(r));
+      rect.setAttribute('width', CELL - 6);
+      rect.setAttribute('height', CELL - 6);
+      rect.setAttribute('rx', 4);
+      gridSvg.appendChild(rect);
+
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('class', 'cell-label');
+      label.setAttribute('x', cellX(c) + (CELL - 6) / 2);
+      label.setAttribute('y', cellY(r) + (CELL - 6) / 2 + 2);
+      label.textContent = v;
+      gridSvg.appendChild(label);
+
+      const coord = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      coord.setAttribute('class', 'cell-coord');
+      coord.setAttribute('x', cellX(c) + 7);
+      coord.setAttribute('y', cellY(r) + 7);
+      coord.setAttribute('text-anchor', 'start');
+      coord.textContent = `(${r},${c})`;
+      gridSvg.appendChild(coord);
+    }
+  }
+
+  // Draw arrow if present
+  if (f.arrow) {
+    const { fromR, fromC, toR, toC } = f.arrow;
+    const x1 = cellX(fromC) + (CELL - 6) / 2;
+    const y1 = cellY(fromR) + (CELL - 6) / 2;
+    const x2 = cellX(toC) + (CELL - 6) / 2;
+    const y2 = cellY(toR) + (CELL - 6) / 2;
+    // Shorten the arrow to the cell edge-ish
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.sqrt(dx*dx + dy*dy);
+    const short = 24;
+    const sx = x1 + (dx * short / len);
+    const sy = y1 + (dy * short / len);
+    const ex = x2 - (dx * short / len);
+    const ey = y2 - (dy * short / len);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('class', 'arrow');
+    line.setAttribute('x1', sx);
+    line.setAttribute('y1', sy);
+    line.setAttribute('x2', ex);
+    line.setAttribute('y2', ey);
+    gridSvg.appendChild(line);
+  }
+}
+
+// =============================================================
+// UI wiring
+// =============================================================
+const codeLines = document.querySelectorAll('pre.code .line[id]');
+const logEl = document.querySelector('[data-role="log"]');
+const colorsEl = document.querySelector('[data-role="colors"]');
+const curCellEl = document.querySelector('[data-role="cur-cell"]');
+const curActionEl = document.querySelector('[data-role="cur-action"]');
+const paintedEl = document.querySelector('[data-role="painted"]');
+const stackEl = document.querySelector('[data-role="stack"]');
+const counterEl = document.querySelector('[data-role="counter"]');
+
+let frameIdx = 0;
+let playing = false;
+let playTimer = null;
+let speed = 1100;
+
+function updateUI() {
+  const f = frames[frameIdx];
+  logEl.innerHTML = f.log;
+
+  // Highlight code line
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (f.codeLine) {
+    const el = document.getElementById(f.codeLine);
+    if (el) el.classList.add('active');
+  }
+
+  // State
+  colorsEl.textContent = `${OLD} · ${NEW_COLOR}`;
+  curCellEl.textContent = f.current ? `(${f.current.r}, ${f.current.c})` : '—';
+  curActionEl.textContent = f.action;
+  curActionEl.className = 'hint';
+  // Reuse value coloring on action
+  const actionClass = f.actionKind === 'paint' ? 'paint' :
+                      f.actionKind === 'skip' ? 'skip' :
+                      f.actionKind === 'return' ? 'return' : '';
+  if (actionClass) {
+    curCellEl.className = `value ${actionClass}`;
+  } else {
+    curCellEl.className = 'value';
+  }
+
+  // Count painted cells = cells with NEW_COLOR
+  let painted = 0;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (f.grid[r][c] === NEW_COLOR) painted++;
+    }
+  }
+  paintedEl.textContent = painted;
+
+  // Stack
+  stackEl.innerHTML = '';
+  if (f.stack.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'stack-empty';
+    empty.textContent = '(empty)';
+    stackEl.appendChild(empty);
+  } else {
+    f.stack.forEach((fr, i) => {
+      const div = document.createElement('div');
+      div.className = 'stack-frame' + (i === f.stack.length - 1 ? ' top' : '');
+      div.textContent = `dfs(${fr.r}, ${fr.c})`;
+      stackEl.appendChild(div);
+    });
+  }
+
+  counterEl.textContent = `step ${frameIdx} / ${frames.length - 1}`;
+
+  renderFrame(f);
+}
+
+function next() {
+  if (frameIdx < frames.length - 1) {
+    frameIdx++;
+    updateUI();
+  } else {
+    stopPlay();
+  }
+}
+function prev() {
+  if (frameIdx > 0) {
+    frameIdx--;
+    updateUI();
+  }
+}
+function reset() {
+  stopPlay();
+  frameIdx = 0;
+  updateUI();
+}
+function startPlay() {
+  if (playing) return;
+  playing = true;
+  document.querySelector('[data-act="play"]').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (frameIdx >= frames.length - 1) {
+      stopPlay();
+      return;
+    }
+    next();
+  }, speed);
+}
+function stopPlay() {
+  playing = false;
+  document.querySelector('[data-act="play"]').textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+function togglePlay() {
+  if (playing) stopPlay();
+  else startPlay();
+}
+
+document.querySelector('[data-act="reset"]').addEventListener('click', reset);
+document.querySelector('[data-act="prev"]').addEventListener('click', prev);
+document.querySelector('[data-act="next"]').addEventListener('click', next);
+document.querySelector('[data-act="play"]').addEventListener('click', togglePlay);
+document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+  speed = parseInt(e.target.value, 10);
+  if (playing) {
+    stopPlay();
+    startPlay();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') { next(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'p') { prev(); }
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'r') { reset(); }
+});
+
+updateUI();
+</script>
+</body>
+</html>
