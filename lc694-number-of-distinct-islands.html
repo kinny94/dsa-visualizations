@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 694 · Number of Distinct Islands · Shape Signature</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+
+    --cell-water: #1a1f27;
+    --cell-land: #4a90e2;
+    --cell-visited: #30363d;
+
+    --island-1: #bc8cff;
+    --island-2: #3fb950;
+    --island-3: #ffa657;
+    --island-4: #39d0d8;
+    --island-5: #f85149;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.7rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-land { background: var(--cell-land); border-color: var(--cell-land); }
+  .legend .sw-water { background: var(--cell-water); }
+  .legend .sw-anchor { background: transparent; border: 2px solid var(--yellow); }
+  .legend .sw-dup { background: var(--island-2); border-color: var(--island-2); opacity: 0.6; }
+  .legend .sw-new { background: var(--island-1); border-color: var(--island-1); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(360px, 1.0fr) minmax(360px, 1.1fr) minmax(300px, 0.95fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.66rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .panel.grid-panel { overflow: hidden; }
+  .grid-wrap {
+    flex: 1; min-height: 0; overflow: auto;
+    padding: 0.4rem 0.2rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.3rem;
+  }
+  .grid-svg {
+    width: 100%; height: 310px;
+    display: block;
+  }
+  .cell {
+    stroke: var(--border); stroke-width: 1.5;
+    transition: fill 0.3s ease, stroke 0.2s ease, stroke-width 0.2s ease;
+  }
+  .cell.land { fill: var(--cell-land); }
+  .cell.water { fill: var(--cell-water); }
+  .cell.visited { fill: var(--cell-visited); }
+  .cell.i1 { fill: var(--island-1); }
+  .cell.i2 { fill: var(--island-2); }
+  .cell.i3 { fill: var(--island-3); }
+  .cell.i4 { fill: var(--island-4); }
+  .cell.i5 { fill: var(--island-5); }
+  .cell.anchor { stroke: var(--yellow); stroke-width: 4; }
+  .cell.current { stroke: #fff; stroke-width: 3; }
+  .cell.neighbor { stroke: var(--cyan); stroke-width: 3; stroke-dasharray: 5 3; }
+  .cell-label {
+    fill: var(--fg); font-family: "SF Mono", monospace;
+    font-size: 0.88rem; font-weight: 700;
+    text-anchor: middle; dominant-baseline: central;
+    pointer-events: none;
+  }
+  .cell-coord {
+    fill: var(--fg-dim); font-family: "SF Mono", monospace;
+    font-size: 0.5rem;
+    text-anchor: start; dominant-baseline: hanging;
+    pointer-events: none;
+  }
+  .cell-offset {
+    fill: var(--fg); font-family: "SF Mono", monospace;
+    font-size: 0.52rem; font-weight: 600;
+    text-anchor: end; dominant-baseline: text-top;
+    pointer-events: none;
+  }
+
+  .state-items { display: flex; flex-direction: column; gap: 0.45rem; overflow: auto; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.86rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; word-break: break-all; }
+  .state-item .value .big { font-size: 1.5rem; color: var(--accent-2); }
+  .state-item .value.new-key { color: var(--green); }
+  .state-item .value.dup-key { color: var(--orange); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+  .set-list {
+    display: flex; flex-direction: column; gap: 0.15rem;
+    max-height: 130px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+  }
+  .set-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.7rem; color: var(--purple);
+    padding: 0.15rem 0.35rem;
+    background: var(--bg-code); border-radius: 3px;
+    border-left: 3px solid var(--purple);
+    word-break: break-all;
+  }
+  .set-empty { font-size: 0.7rem; color: var(--fg-muted); font-style: italic; text-align: center; }
+
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 694 · Number of Distinct Islands</h1>
+    <div class="sub">
+      Each DFS builds a <b>signature string</b> of visited offsets <code>(dr, dc)</code> relative to the island's anchor. Two islands have the same shape iff their signature strings match.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-land"></span>land</span>
+    <span class="chip"><span class="swatch sw-water"></span>water</span>
+    <span class="chip"><span class="swatch sw-anchor"></span>anchor</span>
+    <span class="chip"><span class="swatch sw-new"></span>new shape</span>
+    <span class="chip"><span class="swatch sw-dup"></span>duplicate shape</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public int</span> <span class="f">numDistinctIslands</span>(<span class="k">int</span>[][] grid) {</span>
+<span class="line" id="l-set">    Set&lt;String&gt; set = <span class="k">new</span> HashSet&lt;&gt;();</span>
+<span class="line"></span>
+<span class="line" id="l-outer-i">    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; grid.length; i++) {</span>
+<span class="line" id="l-outer-j">        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; grid[<span class="n">0</span>].length; j++) {</span>
+<span class="line" id="l-check">            <span class="k">if</span> (grid[i][j] == <span class="n">1</span>) {</span>
+<span class="line" id="l-build">                StringBuilder sig = <span class="k">new</span> StringBuilder();</span>
+<span class="line" id="l-paint-start">                grid[i][j] = <span class="n">0</span>;                     <span class="c">// paint start</span></span>
+<span class="line" id="l-launch">                <span class="f">dfs</span>(grid, i, j, <span class="n">0</span>, <span class="n">0</span>, sig);</span>
+<span class="line" id="l-add">                set.<span class="f">add</span>(sig.<span class="f">toString</span>());             <span class="c">// dedup via Set</span></span>
+<span class="line">            }</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line" id="l-return">    <span class="k">return</span> set.<span class="f">size</span>();</span>
+<span class="line">}</span>
+<span class="line"></span>
+<span class="line" id="l-dfs-sig"><span class="k">private void</span> <span class="f">dfs</span>(<span class="k">int</span>[][] grid, <span class="k">int</span> r, <span class="k">int</span> c, <span class="k">int</span> dr, <span class="k">int</span> dc, StringBuilder sig) {</span>
+<span class="line" id="l-append">    sig.<span class="f">append</span>(dr).<span class="f">append</span>(<span class="s">','</span>).<span class="f">append</span>(dc).<span class="f">append</span>(<span class="s">';'</span>);   <span class="c">// record offset</span></span>
+<span class="line" id="l-for">    <span class="k">for</span> (<span class="k">int</span>[] d : DIRS) {</span>
+<span class="line" id="l-nr">        <span class="k">int</span> nr = r + d[<span class="n">0</span>], nc = c + d[<span class="n">1</span>];</span>
+<span class="line" id="l-neighbor">        <span class="k">if</span> (inBounds(nr, nc) &amp;&amp; grid[nr][nc] == <span class="n">1</span>) {</span>
+<span class="line" id="l-paint">            grid[nr][nc] = <span class="n">0</span>;</span>
+<span class="line" id="l-recurse">            <span class="f">dfs</span>(grid, nr, nc, dr + d[<span class="n">0</span>], dc + d[<span class="n">1</span>], sig);</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel grid-panel">
+    <h2>Grid</h2>
+    <div class="grid-wrap">
+      <svg class="grid-svg" viewBox="0 0 440 310" preserveAspectRatio="xMidYMid meet" data-role="grid"></svg>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">Current signature (building)</div>
+        <div class="value" data-role="sig">—</div>
+        <div class="hint" data-role="sig-hint">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Seen signatures (HashSet)</div>
+        <div class="set-list" data-role="set"></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Distinct island shapes</div>
+        <div class="value"><span class="big" data-role="count">0</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1600">Slow</option>
+      <option value="900" selected>Normal</option>
+      <option value="450">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// LC 694 — 4×6 grid with 3 islands; islands #1 and #2 are same shape.
+// =============================================================
+const INITIAL = [
+  [1,1,0,0,1,1],
+  [1,0,0,0,1,0],
+  [0,0,1,0,0,0],
+  [0,0,1,1,0,0],
+];
+const DIRS = [[1,0],[0,1],[-1,0],[0,-1]];
+const DIR_LABEL = ['↓','→','↑','←'];
+
+const ROWS = INITIAL.length;
+const COLS = INITIAL[0].length;
+
+const grid = INITIAL.map(row => row.slice());
+const islandTag = Array.from({length: ROWS}, () => new Array(COLS).fill(0));
+const offsetLabel = Array.from({length: ROWS}, () => new Array(COLS).fill(''));
+const seenSet = [];    // list of {sig, tag} — we show order of insertion
+const stack = [];
+let islandIdx = 0;     // index of island currently being traversed (1-based)
+let sigBuffer = '';
+
+const frames = [];
+
+function snapshot(opts) {
+  frames.push({
+    log: opts.log,
+    codeLine: opts.codeLine || null,
+    grid: grid.map(row => row.slice()),
+    tags: islandTag.map(row => row.slice()),
+    offsets: offsetLabel.map(row => row.slice()),
+    seen: seenSet.map(s => ({sig: s.sig, tag: s.tag})),
+    anchor: opts.anchor || null,
+    current: opts.current || null,
+    neighbor: opts.neighbor || null,
+    scanning: opts.scanning || null,
+    sig: sigBuffer,
+    sigHint: opts.sigHint || '—',
+    sigKind: opts.sigKind || '',
+    action: opts.action || '—',
+    count: new Set(seenSet.map(s => s.sig)).size,
+  });
+}
+
+// Initial
+snapshot({
+  log: `Scan every cell. Each fresh <code>1</code> fires DFS that builds a <b>relative-offset signature</b>. Signatures go into a <code>HashSet</code>; final size = distinct island shapes.`,
+  codeLine: 'l-set',
+  action: 'ready',
+  sigHint: 'empty',
+});
+
+function dfs(r, c, dr, dc, anchorR, anchorC) {
+  const offsetStr = `${dr},${dc};`;
+  sigBuffer += offsetStr;
+  offsetLabel[r][c] = `(${dr},${dc})`;
+  stack.push({r, c, dr, dc});
+
+  snapshot({
+    log: `At <code>(${r},${c})</code> — offset <code>(${dr},${dc})</code> from anchor <code>(${anchorR},${anchorC})</code>. Append <code>${offsetStr}</code> to sig.`,
+    codeLine: 'l-append',
+    anchor: {r: anchorR, c: anchorC},
+    current: {r, c},
+    action: `append (${dr},${dc})`,
+    sigHint: `+ ${offsetStr}`,
+  });
+
+  for (let i = 0; i < DIRS.length; i++) {
+    const [ddr, ddc] = DIRS[i];
+    const nr = r + ddr, nc = c + ddc;
+    const inBounds = nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS;
+
+    if (!inBounds) continue;
+    if (grid[nr][nc] !== 1) continue;
+
+    snapshot({
+      log: `Neighbor <code>${DIR_LABEL[i]}</code> = <code>(${nr},${nc})</code> is land → paint and recurse.`,
+      codeLine: 'l-recurse',
+      anchor: {r: anchorR, c: anchorC},
+      current: {r, c},
+      neighbor: {r: nr, c: nc},
+      action: `recurse (${nr},${nc})`,
+      sigHint: 'descend',
+    });
+    grid[nr][nc] = 0;
+    islandTag[nr][nc] = islandIdx;
+    dfs(nr, nc, dr + ddr, dc + ddc, anchorR, anchorC);
+  }
+  stack.pop();
+}
+
+// Outer scan
+for (let i = 0; i < ROWS; i++) {
+  for (let j = 0; j < COLS; j++) {
+    if (grid[i][j] === 1) {
+      islandIdx++;
+      sigBuffer = '';
+      snapshot({
+        log: `Outer scan at <code>(${i},${j})</code>: fresh land → <span class="hl">launch DFS</span> as island <b>#${islandIdx}</b>.`,
+        codeLine: 'l-check',
+        scanning: {r: i, c: j},
+        action: `launch island #${islandIdx}`,
+        sigHint: `island #${islandIdx}`,
+      });
+      grid[i][j] = 0;
+      islandTag[i][j] = islandIdx;
+      dfs(i, j, 0, 0, i, j);
+
+      // Check dedup
+      const sigStr = sigBuffer;
+      const isNew = !seenSet.some(s => s.sig === sigStr);
+      if (isNew) {
+        seenSet.push({sig: sigStr, tag: islandIdx});
+        snapshot({
+          log: `Signature <code>${sigStr}</code> is <span class="gh">NEW</span>. Add to set. Distinct count = <b>${new Set(seenSet.map(s => s.sig)).size}</b>.`,
+          codeLine: 'l-add',
+          action: `add new sig`,
+          sigHint: 'NEW shape',
+          sigKind: 'new-key',
+        });
+      } else {
+        const prev = seenSet.find(s => s.sig === sigStr);
+        snapshot({
+          log: `Signature <code>${sigStr}</code> already in set (matches island #${prev.tag}) → <span class="nl">duplicate shape</span>. Count stays at <b>${new Set(seenSet.map(s => s.sig)).size}</b>.`,
+          codeLine: 'l-add',
+          action: `duplicate`,
+          sigHint: 'DUPLICATE',
+          sigKind: 'dup-key',
+        });
+      }
+    }
+  }
+}
+
+snapshot({
+  log: `All islands processed. Final <code>set.size()</code> = <span class="gh">${new Set(seenSet.map(s => s.sig)).size}</span> distinct shape(s).`,
+  codeLine: 'l-return',
+  action: 'return',
+  sigHint: 'done',
+});
+
+// =============================================================
+// Rendering
+// =============================================================
+const CELL = 56;
+const PAD_X = 20;
+const PAD_Y = 16;
+function cellX(c) { return PAD_X + c * CELL; }
+function cellY(r) { return PAD_Y + r * CELL; }
+
+const gridSvg = document.querySelector('[data-role="grid"]');
+const ISLAND_COLORS = ['i1','i2','i3','i4','i5'];
+
+function renderFrame(f) {
+  gridSvg.innerHTML = '';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const v = f.grid[r][c];
+      const tag = f.tags[r][c];
+      let cls = 'cell ';
+      if (tag > 0) {
+        cls += ISLAND_COLORS[(tag - 1) % ISLAND_COLORS.length];
+      } else if (v === 1) {
+        cls += 'land';
+      } else {
+        cls += 'water';
+      }
+
+      if (f.anchor && f.anchor.r === r && f.anchor.c === c) {
+        cls += ' anchor';
+      } else if (f.current && f.current.r === r && f.current.c === c) {
+        cls += ' current';
+      } else if (f.neighbor && f.neighbor.r === r && f.neighbor.c === c) {
+        cls += ' neighbor';
+      }
+
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('class', cls);
+      rect.setAttribute('x', cellX(c));
+      rect.setAttribute('y', cellY(r));
+      rect.setAttribute('width', CELL - 6);
+      rect.setAttribute('height', CELL - 6);
+      rect.setAttribute('rx', 4);
+      gridSvg.appendChild(rect);
+
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('class', 'cell-label');
+      label.setAttribute('x', cellX(c) + (CELL - 6) / 2);
+      label.setAttribute('y', cellY(r) + (CELL - 6) / 2 + 1);
+      label.textContent = v;
+      gridSvg.appendChild(label);
+
+      const coord = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      coord.setAttribute('class', 'cell-coord');
+      coord.setAttribute('x', cellX(c) + 4);
+      coord.setAttribute('y', cellY(r) + 4);
+      coord.textContent = `${r},${c}`;
+      gridSvg.appendChild(coord);
+
+      if (f.offsets[r][c]) {
+        const off = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        off.setAttribute('class', 'cell-offset');
+        off.setAttribute('x', cellX(c) + (CELL - 6) - 4);
+        off.setAttribute('y', cellY(r) + (CELL - 6) - 4);
+        off.textContent = f.offsets[r][c];
+        gridSvg.appendChild(off);
+      }
+    }
+  }
+}
+
+// =============================================================
+// UI
+// =============================================================
+const codeLines = document.querySelectorAll('pre.code .line[id]');
+const logEl = document.querySelector('[data-role="log"]');
+const sigEl = document.querySelector('[data-role="sig"]');
+const sigHintEl = document.querySelector('[data-role="sig-hint"]');
+const setEl = document.querySelector('[data-role="set"]');
+const countEl = document.querySelector('[data-role="count"]');
+const counterEl = document.querySelector('[data-role="counter"]');
+
+let frameIdx = 0;
+let playing = false;
+let playTimer = null;
+let speed = 900;
+
+function updateUI() {
+  const f = frames[frameIdx];
+  logEl.innerHTML = f.log;
+
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (f.codeLine) {
+    const el = document.getElementById(f.codeLine);
+    if (el) el.classList.add('active');
+  }
+
+  sigEl.textContent = f.sig || '—';
+  sigEl.className = 'value' + (f.sigKind ? (' ' + f.sigKind) : '');
+  sigHintEl.textContent = f.sigHint;
+
+  setEl.innerHTML = '';
+  if (f.seen.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'set-empty';
+    empty.textContent = '(empty)';
+    setEl.appendChild(empty);
+  } else {
+    f.seen.forEach(s => {
+      const div = document.createElement('div');
+      div.className = 'set-entry';
+      div.textContent = `#${s.tag} ${s.sig}`;
+      setEl.appendChild(div);
+    });
+  }
+
+  countEl.textContent = f.count;
+  counterEl.textContent = `step ${frameIdx} / ${frames.length - 1}`;
+  renderFrame(f);
+}
+
+function next() { if (frameIdx < frames.length - 1) { frameIdx++; updateUI(); } else stopPlay(); }
+function prev() { if (frameIdx > 0) { frameIdx--; updateUI(); } }
+function reset() { stopPlay(); frameIdx = 0; updateUI(); }
+function startPlay() {
+  if (playing) return;
+  playing = true;
+  document.querySelector('[data-act="play"]').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (frameIdx >= frames.length - 1) { stopPlay(); return; }
+    next();
+  }, speed);
+}
+function stopPlay() {
+  playing = false;
+  document.querySelector('[data-act="play"]').textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+function togglePlay() { if (playing) stopPlay(); else startPlay(); }
+
+document.querySelector('[data-act="reset"]').addEventListener('click', reset);
+document.querySelector('[data-act="prev"]').addEventListener('click', prev);
+document.querySelector('[data-act="next"]').addEventListener('click', next);
+document.querySelector('[data-act="play"]').addEventListener('click', togglePlay);
+document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+  speed = parseInt(e.target.value, 10);
+  if (playing) { stopPlay(); startPlay(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') next();
+  else if (e.key === 'ArrowLeft' || e.key === 'p') prev();
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'r') reset();
+});
+
+updateUI();
+</script>
+</body>
+</html>
