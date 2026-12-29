@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 797 · All Paths From Source to Target · DFS Backtracking</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+
+    --node-default: #4a90e2;
+    --node-current: #d29922;
+    --node-source: #3fb950;
+    --node-target: #bc8cff;
+    --edge-idle: #30363d;
+    --edge-active: #d29922;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.7rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 50%; }
+  .legend .sw-source { background: var(--node-source); }
+  .legend .sw-target { background: var(--node-target); }
+  .legend .sw-current { background: var(--node-current); }
+  .legend .sw-default { background: var(--node-default); }
+  .legend .sw-active-edge { background: var(--edge-active); border-radius: 2px; height: 3px; }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(360px, 1.0fr) minmax(360px, 1.1fr) minmax(280px, 0.9fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.68rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .panel.graph-panel { overflow: hidden; }
+  .graph-wrap {
+    flex: 1; min-height: 0; overflow: auto;
+    padding: 0.4rem 0.2rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .graph-svg {
+    width: 100%; height: 320px;
+    display: block;
+  }
+  .node-circle {
+    stroke: var(--border); stroke-width: 2;
+    transition: all 0.3s ease;
+  }
+  .node-circle.default { fill: var(--node-default); }
+  .node-circle.source { fill: var(--node-source); }
+  .node-circle.target { fill: var(--node-target); }
+  .node-circle.in-path { fill: var(--node-current); }
+  .node-circle.current { stroke: var(--yellow); stroke-width: 4; }
+  .node-label {
+    fill: var(--fg); font-family: "SF Mono", monospace;
+    font-size: 1rem; font-weight: 700;
+    text-anchor: middle; dominant-baseline: central;
+    pointer-events: none;
+  }
+  .edge {
+    stroke: var(--edge-idle); stroke-width: 2.5; fill: none;
+    marker-end: url(#arrow-idle);
+    transition: all 0.3s ease;
+  }
+  .edge.active {
+    stroke: var(--edge-active); stroke-width: 3.5;
+    marker-end: url(#arrow-active);
+  }
+
+  .state-items { display: flex; flex-direction: column; gap: 0.45rem; overflow: auto; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.95rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; }
+  .state-item .value .big { font-size: 1.5rem; color: var(--accent-2); }
+  .state-item .value.current-path { color: var(--yellow); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+  .paths-list {
+    display: flex; flex-direction: column; gap: 0.15rem;
+    max-height: 140px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+  }
+  .path-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.75rem; color: var(--green);
+    padding: 0.2rem 0.4rem;
+    background: var(--bg-code); border-radius: 3px;
+    border-left: 3px solid var(--green);
+  }
+  .path-entry.just-added {
+    animation: flash 0.6s ease-out;
+  }
+  @keyframes flash {
+    0% { background: rgba(63,185,80,0.35); }
+    100% { background: var(--bg-code); }
+  }
+  .paths-empty { font-size: 0.7rem; color: var(--fg-muted); font-style: italic; text-align: center; }
+
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 797 · All Paths From Source to Target</h1>
+    <div class="sub">
+      DFS with backtracking on a DAG. No visited set needed. Record a COPY of the path when we hit the target; <code>path.remove(last)</code> on return keeps the live list clean for the next branch.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-source"></span>source (0)</span>
+    <span class="chip"><span class="swatch sw-target"></span>target (n−1)</span>
+    <span class="chip"><span class="swatch sw-default"></span>other</span>
+    <span class="chip"><span class="swatch sw-current"></span>in current path</span>
+    <span class="chip"><span class="swatch sw-active-edge"></span>active edge</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public</span> List&lt;List&lt;Integer&gt;&gt; <span class="f">allPathsSourceTarget</span>(<span class="k">int</span>[][] graph) {</span>
+<span class="line" id="l-init">    List&lt;List&lt;Integer&gt;&gt; result = <span class="k">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" id="l-path">    List&lt;Integer&gt; path = <span class="k">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" id="l-seed">    path.<span class="f">add</span>(<span class="n">0</span>);                       <span class="c">// seed with source</span></span>
+<span class="line" id="l-launch">    <span class="f">dfs</span>(graph, <span class="n">0</span>, path, result);</span>
+<span class="line" id="l-return">    <span class="k">return</span> result;</span>
+<span class="line">}</span>
+<span class="line"></span>
+<span class="line" id="l-dfs-sig"><span class="k">private void</span> <span class="f">dfs</span>(<span class="k">int</span>[][] graph, <span class="k">int</span> node, List&lt;Integer&gt; path, List&lt;List&lt;Integer&gt;&gt; result) {</span>
+<span class="line" id="l-target">    <span class="k">int</span> target = graph.length - <span class="n">1</span>;</span>
+<span class="line" id="l-check">    <span class="k">if</span> (node == target) {</span>
+<span class="line" id="l-record">        result.<span class="f">add</span>(<span class="k">new</span> ArrayList&lt;&gt;(path));   <span class="c">// ★ snapshot copy</span></span>
+<span class="line" id="l-ret">        <span class="k">return</span>;</span>
+<span class="line">    }</span>
+<span class="line" id="l-for">    <span class="k">for</span> (<span class="k">int</span> next : graph[node]) {</span>
+<span class="line" id="l-add">        path.<span class="f">add</span>(next);</span>
+<span class="line" id="l-recurse">        <span class="f">dfs</span>(graph, next, path, result);</span>
+<span class="line" id="l-backtrack">        path.<span class="f">remove</span>(path.<span class="f">size</span>() - <span class="n">1</span>);        <span class="c">// backtrack: pop last</span></span>
+<span class="line">    }</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel graph-panel">
+    <h2>DAG</h2>
+    <div class="graph-wrap">
+      <svg class="graph-svg" viewBox="0 0 440 320" preserveAspectRatio="xMidYMid meet" data-role="graph">
+        <defs>
+          <marker id="arrow-idle" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#30363d" />
+          </marker>
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#d29922" />
+          </marker>
+        </defs>
+      </svg>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">Current path (live list)</div>
+        <div class="value current-path" data-role="path">[]</div>
+        <div class="hint" data-role="path-hint">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Current node · action</div>
+        <div class="value" data-role="curr">—</div>
+        <div class="hint" data-role="curr-hint">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Paths found</div>
+        <div class="paths-list" data-role="paths"></div>
+        <div class="value" style="margin-top:0.3rem;">
+          Count: <span class="big" data-role="count">0</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1600">Slow</option>
+      <option value="900" selected>Normal</option>
+      <option value="450">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// LC 797 — graph = [[1,2],[3],[3],[]]
+// =============================================================
+const GRAPH = [[1,2],[3],[3],[]];
+const N = GRAPH.length;
+const TARGET = N - 1;
+
+// Positions
+const POS = {
+  0: {x: 70, y: 160},
+  1: {x: 220, y: 70},
+  2: {x: 220, y: 250},
+  3: {x: 380, y: 160},
+};
+
+// Collect edges for rendering
+const EDGES = [];
+for (let u = 0; u < N; u++) {
+  for (const v of GRAPH[u]) EDGES.push([u, v]);
+}
+
+const path = [];
+const result = [];
+const frames = [];
+let justAddedPathIdx = -1;
+
+function snapshot(opts) {
+  frames.push({
+    log: opts.log,
+    codeLine: opts.codeLine || null,
+    path: path.slice(),
+    result: result.map(p => p.slice()),
+    current: opts.current !== undefined ? opts.current : null,
+    activeEdge: opts.activeEdge || null,
+    pathHint: opts.pathHint || '—',
+    currHint: opts.currHint || '—',
+    justAddedPathIdx: opts.justAddedPathIdx !== undefined ? opts.justAddedPathIdx : -1,
+  });
+}
+
+// Initial
+snapshot({
+  log: `Enumerate every path from <b>0</b> to <b>${TARGET}</b> in the DAG. DFS + backtracking; no visited set because it's acyclic.`,
+  codeLine: 'l-sig',
+});
+
+// Seed
+path.push(0);
+snapshot({
+  log: `Seed <code>path = [0]</code>. Launch DFS from source.`,
+  codeLine: 'l-seed',
+  current: 0,
+  pathHint: 'seeded',
+  currHint: 'source',
+});
+
+function dfs(node, fromEdge) {
+  snapshot({
+    log: `Enter <code>dfs(${node})</code>. Check: is ${node} the target?`,
+    codeLine: 'l-check',
+    current: node,
+    activeEdge: fromEdge,
+    pathHint: 'entered dfs',
+    currHint: node === TARGET ? 'IS TARGET' : `not target (${TARGET})`,
+  });
+
+  if (node === TARGET) {
+    result.push(path.slice());
+    const idx = result.length - 1;
+    snapshot({
+      log: `<span class="gh">Hit target!</span> Record a COPY of <code>path = [${path.join(',')}]</code>. Return.`,
+      codeLine: 'l-record',
+      current: node,
+      activeEdge: fromEdge,
+      pathHint: 'target hit',
+      currHint: 'snapshot taken',
+      justAddedPathIdx: idx,
+    });
+    return;
+  }
+
+  for (const next of GRAPH[node]) {
+    path.push(next);
+    snapshot({
+      log: `From ${node}, try neighbor <b>${next}</b>. <code>path.add(${next})</code> → <code>[${path.join(',')}]</code>.`,
+      codeLine: 'l-add',
+      current: next,
+      activeEdge: [node, next],
+      pathHint: 'push',
+      currHint: `edge ${node}→${next}`,
+    });
+    dfs(next, [node, next]);
+    path.pop();
+    snapshot({
+      log: `Back at ${node}. Backtrack: <code>path.remove(last)</code> → <code>[${path.join(',')}]</code>.`,
+      codeLine: 'l-backtrack',
+      current: node,
+      activeEdge: fromEdge,
+      pathHint: 'pop (backtrack)',
+      currHint: `try next sibling`,
+    });
+  }
+
+  snapshot({
+    log: `All neighbors of ${node} explored. Return.`,
+    codeLine: 'l-dfs-sig',
+    current: node,
+    activeEdge: fromEdge,
+    pathHint: 'subtree done',
+    currHint: 'return',
+  });
+}
+
+dfs(0, null);
+
+snapshot({
+  log: `DFS complete. Found <span class="gh">${result.length}</span> path(s) from <b>0</b> to <b>${TARGET}</b>.`,
+  codeLine: 'l-return',
+  pathHint: 'done',
+});
+
+// =============================================================
+// Rendering
+// =============================================================
+const svg = document.querySelector('[data-role="graph"]');
+const svgDefs = svg.querySelector('defs');
+
+function renderFrame(f) {
+  // Clear everything except defs
+  while (svg.firstChild && svg.firstChild !== svgDefs) {
+    if (svg.firstChild.nodeName === 'defs') break;
+    svg.removeChild(svg.firstChild);
+  }
+  // Re-clear preserving defs
+  svg.innerHTML = '';
+  svg.appendChild(svgDefs.cloneNode(true));
+
+  // Edges
+  const pathSet = new Set();
+  for (let i = 0; i + 1 < f.path.length; i++) {
+    pathSet.add(`${f.path[i]}-${f.path[i+1]}`);
+  }
+
+  for (const [u, v] of EDGES) {
+    const pa = POS[u], pb = POS[v];
+    // Shorten endpoints by radius so arrowhead lands at node edge
+    const dx = pb.x - pa.x, dy = pb.y - pa.y;
+    const len = Math.sqrt(dx*dx + dy*dy);
+    const r = 24;
+    const sx = pa.x + (dx * r / len);
+    const sy = pa.y + (dy * r / len);
+    const ex = pb.x - (dx * r / len);
+    const ey = pb.y - (dy * r / len);
+
+    const key = `${u}-${v}`;
+    const inPath = pathSet.has(key);
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('class', 'edge' + (inPath ? ' active' : ''));
+    line.setAttribute('x1', sx);
+    line.setAttribute('y1', sy);
+    line.setAttribute('x2', ex);
+    line.setAttribute('y2', ey);
+    svg.appendChild(line);
+  }
+
+  // Nodes
+  const inPath = new Set(f.path);
+  for (let v = 0; v < N; v++) {
+    const p = POS[v];
+    let cls = 'node-circle ';
+    if (v === 0) cls += 'source';
+    else if (v === TARGET) cls += 'target';
+    else if (inPath.has(v)) cls += 'in-path';
+    else cls += 'default';
+
+    if (f.current === v) cls += ' current';
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('class', cls);
+    circle.setAttribute('cx', p.x);
+    circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', 24);
+    svg.appendChild(circle);
+
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('class', 'node-label');
+    label.setAttribute('x', p.x);
+    label.setAttribute('y', p.y + 1);
+    label.textContent = v;
+    svg.appendChild(label);
+  }
+}
+
+// =============================================================
+// UI
+// =============================================================
+const codeLines = document.querySelectorAll('pre.code .line[id]');
+const logEl = document.querySelector('[data-role="log"]');
+const pathEl = document.querySelector('[data-role="path"]');
+const pathHintEl = document.querySelector('[data-role="path-hint"]');
+const currEl = document.querySelector('[data-role="curr"]');
+const currHintEl = document.querySelector('[data-role="curr-hint"]');
+const pathsEl = document.querySelector('[data-role="paths"]');
+const countEl = document.querySelector('[data-role="count"]');
+const counterEl = document.querySelector('[data-role="counter"]');
+
+let frameIdx = 0;
+let playing = false;
+let playTimer = null;
+let speed = 900;
+
+function updateUI() {
+  const f = frames[frameIdx];
+  logEl.innerHTML = f.log;
+
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (f.codeLine) {
+    const el = document.getElementById(f.codeLine);
+    if (el) el.classList.add('active');
+  }
+
+  pathEl.textContent = '[' + f.path.join(',') + ']';
+  pathHintEl.textContent = f.pathHint;
+
+  currEl.textContent = f.current !== null ? `node ${f.current}` : '—';
+  currHintEl.textContent = f.currHint;
+
+  pathsEl.innerHTML = '';
+  if (f.result.length === 0) {
+    const em = document.createElement('div');
+    em.className = 'paths-empty';
+    em.textContent = '(no paths found yet)';
+    pathsEl.appendChild(em);
+  } else {
+    f.result.forEach((p, i) => {
+      const d = document.createElement('div');
+      d.className = 'path-entry' + (i === f.justAddedPathIdx ? ' just-added' : '');
+      d.textContent = '[' + p.join(',') + ']';
+      pathsEl.appendChild(d);
+    });
+  }
+  countEl.textContent = f.result.length;
+
+  counterEl.textContent = `step ${frameIdx} / ${frames.length - 1}`;
+  renderFrame(f);
+}
+
+function next() { if (frameIdx < frames.length - 1) { frameIdx++; updateUI(); } else stopPlay(); }
+function prev() { if (frameIdx > 0) { frameIdx--; updateUI(); } }
+function reset() { stopPlay(); frameIdx = 0; updateUI(); }
+function startPlay() {
+  if (playing) return;
+  playing = true;
+  document.querySelector('[data-act="play"]').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (frameIdx >= frames.length - 1) { stopPlay(); return; }
+    next();
+  }, speed);
+}
+function stopPlay() {
+  playing = false;
+  document.querySelector('[data-act="play"]').textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+function togglePlay() { if (playing) stopPlay(); else startPlay(); }
+
+document.querySelector('[data-act="reset"]').addEventListener('click', reset);
+document.querySelector('[data-act="prev"]').addEventListener('click', prev);
+document.querySelector('[data-act="next"]').addEventListener('click', next);
+document.querySelector('[data-act="play"]').addEventListener('click', togglePlay);
+document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+  speed = parseInt(e.target.value, 10);
+  if (playing) { stopPlay(); startPlay(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') next();
+  else if (e.key === 'ArrowLeft' || e.key === 'p') prev();
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'r') reset();
+});
+
+updateUI();
+</script>
+</body>
+</html>
