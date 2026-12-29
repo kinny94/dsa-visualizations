@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 690 · Employee Importance · BFS Aggregation</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+
+    --node-default: #4a90e2;
+    --node-root: #3fb950;
+    --node-done: #bc8cff;
+    --edge-idle: #30363d;
+    --edge-active: #d29922;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.7rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 50%; }
+  .legend .sw-root { background: var(--node-root); }
+  .legend .sw-default { background: var(--node-default); }
+  .legend .sw-done { background: var(--node-done); }
+  .legend .sw-current { background: transparent; border: 2px solid var(--yellow); }
+  .legend .sw-queued { background: transparent; border: 2px dashed var(--cyan); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(360px, 1.0fr) minmax(360px, 1.1fr) minmax(290px, 0.9fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.68rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .panel.graph-panel { overflow: hidden; }
+  .graph-wrap {
+    flex: 1; min-height: 0; overflow: auto;
+    padding: 0.4rem 0.2rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .graph-svg {
+    width: 100%; height: 330px;
+    display: block;
+  }
+  .node-circle {
+    stroke: var(--border); stroke-width: 2;
+    transition: all 0.3s ease;
+  }
+  .node-circle.default { fill: var(--node-default); }
+  .node-circle.root { fill: var(--node-root); }
+  .node-circle.done { fill: var(--node-done); }
+  .node-circle.current { stroke: var(--yellow); stroke-width: 4; }
+  .node-circle.queued { stroke: var(--cyan); stroke-width: 3; stroke-dasharray: 5 3; }
+  .node-label {
+    fill: var(--fg); font-family: "SF Mono", monospace;
+    font-size: 0.95rem; font-weight: 700;
+    text-anchor: middle; dominant-baseline: central;
+    pointer-events: none;
+  }
+  .node-sub {
+    fill: var(--fg-dim); font-family: "SF Mono", monospace;
+    font-size: 0.62rem; font-weight: 600;
+    text-anchor: middle; dominant-baseline: central;
+    pointer-events: none;
+  }
+  .edge {
+    stroke: var(--edge-idle); stroke-width: 2.5; fill: none;
+    marker-end: url(#arrow-idle);
+    transition: all 0.3s ease;
+  }
+  .edge.active {
+    stroke: var(--edge-active); stroke-width: 3.5;
+    marker-end: url(#arrow-active);
+  }
+
+  .state-items { display: flex; flex-direction: column; gap: 0.45rem; overflow: auto; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.95rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; }
+  .state-item .value .big { font-size: 1.5rem; color: var(--accent-2); }
+  .state-item .value.total-live { color: var(--green); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+
+  .map-list, .queue-list {
+    display: flex; flex-direction: column; gap: 0.15rem;
+    max-height: 130px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+  }
+  .queue-list { flex-direction: row; flex-wrap: wrap; max-height: none; }
+  .map-entry, .queue-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.72rem; color: var(--accent);
+    padding: 0.15rem 0.4rem;
+    background: var(--bg-code); border-radius: 3px;
+    border-left: 3px solid var(--purple);
+    display: flex; justify-content: space-between; gap: 0.5rem;
+  }
+  .queue-entry { border-left: none; border: 1px solid var(--cyan); color: var(--cyan); }
+  .queue-entry.head { background: rgba(57,208,216,0.15); font-weight: 700; }
+  .map-empty, .queue-empty { font-size: 0.7rem; color: var(--fg-muted); font-style: italic; text-align: center; padding: 0.2rem; }
+
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 690 · Employee Importance</h1>
+    <div class="sub">
+      Build <code>Map&lt;id, Employee&gt;</code> for O(1) lookup, then BFS from the target id, accumulating <code>importance</code>. Hierarchy is a tree ⇒ no visited set needed.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-root"></span>root (query id)</span>
+    <span class="chip"><span class="swatch sw-default"></span>unvisited</span>
+    <span class="chip"><span class="swatch sw-done"></span>counted</span>
+    <span class="chip"><span class="swatch sw-current"></span>current</span>
+    <span class="chip"><span class="swatch sw-queued"></span>in queue</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public int</span> <span class="f">getImportance</span>(List&lt;Employee&gt; employees, <span class="k">int</span> id) {</span>
+<span class="line" id="l-map">    Map&lt;Integer, Employee&gt; byId = <span class="k">new</span> HashMap&lt;&gt;();</span>
+<span class="line" id="l-map-fill">    <span class="k">for</span> (Employee e : employees) byId.<span class="f">put</span>(e.id, e);</span>
+<span class="line"></span>
+<span class="line" id="l-total">    <span class="k">int</span> total = <span class="n">0</span>;</span>
+<span class="line" id="l-queue">    Queue&lt;Integer&gt; queue = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" id="l-seed">    queue.<span class="f">offer</span>(id);</span>
+<span class="line"></span>
+<span class="line" id="l-while">    <span class="k">while</span> (!queue.isEmpty()) {</span>
+<span class="line" id="l-poll">        Employee curr = byId.<span class="f">get</span>(queue.<span class="f">poll</span>());</span>
+<span class="line" id="l-add">        total += curr.importance;</span>
+<span class="line" id="l-for">        <span class="k">for</span> (<span class="k">int</span> subId : curr.subordinates) {</span>
+<span class="line" id="l-enqueue">            queue.<span class="f">offer</span>(subId);</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line" id="l-return">    <span class="k">return</span> total;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel graph-panel">
+    <h2>Org chart</h2>
+    <div class="graph-wrap">
+      <svg class="graph-svg" viewBox="0 0 440 330" preserveAspectRatio="xMidYMid meet" data-role="graph">
+        <defs>
+          <marker id="arrow-idle" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#30363d" />
+          </marker>
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#d29922" />
+          </marker>
+        </defs>
+      </svg>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">byId Map</div>
+        <div class="map-list" data-role="map"></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Queue (front → back)</div>
+        <div class="queue-list" data-role="queue"></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Current employee</div>
+        <div class="value" data-role="curr">—</div>
+        <div class="hint" data-role="curr-hint">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Running total importance</div>
+        <div class="value total-live"><span class="big" data-role="total">0</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1600">Slow</option>
+      <option value="900" selected>Normal</option>
+      <option value="450">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// LC 690 — small employee tree
+// Employee: {id, importance, subordinates}
+// =============================================================
+const EMPLOYEES = [
+  {id: 1, imp: 5, subs: [2, 3]},
+  {id: 2, imp: 3, subs: [4, 5]},
+  {id: 3, imp: 3, subs: []},
+  {id: 4, imp: 1, subs: []},
+  {id: 5, imp: 1, subs: []},
+];
+const QUERY_ID = 1;
+
+const POS = {
+  1: {x: 220, y: 55},
+  2: {x: 130, y: 165},
+  3: {x: 310, y: 165},
+  4: {x: 70,  y: 275},
+  5: {x: 190, y: 275},
+};
+const EDGES = [[1,2],[1,3],[2,4],[2,5]];
+
+const byId = {};                 // built up during Phase 1
+const queue = [];                // array of ids
+const visited = new Set();       // ids that have been polled (for coloring 'done')
+const frames = [];
+
+let total = 0;
+
+function snapshot(opts) {
+  frames.push({
+    log: opts.log,
+    codeLine: opts.codeLine || null,
+    byId: Object.assign({}, byId),
+    queue: queue.slice(),
+    visited: Array.from(visited),
+    total: total,
+    current: opts.current !== undefined ? opts.current : null,
+    activeEdge: opts.activeEdge || null,
+    currHint: opts.currHint || '—',
+  });
+}
+
+snapshot({
+  log: `Find total importance of employee <b>${QUERY_ID}</b> and all subordinates. First build <code>byId</code>, then BFS.`,
+  codeLine: 'l-sig',
+});
+
+// Phase 1 — build byId
+for (const e of EMPLOYEES) {
+  byId[e.id] = e;
+  snapshot({
+    log: `<code>byId.put(${e.id}, Employee#${e.id})</code>.`,
+    codeLine: 'l-map-fill',
+    currHint: `imp ${e.imp}, subs [${e.subs.join(',')}]`,
+  });
+}
+
+// Seed
+queue.push(QUERY_ID);
+snapshot({
+  log: `Seed queue with <b>${QUERY_ID}</b>. Start BFS with <code>total = 0</code>.`,
+  codeLine: 'l-seed',
+});
+
+// BFS
+while (queue.length > 0) {
+  const currId = queue[0];
+  snapshot({
+    log: `Poll head = <b>${currId}</b>. Look up Employee in byId.`,
+    codeLine: 'l-poll',
+    current: currId,
+    currHint: `dequeued`,
+  });
+  queue.shift();
+  visited.add(currId);
+
+  const emp = byId[currId];
+  total += emp.imp;
+  snapshot({
+    log: `Add <b>Employee ${currId}</b>'s importance (<b>${emp.imp}</b>) to total. total = <b>${total}</b>.`,
+    codeLine: 'l-add',
+    current: currId,
+    currHint: `+${emp.imp} → total ${total}`,
+  });
+
+  for (const subId of emp.subs) {
+    queue.push(subId);
+    snapshot({
+      log: `Enqueue subordinate <b>${subId}</b>.`,
+      codeLine: 'l-enqueue',
+      current: currId,
+      activeEdge: [currId, subId],
+      currHint: `enqueue ${subId}`,
+    });
+  }
+}
+
+snapshot({
+  log: `Queue empty. Return <span class="gh">total = ${total}</span>.`,
+  codeLine: 'l-return',
+  currHint: 'done',
+});
+
+// =============================================================
+// Rendering
+// =============================================================
+const svg = document.querySelector('[data-role="graph"]');
+const svgDefs = svg.querySelector('defs');
+
+function renderFrame(f) {
+  svg.innerHTML = '';
+  svg.appendChild(svgDefs.cloneNode(true));
+
+  for (const [u, v] of EDGES) {
+    const pa = POS[u], pb = POS[v];
+    const dx = pb.x - pa.x, dy = pb.y - pa.y;
+    const len = Math.sqrt(dx*dx + dy*dy);
+    const r = 26;
+    const sx = pa.x + (dx * r / len);
+    const sy = pa.y + (dy * r / len);
+    const ex = pb.x - (dx * r / len);
+    const ey = pb.y - (dy * r / len);
+
+    const isActive = f.activeEdge && f.activeEdge[0] === u && f.activeEdge[1] === v;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('class', 'edge' + (isActive ? ' active' : ''));
+    line.setAttribute('x1', sx);
+    line.setAttribute('y1', sy);
+    line.setAttribute('x2', ex);
+    line.setAttribute('y2', ey);
+    svg.appendChild(line);
+  }
+
+  const inQueue = new Set(f.queue);
+  const visitedSet = new Set(f.visited);
+  for (const emp of EMPLOYEES) {
+    const p = POS[emp.id];
+    let cls = 'node-circle ';
+    if (emp.id === QUERY_ID && !visitedSet.has(emp.id) && f.current !== emp.id) cls += 'root';
+    else if (visitedSet.has(emp.id)) cls += 'done';
+    else cls += 'default';
+
+    if (f.current === emp.id) cls += ' current';
+    else if (inQueue.has(emp.id)) cls += ' queued';
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('class', cls);
+    circle.setAttribute('cx', p.x);
+    circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', 26);
+    svg.appendChild(circle);
+
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('class', 'node-label');
+    label.setAttribute('x', p.x);
+    label.setAttribute('y', p.y - 4);
+    label.textContent = `id ${emp.id}`;
+    svg.appendChild(label);
+
+    const sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    sub.setAttribute('class', 'node-sub');
+    sub.setAttribute('x', p.x);
+    sub.setAttribute('y', p.y + 10);
+    sub.textContent = `imp ${emp.imp}`;
+    svg.appendChild(sub);
+  }
+}
+
+// =============================================================
+// UI
+// =============================================================
+const codeLines = document.querySelectorAll('pre.code .line[id]');
+const logEl = document.querySelector('[data-role="log"]');
+const mapEl = document.querySelector('[data-role="map"]');
+const queueEl = document.querySelector('[data-role="queue"]');
+const currEl = document.querySelector('[data-role="curr"]');
+const currHintEl = document.querySelector('[data-role="curr-hint"]');
+const totalEl = document.querySelector('[data-role="total"]');
+const counterEl = document.querySelector('[data-role="counter"]');
+
+let frameIdx = 0;
+let playing = false;
+let playTimer = null;
+let speed = 900;
+
+function updateUI() {
+  const f = frames[frameIdx];
+  logEl.innerHTML = f.log;
+
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (f.codeLine) {
+    const el = document.getElementById(f.codeLine);
+    if (el) el.classList.add('active');
+  }
+
+  mapEl.innerHTML = '';
+  const keys = Object.keys(f.byId);
+  if (keys.length === 0) {
+    const em = document.createElement('div');
+    em.className = 'map-empty';
+    em.textContent = '(empty)';
+    mapEl.appendChild(em);
+  } else {
+    keys.forEach(k => {
+      const emp = f.byId[k];
+      const d = document.createElement('div');
+      d.className = 'map-entry';
+      d.innerHTML = `<span>${k} →</span><span>imp ${emp.imp}, subs [${emp.subs.join(',')}]</span>`;
+      mapEl.appendChild(d);
+    });
+  }
+
+  queueEl.innerHTML = '';
+  if (f.queue.length === 0) {
+    const em = document.createElement('div');
+    em.className = 'queue-empty';
+    em.textContent = '(empty)';
+    queueEl.appendChild(em);
+  } else {
+    f.queue.forEach((v, i) => {
+      const d = document.createElement('div');
+      d.className = 'queue-entry' + (i === 0 ? ' head' : '');
+      d.textContent = v;
+      queueEl.appendChild(d);
+    });
+  }
+
+  currEl.textContent = f.current !== null && f.current !== undefined ? `Employee ${f.current}` : '—';
+  currHintEl.textContent = f.currHint;
+  totalEl.textContent = f.total;
+
+  counterEl.textContent = `step ${frameIdx} / ${frames.length - 1}`;
+  renderFrame(f);
+}
+
+function next() { if (frameIdx < frames.length - 1) { frameIdx++; updateUI(); } else stopPlay(); }
+function prev() { if (frameIdx > 0) { frameIdx--; updateUI(); } }
+function reset() { stopPlay(); frameIdx = 0; updateUI(); }
+function startPlay() {
+  if (playing) return;
+  playing = true;
+  document.querySelector('[data-act="play"]').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (frameIdx >= frames.length - 1) { stopPlay(); return; }
+    next();
+  }, speed);
+}
+function stopPlay() {
+  playing = false;
+  document.querySelector('[data-act="play"]').textContent = '▶ Play';
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null;
+}
+function togglePlay() { if (playing) stopPlay(); else startPlay(); }
+
+document.querySelector('[data-act="reset"]').addEventListener('click', reset);
+document.querySelector('[data-act="prev"]').addEventListener('click', prev);
+document.querySelector('[data-act="next"]').addEventListener('click', next);
+document.querySelector('[data-act="play"]').addEventListener('click', togglePlay);
+document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+  speed = parseInt(e.target.value, 10);
+  if (playing) { stopPlay(); startPlay(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') next();
+  else if (e.key === 'ArrowLeft' || e.key === 'p') prev();
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'r') reset();
+});
+
+updateUI();
+</script>
+</body>
+</html>
