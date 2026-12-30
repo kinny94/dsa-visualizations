@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 752 · Open the Lock · BFS on State Graph</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-current { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-open { background: var(--bg-elev); }
+  .legend .sw-queued { background: var(--cell-queued, #58a6ff); border-color: #58a6ff; }
+  .legend .sw-visited { background: var(--cell-visited, #30363d); }
+  .legend .sw-dead { background: var(--red); border-color: var(--red); }
+  .legend .sw-target { background: var(--green); border-color: var(--green); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(360px, 1.0fr) minmax(360px, 1.2fr) minmax(280px, 0.9fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.64rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .lock-area {
+    flex: 1; min-height: 0; overflow: auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.9rem; padding: 0.4rem 0.2rem;
+  }
+  .target-strip {
+    font-family: "SF Mono", monospace; font-size: 0.72rem; color: var(--fg-dim);
+  }
+  .target-strip .code {
+    color: var(--green); background: var(--bg-code); padding: 1px 6px; border-radius: 3px;
+    font-weight: 700; margin-left: 0.3rem;
+  }
+  .wheels {
+    display: flex; gap: 0.6rem; align-items: center; justify-content: center;
+  }
+  .wheel {
+    display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
+    background: var(--bg-code); border: 1px solid var(--border);
+    border-radius: 6px; padding: 0.5rem 0.4rem;
+    min-width: 54px;
+  }
+  .wheel .digit {
+    font-family: "SF Mono", monospace; font-size: 1.8rem; font-weight: 700;
+    color: var(--fg); background: var(--bg); border-radius: 4px;
+    width: 42px; height: 54px;
+    display: flex; align-items: center; justify-content: center;
+    border: 2px solid var(--border);
+  }
+  .wheel .arrow {
+    font-family: "SF Mono", monospace; font-size: 0.7rem; color: var(--fg-muted);
+    width: 42px;
+    display: flex; align-items: center; justify-content: center;
+    height: 20px; border-radius: 3px;
+  }
+  .wheel .arrow.active { color: var(--yellow); font-weight: 700; }
+  .wheel .wheel-label { font-size: 0.56rem; color: var(--fg-muted); text-transform: uppercase; }
+
+  .neighbors {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.35rem;
+    width: 100%; max-width: 420px;
+  }
+  .nb-col {
+    display: flex; flex-direction: column; gap: 0.25rem;
+  }
+  .nb {
+    font-family: "SF Mono", monospace; font-size: 0.74rem;
+    padding: 0.3rem 0.3rem; border-radius: 4px; text-align: center;
+    border: 1px solid var(--border-soft); background: var(--bg-code);
+    display: flex; flex-direction: column; gap: 0.05rem;
+    transition: all 0.2s ease;
+  }
+  .nb .label { font-size: 0.55rem; color: var(--fg-muted); text-transform: uppercase; }
+  .nb .code { font-weight: 700; color: var(--fg); }
+  .nb.queued { background: rgba(88,166,255,0.18); border-color: var(--accent); }
+  .nb.queued .code { color: var(--accent); }
+  .nb.visited { background: rgba(110,118,129,0.18); border-color: var(--fg-muted); }
+  .nb.visited .code { color: var(--fg-muted); }
+  .nb.dead { background: rgba(248,81,73,0.16); border-color: var(--red); }
+  .nb.dead .code { color: var(--red); }
+  .nb.target { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .nb.target .code { color: var(--green); }
+  .nb.active { box-shadow: 0 0 0 2px var(--yellow); }
+
+  .state-items { display: flex; flex-direction: column; gap: 0.45rem; overflow: auto; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.92rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; }
+  .state-item .value .big { font-size: 1.5rem; color: var(--accent-2); }
+  .state-item .value.answer { color: var(--green); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+
+  .queue-list, .visited-list {
+    display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.2rem;
+    max-height: 80px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+  }
+  .queue-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.7rem; color: var(--accent);
+    padding: 0.15rem 0.4rem;
+    background: var(--bg-code); border-radius: 3px;
+    border: 1px solid var(--accent);
+  }
+  .queue-entry.head { background: rgba(88,166,255,0.18); font-weight: 700; }
+  .visited-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.68rem; color: var(--fg-dim);
+    padding: 0.1rem 0.35rem;
+    background: var(--bg-code); border-radius: 3px;
+    border: 1px solid var(--border-soft);
+  }
+  .visited-entry.dead { color: var(--red); border-color: rgba(248,81,73,0.4); }
+  .queue-empty { font-size: 0.7rem; color: var(--fg-muted); font-style: italic; text-align: center; padding: 0.2rem; width: 100%; }
+
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 752 · Open the Lock</h1>
+    <div class="sub">
+      BFS on a 10000-node string state graph. Each node = 4-digit code. Each node has 8 edges (turn one wheel up or down with 0↔9 wrap). Deadends go in <code>visited</code> at init.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-current"></span>current</span>
+    <span class="chip"><span class="swatch sw-queued"></span>queued</span>
+    <span class="chip"><span class="swatch sw-visited"></span>visited</span>
+    <span class="chip"><span class="swatch sw-dead"></span>deadend</span>
+    <span class="chip"><span class="swatch sw-target"></span>target</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public int</span> <span class="f">openLock</span>(String[] deadends, String target) {</span>
+<span class="line" id="l-earlyT">    <span class="k">if</span> (target.equals(<span class="s">"0000"</span>)) <span class="k">return</span> <span class="n">0</span>;</span>
+<span class="line"></span>
+<span class="line" id="l-vis">    Set&lt;String&gt; visited = <span class="k">new</span> HashSet&lt;&gt;(Arrays.asList(deadends));</span>
+<span class="line" id="l-earlyD">    <span class="k">if</span> (visited.contains(<span class="s">"0000"</span>)) <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line"></span>
+<span class="line" id="l-seed">    Queue&lt;String&gt; q = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" id="l-offer">    q.<span class="f">offer</span>(<span class="s">"0000"</span>); visited.<span class="f">add</span>(<span class="s">"0000"</span>);</span>
+<span class="line" id="l-moves">    <span class="k">int</span> moves = <span class="n">0</span>;</span>
+<span class="line"></span>
+<span class="line" id="l-while">    <span class="k">while</span> (!q.isEmpty()) {</span>
+<span class="line" id="l-size">        <span class="k">int</span> size = q.<span class="f">size</span>();</span>
+<span class="line" id="l-incr">        moves++;</span>
+<span class="line" id="l-for">        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; size; k++) {</span>
+<span class="line" id="l-poll">            String cur = q.<span class="f">poll</span>();</span>
+<span class="line" id="l-nbloop">            <span class="k">for</span> (String next : <span class="f">neighbors</span>(cur)) {</span>
+<span class="line" id="l-skip">                <span class="k">if</span> (visited.<span class="f">contains</span>(next)) <span class="k">continue</span>;</span>
+<span class="line" id="l-hit">                <span class="k">if</span> (next.equals(target)) <span class="k">return</span> moves;</span>
+<span class="line" id="l-enqueue">                visited.<span class="f">add</span>(next); q.<span class="f">offer</span>(next);</span>
+<span class="line">            }</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line" id="l-noresult">    <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line">}</span>
+<span class="line"></span>
+<span class="line" id="l-nb"><span class="k">private</span> List&lt;String&gt; <span class="f">neighbors</span>(String code) {</span>
+<span class="line">    <span class="c">// 4 wheels × 2 directions = 8 neighbors; wrap via mod 10</span></span>
+<span class="line">    <span class="c">// up:   (d - '0' + 1) % 10</span></span>
+<span class="line">    <span class="c">// down: (d - '0' + 9) % 10  (avoids negative mod)</span></span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Lock State</h2>
+    <div class="lock-area">
+      <div class="target-strip">target <span class="code" data-role="target">0202</span></div>
+
+      <div class="wheels" data-role="wheels"></div>
+
+      <div class="target-strip">8 neighbors (4 wheels × 2 dirs)</div>
+      <div class="neighbors" data-role="neighbors"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">Moves (BFS level)</div>
+        <div class="value answer"><span class="big" data-role="moves">0</span></div>
+        <div class="hint" data-role="moves-hint">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Queue (front → back)</div>
+        <div class="queue-list" data-role="queue"></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Visited (incl. deadends) · size <span data-role="vcount">0</span></div>
+        <div class="visited-list" data-role="visited"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1600">Slow</option>
+      <option value="900" selected>Normal</option>
+      <option value="450">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// LC 752 — classic example
+// deadends = ["0201","0101","0102","1212","2002"], target = "0202"
+// Expected: 6
+// =============================================================
+const DEADENDS = ['0201','0101','0102','1212','2002'];
+const TARGET = '0202';
+const START = '0000';
+
+function neighbors(code) {
+  const out = [];
+  const digits = code.split('');
+  for (let i = 0; i < 4; i++) {
+    const original = digits[i];
+    const n = (original.charCodeAt(0) - 48);
+    digits[i] = String.fromCharCode(48 + (n + 1) % 10);
+    out.push({ code: digits.join(''), wheel: i, dir: 'up' });
+    digits[i] = String.fromCharCode(48 + (n + 9) % 10);
+    out.push({ code: digits.join(''), wheel: i, dir: 'down' });
+    digits[i] = original;
+  }
+  return out;
+}
+
+const deadSet = new Set(DEADENDS);
+const visited = new Set(DEADENDS);
+const queue = [];
+let moves = 0;
+let answer = null;
+
+const frames = [];
+
+function snapshot(opts) {
+  frames.push({
+    log: opts.log,
+    codeLine: opts.codeLine || null,
+    queue: queue.slice(),
+    visited: Array.from(visited),
+    moves: moves,
+    answer: answer,
+    current: opts.current || null,
+    highlightNb: opts.highlightNb || null,  // {code, status}
+    activeWheel: opts.activeWheel,
+    activeDir: opts.activeDir,
+    movesHint: opts.movesHint || '—',
+  });
+}
+
+snapshot({
+  log: `State graph BFS: nodes = 10000 codes, edges = 8 per node. Deadends preloaded into <code>visited</code> so the inner loop has one unified check.`,
+  codeLine: 'l-sig',
+  current: START,
+  movesHint: 'ready',
+});
+
+// Edge: target == start
+if (TARGET === START) {
+  answer = 0;
+  snapshot({
+    log: `Target == <code>"0000"</code> → return 0.`,
+    codeLine: 'l-earlyT',
+    current: START,
+    movesHint: 'target already matches',
+  });
+} else if (deadSet.has(START)) {
+  answer = -1;
+  snapshot({
+    log: `<code>"0000"</code> is a deadend → return <span class="nl">-1</span>.`,
+    codeLine: 'l-earlyD',
+    current: START,
+    movesHint: 'start blocked',
+  });
+} else {
+  snapshot({
+    log: `Seed <code>visited</code> with ${DEADENDS.length} deadends. Add <code>"0000"</code> to queue and visited.`,
+    codeLine: 'l-vis',
+    current: START,
+    movesHint: 'init',
+  });
+
+  queue.push(START);
+  visited.add(START);
+  snapshot({
+    log: `Queue = [<code>"0000"</code>]. Start BFS.`,
+    codeLine: 'l-offer',
+    current: START,
+    movesHint: 'seeded',
+  });
+
+  outer: while (queue.length > 0) {
+    const size = queue.length;
+    moves++;
+    snapshot({
+      log: `New level. <code>size = ${size}</code>. <code>moves = ${moves}</code>. Process level.`,
+      codeLine: 'l-incr',
+      current: queue[0],
+      movesHint: `level size ${size}`,
+    });
+
+    for (let k = 0; k < size; k++) {
+      const cur = queue[0];
+      queue.shift();
+
+      snapshot({
+        log: `Poll <code>"${cur}"</code>. Generate 8 neighbors.`,
+        codeLine: 'l-poll',
+        current: cur,
+        movesHint: `polled "${cur}"`,
+      });
+
+      const nbs = neighbors(cur);
+      for (const nb of nbs) {
+        if (visited.has(nb.code)) {
+          const wasDead = deadSet.has(nb.code);
+          snapshot({
+            log: `Neighbor <code>"${nb.code}"</code> (wheel ${nb.wheel}, ${nb.dir}): ${wasDead ? '<span class="nl">deadend</span>' : 'already visited'} → skip.`,
+            codeLine: 'l-skip',
+            current: cur,
+            highlightNb: { code: nb.code, status: wasDead ? 'dead' : 'visited' },
+            activeWheel: nb.wheel,
+            activeDir: nb.dir,
+            movesHint: 'skip',
+          });
+          continue;
+        }
+        if (nb.code === TARGET) {
+          answer = moves;
+          snapshot({
+            log: `Neighbor <code>"${nb.code}"</code> is <span class="gh">TARGET</span> → return <b>${moves}</b>.`,
+            codeLine: 'l-hit',
+            current: cur,
+            highlightNb: { code: nb.code, status: 'target' },
+            activeWheel: nb.wheel,
+            activeDir: nb.dir,
+            movesHint: `answer ${moves}`,
+          });
+          break outer;
+        }
+        visited.add(nb.code);
+        queue.push(nb.code);
+        snapshot({
+          log: `Neighbor <code>"${nb.code}"</code> (wheel ${nb.wheel}, ${nb.dir}): open → enqueue, mark visited.`,
+          codeLine: 'l-enqueue',
+          current: cur,
+          highlightNb: { code: nb.code, status: 'queued' },
+          activeWheel: nb.wheel,
+          activeDir: nb.dir,
+          movesHint: `enqueued "${nb.code}"`,
+        });
+      }
+    }
+  }
+
+  if (answer === null) {
+    answer = -1;
+    snapshot({
+      log: `Queue drained without reaching target → return <span class="nl">-1</span>.`,
+      codeLine: 'l-noresult',
+      current: null,
+      movesHint: 'unreachable',
+    });
+  }
+}
+
+// =============================================================
+// Rendering
+// =============================================================
+const wheelsEl = document.querySelector('[data-role="wheels"]');
+const neighborsEl = document.querySelector('[data-role="neighbors"]');
+const codeLines = document.querySelectorAll('pre.code .line[id]');
+const logEl = document.querySelector('[data-role="log"]');
+const movesEl = document.querySelector('[data-role="moves"]');
+const movesHintEl = document.querySelector('[data-role="moves-hint"]');
+const queueEl = document.querySelector('[data-role="queue"]');
+const visitedEl = document.querySelector('[data-role="visited"]');
+const vcountEl = document.querySelector('[data-role="vcount"]');
+const counterEl = document.querySelector('[data-role="counter"]');
+const targetEl = document.querySelector('[data-role="target"]');
+targetEl.textContent = TARGET;
+
+function renderWheels(curCode, activeWheel, activeDir) {
+  wheelsEl.innerHTML = '';
+  const code = curCode || '----';
+  for (let i = 0; i < 4; i++) {
+    const wrap = document.createElement('div');
+    wrap.className = 'wheel';
+    const up = document.createElement('div');
+    up.className = 'arrow' + (activeWheel === i && activeDir === 'up' ? ' active' : '');
+    up.textContent = '▲';
+    const digit = document.createElement('div');
+    digit.className = 'digit';
+    digit.textContent = code[i] || '-';
+    if (activeWheel === i) {
+      digit.style.borderColor = 'var(--yellow)';
+    }
+    const down = document.createElement('div');
+    down.className = 'arrow' + (activeWheel === i && activeDir === 'down' ? ' active' : '');
+    down.textContent = '▼';
+    const lbl = document.createElement('div');
+    lbl.className = 'wheel-label';
+    lbl.textContent = `W${i}`;
+    wrap.appendChild(up);
+    wrap.appendChild(digit);
+    wrap.appendChild(down);
+    wrap.appendChild(lbl);
+    wheelsEl.appendChild(wrap);
+  }
+}
+
+function renderNeighbors(curCode, highlightNb, visitedArr) {
+  neighborsEl.innerHTML = '';
+  if (!curCode) {
+    return;
+  }
+  const nbs = neighbors(curCode);
+  // Group by wheel
+  const vset = new Set(visitedArr);
+  for (let i = 0; i < 4; i++) {
+    const col = document.createElement('div');
+    col.className = 'nb-col';
+    const up = nbs.find(n => n.wheel === i && n.dir === 'up');
+    const down = nbs.find(n => n.wheel === i && n.dir === 'down');
+    for (const n of [up, down]) {
+      const d = document.createElement('div');
+      let statusCls = '';
+      if (n.code === TARGET) {
+        statusCls = ' target';
+      } else if (deadSet.has(n.code)) {
+        statusCls = ' dead';
+      } else if (vset.has(n.code)) {
+        statusCls = ' visited';
+      }
+      if (highlightNb && highlightNb.code === n.code) {
+        statusCls += ' active ' + highlightNb.status;
+      }
+      d.className = 'nb' + statusCls;
+      const lab = document.createElement('div');
+      lab.className = 'label';
+      lab.textContent = `W${i} ${n.dir === 'up' ? '▲' : '▼'}`;
+      const c = document.createElement('div');
+      c.className = 'code';
+      c.textContent = n.code;
+      d.appendChild(lab);
+      d.appendChild(c);
+      col.appendChild(d);
+    }
+    neighborsEl.appendChild(col);
+  }
+}
+
+let frameIdx = 0;
+let playing = false;
+let playTimer = null;
+let speed = 900;
+
+function updateUI() {
+  const f = frames[frameIdx];
+  logEl.innerHTML = f.log;
+
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (f.codeLine) {
+    const el = document.getElementById(f.codeLine);
+    if (el) {
+      el.classList.add('active');
+    }
+  }
+
+  movesEl.textContent = f.moves;
+  movesHintEl.textContent = f.movesHint;
+
+  queueEl.innerHTML = '';
+  if (f.queue.length === 0) {
+    const e = document.createElement('div');
+    e.className = 'queue-empty';
+    e.textContent = '(empty)';
+    queueEl.appendChild(e);
+  } else {
+    f.queue.forEach((v, i) => {
+      const d = document.createElement('div');
+      d.className = 'queue-entry' + (i === 0 ? ' head' : '');
+      d.textContent = v;
+      queueEl.appendChild(d);
+    });
+  }
+
+  visitedEl.innerHTML = '';
+  vcountEl.textContent = f.visited.length;
+  const sorted = f.visited.slice().sort();
+  sorted.forEach(v => {
+    const d = document.createElement('div');
+    d.className = 'visited-entry' + (deadSet.has(v) ? ' dead' : '');
+    d.textContent = v;
+    visitedEl.appendChild(d);
+  });
+
+  counterEl.textContent = `step ${frameIdx} / ${frames.length - 1}`;
+  renderWheels(f.current, f.activeWheel, f.activeDir);
+  renderNeighbors(f.current, f.highlightNb, f.visited);
+}
+
+function next() {
+  if (frameIdx < frames.length - 1) {
+    frameIdx++;
+    updateUI();
+  } else {
+    stopPlay();
+  }
+}
+function prev() {
+  if (frameIdx > 0) {
+    frameIdx--;
+    updateUI();
+  }
+}
+function reset() {
+  stopPlay();
+  frameIdx = 0;
+  updateUI();
+}
+function startPlay() {
+  if (playing) {
+    return;
+  }
+  playing = true;
+  document.querySelector('[data-act="play"]').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (frameIdx >= frames.length - 1) {
+      stopPlay();
+      return;
+    }
+    next();
+  }, speed);
+}
+function stopPlay() {
+  playing = false;
+  document.querySelector('[data-act="play"]').textContent = '▶ Play';
+  if (playTimer) {
+    clearInterval(playTimer);
+  }
+  playTimer = null;
+}
+function togglePlay() {
+  if (playing) {
+    stopPlay();
+  } else {
+    startPlay();
+  }
+}
+
+document.querySelector('[data-act="reset"]').addEventListener('click', reset);
+document.querySelector('[data-act="prev"]').addEventListener('click', prev);
+document.querySelector('[data-act="next"]').addEventListener('click', next);
+document.querySelector('[data-act="play"]').addEventListener('click', togglePlay);
+document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+  speed = parseInt(e.target.value, 10);
+  if (playing) {
+    stopPlay();
+    startPlay();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') {
+    next();
+  } else if (e.key === 'ArrowLeft' || e.key === 'p') {
+    prev();
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    togglePlay();
+  } else if (e.key === 'r') {
+    reset();
+  }
+});
+
+updateUI();
+</script>
+</body>
+</html>
