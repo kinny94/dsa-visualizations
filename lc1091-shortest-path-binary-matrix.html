@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 1091 · Shortest Path in Binary Matrix · 8-Dir BFS</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+
+    --cell-open: #1a1f27;       /* unvisited open cell (grid=0) */
+    --cell-wall: #484f58;       /* blocked (grid=1) */
+    --cell-visited: #58a6ff;    /* painted during BFS */
+    --cell-just: #d29922;       /* just enqueued */
+    --cell-start: #3fb950;      /* source */
+    --cell-end: #bc8cff;        /* target */
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-open { background: var(--cell-open); }
+  .legend .sw-wall { background: var(--cell-wall); border-color: var(--cell-wall); }
+  .legend .sw-visited { background: var(--cell-visited); border-color: var(--cell-visited); }
+  .legend .sw-just { background: var(--cell-just); border-color: var(--cell-just); }
+  .legend .sw-start { background: var(--cell-start); border-color: var(--cell-start); }
+  .legend .sw-end { background: var(--cell-end); border-color: var(--cell-end); }
+  .legend .sw-current { background: transparent; border: 2px solid var(--yellow); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(360px, 1.0fr) minmax(360px, 1.1fr) minmax(280px, 0.9fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.66rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .panel.grid-panel { overflow: hidden; }
+  .grid-wrap {
+    flex: 1; min-height: 0; overflow: auto;
+    padding: 0.4rem 0.2rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.4rem;
+  }
+  .phase-tag {
+    font-size: 0.78rem; color: var(--accent-2); text-transform: uppercase; letter-spacing: 0.5px;
+    font-weight: 600;
+  }
+  .grid-svg {
+    width: 100%; height: 340px;
+    display: block;
+  }
+  .cell {
+    stroke: var(--border); stroke-width: 1.5;
+    transition: fill 0.3s ease, stroke 0.2s ease, stroke-width 0.2s ease;
+  }
+  .cell.open { fill: var(--cell-open); }
+  .cell.wall { fill: var(--cell-wall); }
+  .cell.visited { fill: var(--cell-visited); }
+  .cell.just { fill: var(--cell-just); }
+  .cell.start { fill: var(--cell-start); }
+  .cell.end { fill: var(--cell-end); }
+  .cell.current { stroke: var(--yellow); stroke-width: 4; }
+  .cell.neighbor { stroke: var(--cyan); stroke-width: 3; stroke-dasharray: 5 3; }
+  .cell-label {
+    font-family: "SF Mono", monospace;
+    font-size: 1.0rem; font-weight: 700;
+    text-anchor: middle; dominant-baseline: central;
+    pointer-events: none;
+  }
+  .cell-label.dark { fill: var(--bg); }
+  .cell-label.light { fill: var(--fg); }
+  .cell-coord {
+    font-family: "SF Mono", monospace;
+    font-size: 0.48rem;
+    text-anchor: start; dominant-baseline: hanging;
+    pointer-events: none;
+    font-weight: 600;
+  }
+  .cell-coord.dark { fill: rgba(13,17,23,0.75); }
+  .cell-coord.light { fill: rgba(230, 237, 243, 0.55); }
+
+  .state-items { display: flex; flex-direction: column; gap: 0.45rem; overflow: auto; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.92rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; }
+  .state-item .value .big { font-size: 1.5rem; color: var(--accent-2); }
+  .state-item .value.target { color: var(--green); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+
+  .queue-list {
+    display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.2rem;
+    max-height: 90px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+  }
+  .queue-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.68rem; color: var(--cyan);
+    padding: 0.15rem 0.4rem;
+    background: var(--bg-code); border-radius: 3px;
+    border: 1px solid var(--cyan);
+  }
+  .queue-entry.head { background: rgba(57,208,216,0.15); font-weight: 700; }
+  .queue-empty { font-size: 0.7rem; color: var(--fg-muted); font-style: italic; text-align: center; padding: 0.2rem; width: 100%; }
+
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 1091 · Shortest Path in Binary Matrix</h1>
+    <div class="sub">
+      Single-source 8-direction BFS from <code>(0,0)</code> to <code>(n-1,n-1)</code>. Length counts cells, not edges, so seed with length <code>1</code>. Paint-on-enqueue prevents revisits.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-open"></span>open (0)</span>
+    <span class="chip"><span class="swatch sw-wall"></span>blocked (1)</span>
+    <span class="chip"><span class="swatch sw-visited"></span>visited</span>
+    <span class="chip"><span class="swatch sw-just"></span>just enqueued</span>
+    <span class="chip"><span class="swatch sw-start"></span>start</span>
+    <span class="chip"><span class="swatch sw-end"></span>target</span>
+    <span class="chip"><span class="swatch sw-current"></span>processing</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public int</span> <span class="f">shortestPathBinaryMatrix</span>(<span class="k">int</span>[][] grid) {</span>
+<span class="line" id="l-edge">    <span class="k">if</span> (grid[<span class="n">0</span>][<span class="n">0</span>] == <span class="n">1</span> || grid[n-<span class="n">1</span>][n-<span class="n">1</span>] == <span class="n">1</span>) <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line"></span>
+<span class="line" id="l-init">    Queue&lt;<span class="k">int</span>[]&gt; queue = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" id="l-seed">    queue.<span class="f">offer</span>(<span class="k">new</span> <span class="k">int</span>[]{<span class="n">0</span>, <span class="n">0</span>, <span class="n">1</span>});    <span class="c">// (r, c, length)</span></span>
+<span class="line" id="l-paint-start">    grid[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">1</span>;                       <span class="c">// paint on enqueue</span></span>
+<span class="line"></span>
+<span class="line" id="l-while">    <span class="k">while</span> (!queue.isEmpty()) {</span>
+<span class="line" id="l-poll">        <span class="k">int</span>[] cur = queue.<span class="f">poll</span>();</span>
+<span class="line" id="l-target">        <span class="k">if</span> (cur[<span class="n">0</span>] == n-<span class="n">1</span> &amp;&amp; cur[<span class="n">1</span>] == n-<span class="n">1</span>) <span class="k">return</span> cur[<span class="n">2</span>];</span>
+<span class="line"></span>
+<span class="line" id="l-dirs">        <span class="k">for</span> (<span class="k">int</span>[] d : DIRS8) {</span>
+<span class="line" id="l-check">            <span class="k">int</span> nr = cur[<span class="n">0</span>]+d[<span class="n">0</span>], nc = cur[<span class="n">1</span>]+d[<span class="n">1</span>];</span>
+<span class="line" id="l-bounds">            <span class="k">if</span> (!inBounds || grid[nr][nc] == <span class="n">1</span>) <span class="k">continue</span>;</span>
+<span class="line" id="l-enqueue">            queue.<span class="f">offer</span>(<span class="k">new</span> <span class="k">int</span>[]{nr, nc, cur[<span class="n">2</span>]+<span class="n">1</span>});</span>
+<span class="line" id="l-paint">            grid[nr][nc] = <span class="n">1</span>;                   <span class="c">// paint before continuing</span></span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line" id="l-noresult">    <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel grid-panel">
+    <h2>Grid</h2>
+    <div class="grid-wrap">
+      <div class="phase-tag" data-role="phase-tag">BFS</div>
+      <svg class="grid-svg" viewBox="0 0 320 320" preserveAspectRatio="xMidYMid meet" data-role="grid"></svg>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">Queue (front → back) — (r,c,len)</div>
+        <div class="queue-list" data-role="queue"></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Shortest path length (target hit)</div>
+        <div class="value target"><span class="big" data-role="answer">—</span></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Phase</div>
+        <div class="value"><span data-role="phase-value">init</span></div>
+        <div class="hint" data-role="phase-hint">—</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1600">Slow</option>
+      <option value="900" selected>Normal</option>
+      <option value="450">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// LC 1091 — classic example 2
+// grid = [[0,0,0],[1,1,0],[1,1,0]]  →  shortest path = 4
+// Path: (0,0) → (0,1) → (1,2) [diagonal] → (2,2)
+// =============================================================
+const INITIAL = [
+  [0, 0, 0],
+  [1, 1, 0],
+  [1, 1, 0],
+];
+const DIRS8 = [
+  [-1,-1], [-1, 0], [-1, 1],
+  [ 0,-1],          [ 0, 1],
+  [ 1,-1], [ 1, 0], [ 1, 1],
+];
+const DIR_LABEL = ['↖','↑','↗','←','→','↙','↓','↘'];
+
+const N = INITIAL.length;
+
+const grid = INITIAL.map(row => row.slice());
+const queue = [];
+let answer = null;
+const justSet = new Set();
+
+const frames = [];
+
+function snapshot(opts) {
+  frames.push({
+    log: opts.log,
+    codeLine: opts.codeLine || null,
+    grid: grid.map(row => row.slice()),
+    queue: queue.slice(),
+    answer: answer,
+    justSet: new Set(justSet),
+    current: opts.current || null,
+    neighbor: opts.neighbor || null,
+    phase: opts.phase || 'bfs',
+    phaseHint: opts.phaseHint || '—',
+  });
+}
+
+snapshot({
+  log: `Single-source BFS from <code>(0,0)</code> to <code>(${N-1},${N-1})</code>. 8 directions. Length counts <b>cells</b> on the path.`,
+  codeLine: 'l-sig',
+  phase: 'init',
+  phaseHint: 'ready',
+});
+
+// Edge case
+if (grid[0][0] === 1 || grid[N-1][N-1] === 1) {
+  snapshot({
+    log: `Start or end blocked → return <span class="nl">-1</span>.`,
+    codeLine: 'l-edge',
+    phase: 'edge',
+    phaseHint: 'blocked endpoint',
+  });
+  answer = -1;
+} else {
+  // Seed
+  queue.push([0, 0, 1]);
+  grid[0][0] = 1;
+  justSet.add('0,0');
+
+  snapshot({
+    log: `Seed queue with <code>(0,0,1)</code>. Paint <code>(0,0) = 1</code> to prevent revisit.`,
+    codeLine: 'l-seed',
+    current: {r: 0, c: 0},
+    phase: 'seed',
+    phaseHint: 'seeded',
+  });
+
+  while (queue.length > 0) {
+    const cur = queue[0];
+    queue.shift();
+    justSet.clear();
+    const [cr, cc, len] = cur;
+
+    snapshot({
+      log: `Poll <code>(${cr},${cc},len=${len})</code>. Check target, then scan 8 neighbors.`,
+      codeLine: 'l-poll',
+      current: {r: cr, c: cc},
+      phase: 'bfs',
+      phaseHint: `polled dist=${len}`,
+    });
+
+    if (cr === N-1 && cc === N-1) {
+      answer = len;
+      snapshot({
+        log: `Target reached! Return <span class="gh">${len}</span>.`,
+        codeLine: 'l-target',
+        current: {r: cr, c: cc},
+        phase: 'done',
+        phaseHint: `answer = ${len}`,
+      });
+      break;
+    }
+
+    for (let d = 0; d < DIRS8.length; d++) {
+      const nr = cr + DIRS8[d][0];
+      const nc = cc + DIRS8[d][1];
+      const inBounds = nr >= 0 && nr < N && nc >= 0 && nc < N;
+      if (!inBounds) {
+        snapshot({
+          log: `Neighbor <code>${DIR_LABEL[d]}</code> <code>(${nr},${nc})</code>: <span class="ps">OOB</span>, skip.`,
+          codeLine: 'l-bounds',
+          current: {r: cr, c: cc},
+          phase: 'bfs',
+          phaseHint: 'OOB',
+        });
+        continue;
+      }
+      if (grid[nr][nc] === 1) {
+        snapshot({
+          log: `Neighbor <code>${DIR_LABEL[d]}</code> <code>(${nr},${nc})</code>: blocked/visited (= 1), <span class="ps">skip</span>.`,
+          codeLine: 'l-bounds',
+          current: {r: cr, c: cc},
+          neighbor: {r: nr, c: nc},
+          phase: 'bfs',
+          phaseHint: 'skip',
+        });
+        continue;
+      }
+      queue.push([nr, nc, len + 1]);
+      grid[nr][nc] = 1;
+      justSet.add(`${nr},${nc}`);
+      snapshot({
+        log: `Neighbor <code>${DIR_LABEL[d]}</code> <code>(${nr},${nc})</code> is open → enqueue with length <b>${len+1}</b>, paint.`,
+        codeLine: 'l-paint',
+        current: {r: cr, c: cc},
+        neighbor: {r: nr, c: nc},
+        phase: 'bfs',
+        phaseHint: `enqueued (${nr},${nc})`,
+      });
+    }
+  }
+
+  if (answer === null) {
+    answer = -1;
+    snapshot({
+      log: `Queue drained without reaching target → return <span class="nl">-1</span>.`,
+      codeLine: 'l-noresult',
+      phase: 'done',
+      phaseHint: 'unreachable',
+    });
+  }
+}
+
+// =============================================================
+// Rendering
+// =============================================================
+const CELL = 90;
+const PAD = 22;
+function cellX(c) { return PAD + c * CELL; }
+function cellY(r) { return PAD + r * CELL; }
+
+const gridSvg = document.querySelector('[data-role="grid"]');
+const START = {r: 0, c: 0};
+const END = {r: N-1, c: N-1};
+
+function renderFrame(f) {
+  gridSvg.innerHTML = '';
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const v = f.grid[r][c];
+      const initV = INITIAL[r][c];
+      const isStart = r === START.r && c === START.c;
+      const isEnd = r === END.r && c === END.c;
+      const isJust = f.justSet.has(`${r},${c}`);
+
+      let cls = 'cell ';
+      let darkText = true;
+      if (initV === 1) {
+        // originally a wall
+        cls += 'wall';
+        darkText = false;
+      } else if (isEnd && v === 0) {
+        // target not yet painted
+        cls += 'end';
+      } else if (isStart && f.queue.some(q => q[0]===0 && q[1]===0 && q[2]===1) === false && v === 1) {
+        // start cell, painted
+        cls += 'start';
+      } else if (isStart) {
+        cls += 'start';
+      } else if (v === 1 && isJust) {
+        cls += 'just';
+      } else if (v === 1) {
+        cls += 'visited';
+      } else {
+        cls += 'open';
+        darkText = false;
+      }
+
+      if (isEnd && v === 1 && !isJust) {
+        // target reached
+        cls = 'cell end';
+      }
+
+      if (f.neighbor && f.neighbor.r === r && f.neighbor.c === c) {
+        cls += ' neighbor';
+      } else if (f.current && f.current.r === r && f.current.c === c) {
+        cls += ' current';
+      }
+
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('class', cls);
+      rect.setAttribute('x', cellX(c));
+      rect.setAttribute('y', cellY(r));
+      rect.setAttribute('width', CELL - 6);
+      rect.setAttribute('height', CELL - 6);
+      rect.setAttribute('rx', 4);
+      gridSvg.appendChild(rect);
+
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      let labelText;
+      if (initV === 1) {
+        labelText = '1';
+      } else if (isStart) {
+        labelText = 'S';
+      } else if (isEnd) {
+        labelText = 'E';
+      } else {
+        labelText = v === 1 ? '•' : '0';
+      }
+      label.setAttribute('class', 'cell-label ' + (darkText ? 'dark' : 'light'));
+      label.setAttribute('x', cellX(c) + (CELL - 6) / 2);
+      label.setAttribute('y', cellY(r) + (CELL - 6) / 2 + 1);
+      label.textContent = labelText;
+      gridSvg.appendChild(label);
+
+      const coord = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      coord.setAttribute('class', 'cell-coord ' + (darkText ? 'dark' : 'light'));
+      coord.setAttribute('x', cellX(c) + 5);
+      coord.setAttribute('y', cellY(r) + 5);
+      coord.textContent = `${r},${c}`;
+      gridSvg.appendChild(coord);
+    }
+  }
+}
+
+// =============================================================
+// UI
+// =============================================================
+const codeLines = document.querySelectorAll('pre.code .line[id]');
+const logEl = document.querySelector('[data-role="log"]');
+const phaseTagEl = document.querySelector('[data-role="phase-tag"]');
+const phaseValueEl = document.querySelector('[data-role="phase-value"]');
+const queueEl = document.querySelector('[data-role="queue"]');
+const answerEl = document.querySelector('[data-role="answer"]');
+const phaseHintEl = document.querySelector('[data-role="phase-hint"]');
+const counterEl = document.querySelector('[data-role="counter"]');
+
+let frameIdx = 0;
+let playing = false;
+let playTimer = null;
+let speed = 900;
+
+function updateUI() {
+  const f = frames[frameIdx];
+  logEl.innerHTML = f.log;
+
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (f.codeLine) {
+    const el = document.getElementById(f.codeLine);
+    if (el) {
+      el.classList.add('active');
+    }
+  }
+
+  phaseTagEl.textContent = f.phase.toUpperCase();
+  phaseValueEl.textContent = f.phase;
+
+  queueEl.innerHTML = '';
+  if (f.queue.length === 0) {
+    const e = document.createElement('div');
+    e.className = 'queue-empty';
+    e.textContent = '(empty)';
+    queueEl.appendChild(e);
+  } else {
+    f.queue.forEach((v, i) => {
+      const d = document.createElement('div');
+      d.className = 'queue-entry' + (i === 0 ? ' head' : '');
+      d.textContent = `(${v[0]},${v[1]},${v[2]})`;
+      queueEl.appendChild(d);
+    });
+  }
+
+  answerEl.textContent = f.answer === null ? '—' : f.answer;
+  phaseHintEl.textContent = f.phaseHint;
+
+  counterEl.textContent = `step ${frameIdx} / ${frames.length - 1}`;
+  renderFrame(f);
+}
+
+function next() {
+  if (frameIdx < frames.length - 1) {
+    frameIdx++;
+    updateUI();
+  } else {
+    stopPlay();
+  }
+}
+function prev() {
+  if (frameIdx > 0) {
+    frameIdx--;
+    updateUI();
+  }
+}
+function reset() {
+  stopPlay();
+  frameIdx = 0;
+  updateUI();
+}
+function startPlay() {
+  if (playing) {
+    return;
+  }
+  playing = true;
+  document.querySelector('[data-act="play"]').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (frameIdx >= frames.length - 1) {
+      stopPlay();
+      return;
+    }
+    next();
+  }, speed);
+}
+function stopPlay() {
+  playing = false;
+  document.querySelector('[data-act="play"]').textContent = '▶ Play';
+  if (playTimer) {
+    clearInterval(playTimer);
+  }
+  playTimer = null;
+}
+function togglePlay() {
+  if (playing) {
+    stopPlay();
+  } else {
+    startPlay();
+  }
+}
+
+document.querySelector('[data-act="reset"]').addEventListener('click', reset);
+document.querySelector('[data-act="prev"]').addEventListener('click', prev);
+document.querySelector('[data-act="next"]').addEventListener('click', next);
+document.querySelector('[data-act="play"]').addEventListener('click', togglePlay);
+document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+  speed = parseInt(e.target.value, 10);
+  if (playing) {
+    stopPlay();
+    startPlay();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') {
+    next();
+  } else if (e.key === 'ArrowLeft' || e.key === 'p') {
+    prev();
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    togglePlay();
+  } else if (e.key === 'r') {
+    reset();
+  }
+});
+
+updateUI();
+</script>
+</body>
+</html>
