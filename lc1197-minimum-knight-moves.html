@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 1197 · Minimum Knight Moves · BFS on Infinite Grid</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-current { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-queued { background: var(--accent); border-color: var(--accent); }
+  .legend .sw-visited { background: var(--fg-muted); border-color: var(--fg-muted); }
+  .legend .sw-start { background: var(--purple); border-color: var(--purple); }
+  .legend .sw-target { background: var(--green); border-color: var(--green); }
+  .legend .sw-pruned { background: var(--red); border-color: var(--red); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(360px, 1.0fr) minmax(360px, 1.2fr) minmax(280px, 0.9fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.64rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .panel.grid-panel { overflow: hidden; }
+  .grid-wrap {
+    flex: 1; min-height: 0; overflow: auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.3rem; padding: 0.3rem 0.1rem;
+  }
+  .phase-tag {
+    font-size: 0.78rem; color: var(--accent-2); text-transform: uppercase; letter-spacing: 0.5px;
+    font-weight: 600;
+  }
+  .grid-svg {
+    width: 100%; height: 360px; display: block;
+  }
+
+  .state-items { display: flex; flex-direction: column; gap: 0.45rem; overflow: auto; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.92rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; }
+  .state-item .value .big { font-size: 1.5rem; color: var(--accent-2); }
+  .state-item .value.answer { color: var(--green); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+
+  .queue-list {
+    display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.2rem;
+    max-height: 80px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+  }
+  .queue-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.7rem; color: var(--accent);
+    padding: 0.15rem 0.4rem;
+    background: var(--bg-code); border-radius: 3px;
+    border: 1px solid var(--accent);
+  }
+  .queue-entry.head { background: rgba(88,166,255,0.18); font-weight: 700; }
+  .queue-empty { font-size: 0.7rem; color: var(--fg-muted); font-style: italic; text-align: center; padding: 0.2rem; width: 100%; }
+
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+
+  .svg-cell { stroke: var(--border-soft); fill: var(--bg-code); stroke-width: 0.8; transition: all 0.2s ease; }
+  .svg-cell.visited { fill: rgba(110,118,129,0.3); }
+  .svg-cell.queued { fill: rgba(88,166,255,0.25); stroke: var(--accent); }
+  .svg-cell.start { fill: rgba(188,140,255,0.3); stroke: var(--purple); stroke-width: 2; }
+  .svg-cell.target { fill: rgba(63,185,80,0.3); stroke: var(--green); stroke-width: 2; }
+  .svg-cell.current { stroke: var(--yellow); stroke-width: 3; fill: rgba(210,153,34,0.2); }
+  .svg-cell.neighbor { stroke: var(--cyan); stroke-width: 2.5; stroke-dasharray: 3 2; }
+  .svg-cell.pruned { fill: rgba(248,81,73,0.2); stroke: var(--red); }
+  .svg-coord { font-family: "SF Mono", monospace; font-size: 0.42rem; fill: var(--fg-muted); text-anchor: middle; }
+  .svg-knight { font-size: 0.8rem; text-anchor: middle; dominant-baseline: central; }
+  .svg-axis { stroke: var(--border); stroke-width: 0.5; stroke-dasharray: 2 2; }
+  .svg-axis-label { font-family: "SF Mono", monospace; font-size: 0.5rem; fill: var(--fg-muted); text-anchor: middle; }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 1197 · Minimum Knight Moves</h1>
+    <div class="sub">
+      BFS on infinite grid with <code>HashSet&lt;String&gt;</code> for visited. Symmetry fold: <code>x = |x|, y = |y|</code>. Prune at <code>-2</code> to bound negative drift. 8 knight moves per state.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-start"></span>start (0,0)</span>
+    <span class="chip"><span class="swatch sw-target"></span>target</span>
+    <span class="chip"><span class="swatch sw-current"></span>current</span>
+    <span class="chip"><span class="swatch sw-queued"></span>queued</span>
+    <span class="chip"><span class="swatch sw-visited"></span>visited</span>
+    <span class="chip"><span class="swatch sw-pruned"></span>pruned</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public int</span> <span class="f">minKnightMoves</span>(<span class="k">int</span> x, <span class="k">int</span> y) {</span>
+<span class="line" id="l-abs">    x = Math.<span class="f">abs</span>(x); y = Math.<span class="f">abs</span>(y);      <span class="c">// symmetry fold</span></span>
+<span class="line" id="l-earlyT">    <span class="k">if</span> (x == <span class="n">0</span> &amp;&amp; y == <span class="n">0</span>) <span class="k">return</span> <span class="n">0</span>;</span>
+<span class="line"></span>
+<span class="line" id="l-vis">    Set&lt;String&gt; visited = <span class="k">new</span> HashSet&lt;&gt;();</span>
+<span class="line" id="l-seed">    Queue&lt;<span class="k">int</span>[]&gt; q = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" id="l-offer">    q.<span class="f">offer</span>(<span class="k">new</span> <span class="k">int</span>[]{<span class="n">0</span>, <span class="n">0</span>}); visited.<span class="f">add</span>(<span class="s">"0,0"</span>);</span>
+<span class="line" id="l-moves">    <span class="k">int</span> moves = <span class="n">0</span>;</span>
+<span class="line"></span>
+<span class="line" id="l-while">    <span class="k">while</span> (!q.isEmpty()) {</span>
+<span class="line" id="l-size">        <span class="k">int</span> size = q.<span class="f">size</span>();</span>
+<span class="line" id="l-incr">        moves++;</span>
+<span class="line" id="l-for">        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; size; k++) {</span>
+<span class="line" id="l-poll">            <span class="k">int</span>[] cur = q.<span class="f">poll</span>();</span>
+<span class="line" id="l-dirs">            <span class="k">for</span> (<span class="k">int</span>[] d : DIRS) {</span>
+<span class="line" id="l-nxny">                <span class="k">int</span> nx = cur[<span class="n">0</span>]+d[<span class="n">0</span>], ny = cur[<span class="n">1</span>]+d[<span class="n">1</span>];</span>
+<span class="line" id="l-prune">                <span class="k">if</span> (nx &lt; -<span class="n">2</span> || ny &lt; -<span class="n">2</span>) <span class="k">continue</span>;  <span class="c">// bound negative drift</span></span>
+<span class="line" id="l-key">                String key = nx + <span class="s">","</span> + ny;</span>
+<span class="line" id="l-skip">                <span class="k">if</span> (visited.<span class="f">contains</span>(key)) <span class="k">continue</span>;</span>
+<span class="line" id="l-hit">                <span class="k">if</span> (nx == x &amp;&amp; ny == y) <span class="k">return</span> moves;</span>
+<span class="line" id="l-enqueue">                visited.<span class="f">add</span>(key); q.<span class="f">offer</span>(<span class="k">new</span> <span class="k">int</span>[]{nx, ny});</span>
+<span class="line">            }</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line">    <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel grid-panel">
+    <h2>Infinite Grid</h2>
+    <div class="grid-wrap">
+      <div class="phase-tag" data-role="phase-tag">BFS</div>
+      <svg class="grid-svg" viewBox="-180 -180 420 360" preserveAspectRatio="xMidYMid meet" data-role="grid"></svg>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">Moves (BFS level)</div>
+        <div class="value answer"><span class="big" data-role="moves">0</span></div>
+        <div class="hint" data-role="moves-hint">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Queue size · <span data-role="qcount">0</span></div>
+        <div class="queue-list" data-role="queue"></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Visited count</div>
+        <div class="value"><span class="big" data-role="vcount">0</span></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Target</div>
+        <div class="value"><span data-role="target">(0,0)</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1600">Slow</option>
+      <option value="900" selected>Normal</option>
+      <option value="450">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// LC 1197 — classic small example
+// target = (3, 3), expected 2 moves
+// Path: (0,0) → (2,1) → (3,3)
+// =============================================================
+const TARGET_X = 3;
+const TARGET_Y = 3;
+
+const DIRS = [
+  [-2, -1], [-2, 1], [-1, -2], [-1, 2],
+  [ 1, -2], [ 1, 2], [ 2, -1], [ 2, 1],
+];
+
+const visited = new Set();
+const queue = [];
+let moves = 0;
+let answer = null;
+
+// Grid viewport range to render
+const RMIN = -3;
+const RMAX = 6;
+
+const frames = [];
+
+function snapshot(opts) {
+  frames.push({
+    log: opts.log,
+    codeLine: opts.codeLine || null,
+    queue: queue.slice(),
+    visited: Array.from(visited),
+    moves: moves,
+    answer: answer,
+    current: opts.current || null,
+    neighbor: opts.neighbor || null,
+    pruned: opts.pruned || null,
+    movesHint: opts.movesHint || '—',
+  });
+}
+
+snapshot({
+  log: `BFS on infinite grid. <b>Symmetry fold</b>: <code>x = |x|, y = |y|</code>. <b>Negative prune</b>: skip neighbors below <code>-2</code>.`,
+  codeLine: 'l-sig',
+  movesHint: 'ready',
+});
+
+// Edge case
+if (TARGET_X === 0 && TARGET_Y === 0) {
+  answer = 0;
+  snapshot({
+    log: `Target == (0,0) → return 0.`,
+    codeLine: 'l-earlyT',
+    movesHint: 'trivial',
+  });
+} else {
+  queue.push([0, 0]);
+  visited.add('0,0');
+  snapshot({
+    log: `Seed queue with <code>(0,0)</code>. visited = {(0,0)}.`,
+    codeLine: 'l-offer',
+    current: [0, 0],
+    movesHint: 'seeded',
+  });
+
+  outer: while (queue.length > 0) {
+    const size = queue.length;
+    moves++;
+    snapshot({
+      log: `New level. <code>size = ${size}</code>. <code>moves = ${moves}</code>.`,
+      codeLine: 'l-incr',
+      current: queue[0],
+      movesHint: `level size ${size}`,
+    });
+
+    for (let k = 0; k < size; k++) {
+      const cur = queue[0];
+      queue.shift();
+
+      snapshot({
+        log: `Poll <code>(${cur[0]},${cur[1]})</code>. Scan 8 knight moves.`,
+        codeLine: 'l-poll',
+        current: cur,
+        movesHint: `polled (${cur[0]},${cur[1]})`,
+      });
+
+      for (const d of DIRS) {
+        const nx = cur[0] + d[0];
+        const ny = cur[1] + d[1];
+        const key = nx + ',' + ny;
+
+        if (nx < -2 || ny < -2) {
+          snapshot({
+            log: `Neighbor <code>(${nx},${ny})</code>: <span class="nl">pruned</span> (below -2).`,
+            codeLine: 'l-prune',
+            current: cur,
+            pruned: [nx, ny],
+            movesHint: 'prune',
+          });
+          continue;
+        }
+        if (visited.has(key)) {
+          snapshot({
+            log: `Neighbor <code>(${nx},${ny})</code>: already visited, <span class="ps">skip</span>.`,
+            codeLine: 'l-skip',
+            current: cur,
+            neighbor: [nx, ny],
+            movesHint: 'already visited',
+          });
+          continue;
+        }
+        if (nx === TARGET_X && ny === TARGET_Y) {
+          answer = moves;
+          snapshot({
+            log: `Neighbor <code>(${nx},${ny})</code> is <span class="gh">TARGET</span> → return <b>${moves}</b>.`,
+            codeLine: 'l-hit',
+            current: cur,
+            neighbor: [nx, ny],
+            movesHint: `answer ${moves}`,
+          });
+          break outer;
+        }
+        visited.add(key);
+        queue.push([nx, ny]);
+        snapshot({
+          log: `Neighbor <code>(${nx},${ny})</code>: open → enqueue + visit.`,
+          codeLine: 'l-enqueue',
+          current: cur,
+          neighbor: [nx, ny],
+          movesHint: `enqueued (${nx},${ny})`,
+        });
+      }
+    }
+  }
+
+  if (answer === null) {
+    answer = -1;
+    snapshot({
+      log: `Queue drained → return <span class="nl">-1</span>.`,
+      current: null,
+      movesHint: 'unreachable',
+    });
+  }
+}
+
+// =============================================================
+// Rendering
+// =============================================================
+const CELL = 32;
+const gridSvg = document.querySelector('[data-role="grid"]');
+
+function cellX(x) { return x * CELL; }
+function cellY(y) { return -y * CELL - CELL; }  // flip y for math convention
+
+function renderFrame(f) {
+  gridSvg.innerHTML = '';
+
+  // axes
+  const ax = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  ax.setAttribute('x1', -200); ax.setAttribute('x2', 240);
+  ax.setAttribute('y1', 0); ax.setAttribute('y2', 0);
+  ax.setAttribute('class', 'svg-axis');
+  gridSvg.appendChild(ax);
+  const ay = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  ay.setAttribute('x1', 0); ay.setAttribute('x2', 0);
+  ay.setAttribute('y1', -200); ay.setAttribute('y2', 240);
+  ay.setAttribute('class', 'svg-axis');
+  gridSvg.appendChild(ay);
+
+  const vset = new Set(f.visited);
+  const qset = new Set(f.queue.map(c => c[0] + ',' + c[1]));
+
+  for (let y = RMIN; y <= RMAX; y++) {
+    for (let x = RMIN; x <= RMAX; x++) {
+      const key = x + ',' + y;
+      const isStart = x === 0 && y === 0;
+      const isTarget = x === TARGET_X && y === TARGET_Y;
+      const isCurrent = f.current && f.current[0] === x && f.current[1] === y;
+      const isNeighbor = f.neighbor && f.neighbor[0] === x && f.neighbor[1] === y;
+      const isPruned = f.pruned && f.pruned[0] === x && f.pruned[1] === y;
+      const isVisited = vset.has(key);
+      const isQueued = qset.has(key);
+
+      let cls = 'svg-cell';
+      if (isStart) {
+        cls += ' start';
+      } else if (isTarget) {
+        cls += ' target';
+      } else if (isVisited) {
+        cls += ' visited';
+      } else if (isQueued) {
+        cls += ' queued';
+      }
+      if (isPruned) {
+        cls = 'svg-cell pruned';
+      }
+      if (isNeighbor) {
+        cls += ' neighbor';
+      } else if (isCurrent) {
+        cls += ' current';
+      }
+
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('class', cls);
+      rect.setAttribute('x', cellX(x));
+      rect.setAttribute('y', cellY(y));
+      rect.setAttribute('width', CELL - 1);
+      rect.setAttribute('height', CELL - 1);
+      rect.setAttribute('rx', 2);
+      gridSvg.appendChild(rect);
+
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('class', 'svg-coord');
+      label.setAttribute('x', cellX(x) + (CELL - 1) / 2);
+      label.setAttribute('y', cellY(y) + (CELL - 1) / 2 + 4);
+      label.textContent = `${x},${y}`;
+      gridSvg.appendChild(label);
+
+      if (isStart || isCurrent) {
+        const k = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        k.setAttribute('class', 'svg-knight');
+        k.setAttribute('x', cellX(x) + (CELL - 1) / 2);
+        k.setAttribute('y', cellY(y) + (CELL - 1) / 2 - 4);
+        k.textContent = '♞';
+        gridSvg.appendChild(k);
+      }
+    }
+  }
+}
+
+// =============================================================
+// UI
+// =============================================================
+const codeLines = document.querySelectorAll('pre.code .line[id]');
+const logEl = document.querySelector('[data-role="log"]');
+const phaseTagEl = document.querySelector('[data-role="phase-tag"]');
+const queueEl = document.querySelector('[data-role="queue"]');
+const movesEl = document.querySelector('[data-role="moves"]');
+const movesHintEl = document.querySelector('[data-role="moves-hint"]');
+const qcountEl = document.querySelector('[data-role="qcount"]');
+const vcountEl = document.querySelector('[data-role="vcount"]');
+const counterEl = document.querySelector('[data-role="counter"]');
+const targetEl = document.querySelector('[data-role="target"]');
+targetEl.textContent = `(${TARGET_X},${TARGET_Y})`;
+
+let frameIdx = 0;
+let playing = false;
+let playTimer = null;
+let speed = 900;
+
+function updateUI() {
+  const f = frames[frameIdx];
+  logEl.innerHTML = f.log;
+
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (f.codeLine) {
+    const el = document.getElementById(f.codeLine);
+    if (el) {
+      el.classList.add('active');
+    }
+  }
+
+  movesEl.textContent = f.moves;
+  movesHintEl.textContent = f.movesHint;
+
+  queueEl.innerHTML = '';
+  qcountEl.textContent = f.queue.length;
+  if (f.queue.length === 0) {
+    const e = document.createElement('div');
+    e.className = 'queue-empty';
+    e.textContent = '(empty)';
+    queueEl.appendChild(e);
+  } else {
+    f.queue.forEach((v, i) => {
+      const d = document.createElement('div');
+      d.className = 'queue-entry' + (i === 0 ? ' head' : '');
+      d.textContent = `(${v[0]},${v[1]})`;
+      queueEl.appendChild(d);
+    });
+  }
+
+  vcountEl.textContent = f.visited.length;
+
+  counterEl.textContent = `step ${frameIdx} / ${frames.length - 1}`;
+  renderFrame(f);
+}
+
+function next() {
+  if (frameIdx < frames.length - 1) {
+    frameIdx++;
+    updateUI();
+  } else {
+    stopPlay();
+  }
+}
+function prev() {
+  if (frameIdx > 0) {
+    frameIdx--;
+    updateUI();
+  }
+}
+function reset() {
+  stopPlay();
+  frameIdx = 0;
+  updateUI();
+}
+function startPlay() {
+  if (playing) {
+    return;
+  }
+  playing = true;
+  document.querySelector('[data-act="play"]').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (frameIdx >= frames.length - 1) {
+      stopPlay();
+      return;
+    }
+    next();
+  }, speed);
+}
+function stopPlay() {
+  playing = false;
+  document.querySelector('[data-act="play"]').textContent = '▶ Play';
+  if (playTimer) {
+    clearInterval(playTimer);
+  }
+  playTimer = null;
+}
+function togglePlay() {
+  if (playing) {
+    stopPlay();
+  } else {
+    startPlay();
+  }
+}
+
+document.querySelector('[data-act="reset"]').addEventListener('click', reset);
+document.querySelector('[data-act="prev"]').addEventListener('click', prev);
+document.querySelector('[data-act="next"]').addEventListener('click', next);
+document.querySelector('[data-act="play"]').addEventListener('click', togglePlay);
+document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+  speed = parseInt(e.target.value, 10);
+  if (playing) {
+    stopPlay();
+    startPlay();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') {
+    next();
+  } else if (e.key === 'ArrowLeft' || e.key === 'p') {
+    prev();
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    togglePlay();
+  } else if (e.key === 'r') {
+    reset();
+  }
+});
+
+updateUI();
+</script>
+</body>
+</html>
