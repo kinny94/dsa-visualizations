@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 433 · Minimum Genetic Mutation · BFS on State Graph</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+
+    --a-color: #3fb950;
+    --c-color: #58a6ff;
+    --g-color: #ffa657;
+    --t-color: #f85149;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-current { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-queued { background: var(--accent); border-color: var(--accent); }
+  .legend .sw-visited { background: var(--fg-muted); border-color: var(--fg-muted); }
+  .legend .sw-offbank { background: var(--red); border-color: var(--red); }
+  .legend .sw-target { background: var(--green); border-color: var(--green); }
+  .legend .sw-inbank { background: var(--bg-elev); border: 1px dashed var(--fg-dim); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(360px, 1.0fr) minmax(360px, 1.2fr) minmax(280px, 0.9fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.6rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .gene-area {
+    flex: 1; min-height: 0; overflow: auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    gap: 0.6rem; padding: 0.4rem 0.2rem;
+  }
+  .strip-label {
+    font-family: "SF Mono", monospace; font-size: 0.72rem; color: var(--fg-dim);
+    display: flex; align-items: center; gap: 0.3rem;
+  }
+  .strip-label .lbl { color: var(--fg-muted); }
+
+  .gene-strip {
+    display: flex; gap: 0.2rem; align-items: center;
+    background: var(--bg-code); border: 1px solid var(--border);
+    border-radius: 6px; padding: 0.4rem 0.5rem;
+  }
+  .gene-strip.target { border-color: var(--green); }
+  .nuc {
+    font-family: "SF Mono", monospace; font-size: 0.95rem; font-weight: 700;
+    width: 28px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg); border-radius: 3px;
+    border: 2px solid transparent;
+  }
+  .nuc.A { color: var(--a-color); }
+  .nuc.C { color: var(--c-color); }
+  .nuc.G { color: var(--g-color); }
+  .nuc.T { color: var(--t-color); }
+  .nuc.active { border-color: var(--yellow); background: rgba(210,153,34,0.1); }
+  .nuc.diff { background: rgba(248,81,73,0.15); }
+
+  .pos-indicator {
+    font-family: "SF Mono", monospace; font-size: 0.56rem;
+    color: var(--fg-muted);
+    width: 28px; text-align: center;
+  }
+
+  .candidates {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.3rem;
+    width: 100%; max-width: 480px;
+  }
+  .cand {
+    font-family: "SF Mono", monospace; font-size: 0.65rem;
+    padding: 0.25rem; border-radius: 4px; text-align: center;
+    border: 1px solid var(--border-soft); background: var(--bg-code);
+    display: flex; flex-direction: column; gap: 0.02rem;
+    transition: all 0.2s ease;
+  }
+  .cand .label { font-size: 0.5rem; color: var(--fg-muted); text-transform: uppercase; }
+  .cand .code { font-weight: 700; color: var(--fg); letter-spacing: 0.5px; font-size: 0.68rem; }
+  .cand.offbank { background: rgba(248,81,73,0.12); border-color: var(--red); }
+  .cand.offbank .code { color: var(--red); }
+  .cand.queued { background: rgba(88,166,255,0.18); border-color: var(--accent); }
+  .cand.queued .code { color: var(--accent); }
+  .cand.visited { background: rgba(110,118,129,0.18); border-color: var(--fg-muted); }
+  .cand.visited .code { color: var(--fg-muted); }
+  .cand.target { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .cand.target .code { color: var(--green); }
+  .cand.active { box-shadow: 0 0 0 2px var(--yellow); }
+
+  .state-items { display: flex; flex-direction: column; gap: 0.45rem; overflow: auto; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.92rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; }
+  .state-item .value .big { font-size: 1.5rem; color: var(--accent-2); }
+  .state-item .value.answer { color: var(--green); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+
+  .queue-list, .bank-list {
+    display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.2rem;
+    max-height: 80px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+  }
+  .queue-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.68rem; color: var(--accent);
+    padding: 0.15rem 0.4rem;
+    background: var(--bg-code); border-radius: 3px;
+    border: 1px solid var(--accent);
+    letter-spacing: 0.3px;
+  }
+  .queue-entry.head { background: rgba(88,166,255,0.18); font-weight: 700; }
+  .bank-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.66rem; color: var(--fg-dim);
+    padding: 0.1rem 0.35rem;
+    background: var(--bg-code); border-radius: 3px;
+    border: 1px solid var(--border-soft);
+    letter-spacing: 0.3px;
+  }
+  .bank-entry.visited { color: var(--fg-muted); background: rgba(110,118,129,0.1); }
+  .bank-entry.target { color: var(--green); border-color: var(--green); }
+  .queue-empty { font-size: 0.7rem; color: var(--fg-muted); font-style: italic; text-align: center; padding: 0.2rem; width: 100%; }
+
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 433 · Minimum Genetic Mutation</h1>
+    <div class="sub">
+      BFS on gene-string state graph. Each node has <b>24 candidates</b> (8 positions × 3 other chars). Keep only candidates in <code>bankSet</code>. Same §3.3 skeleton as LC 752 with a different edge rule.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-current"></span>current</span>
+    <span class="chip"><span class="swatch sw-queued"></span>queued</span>
+    <span class="chip"><span class="swatch sw-visited"></span>visited</span>
+    <span class="chip"><span class="swatch sw-offbank"></span>not in bank</span>
+    <span class="chip"><span class="swatch sw-target"></span>target</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public int</span> <span class="f">minMutation</span>(String s, String e, String[] bank) {</span>
+<span class="line" id="l-earlyS">    <span class="k">if</span> (s.equals(e)) <span class="k">return</span> <span class="n">0</span>;</span>
+<span class="line" id="l-bankset">    Set&lt;String&gt; bankSet = <span class="k">new</span> HashSet&lt;&gt;(Arrays.asList(bank));</span>
+<span class="line" id="l-earlyB">    <span class="k">if</span> (!bankSet.contains(e)) <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line"></span>
+<span class="line" id="l-vis">    Set&lt;String&gt; visited = <span class="k">new</span> HashSet&lt;&gt;();</span>
+<span class="line" id="l-seed">    Queue&lt;String&gt; q = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" id="l-offer">    q.<span class="f">offer</span>(s); visited.<span class="f">add</span>(s);</span>
+<span class="line" id="l-moves">    <span class="k">int</span> mutations = <span class="n">0</span>;</span>
+<span class="line"></span>
+<span class="line" id="l-while">    <span class="k">while</span> (!q.isEmpty()) {</span>
+<span class="line" id="l-size">        <span class="k">int</span> size = q.<span class="f">size</span>();</span>
+<span class="line" id="l-incr">        mutations++;</span>
+<span class="line" id="l-for">        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; size; k++) {</span>
+<span class="line" id="l-poll">            String cur = q.<span class="f">poll</span>();</span>
+<span class="line" id="l-chararr">            <span class="k">char</span>[] d = cur.<span class="f">toCharArray</span>();</span>
+<span class="line" id="l-posloop">            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">8</span>; i++) {</span>
+<span class="line" id="l-orig">                <span class="k">char</span> orig = d[i];</span>
+<span class="line" id="l-alphabet">                <span class="k">for</span> (<span class="k">char</span> c : <span class="k">new char</span>[]{<span class="s">'A'</span>,<span class="s">'C'</span>,<span class="s">'G'</span>,<span class="s">'T'</span>}) {</span>
+<span class="line" id="l-same">                    <span class="k">if</span> (c == orig) <span class="k">continue</span>;</span>
+<span class="line" id="l-mutate">                    d[i] = c; String next = <span class="k">new</span> String(d);</span>
+<span class="line" id="l-skip">                    <span class="k">if</span> (visited.<span class="f">contains</span>(next) || !bankSet.<span class="f">contains</span>(next)) <span class="k">continue</span>;</span>
+<span class="line" id="l-hit">                    <span class="k">if</span> (next.equals(e)) <span class="k">return</span> mutations;</span>
+<span class="line" id="l-enqueue">                    visited.<span class="f">add</span>(next); q.<span class="f">offer</span>(next);</span>
+<span class="line">                }</span>
+<span class="line" id="l-restore">                d[i] = orig;</span>
+<span class="line">            }</span>
+<span class="line">        }</span>
+<span class="line">    }</span>
+<span class="line" id="l-noresult">    <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>State Graph</h2>
+    <div class="gene-area">
+      <div class="strip-label"><span class="lbl">start</span></div>
+      <div class="gene-strip" data-role="start-strip"></div>
+
+      <div class="strip-label"><span class="lbl">current</span></div>
+      <div class="gene-strip" data-role="current-strip"></div>
+      <div style="display: flex; gap: 0.2rem;" data-role="pos-indicators"></div>
+
+      <div class="strip-label"><span class="lbl">target</span></div>
+      <div class="gene-strip target" data-role="target-strip"></div>
+
+      <div class="strip-label" style="margin-top: 0.3rem;"><span class="lbl">24 candidates (8 pos × 3 chars)</span></div>
+      <div class="candidates" data-role="candidates"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">Mutations (BFS level)</div>
+        <div class="value answer"><span class="big" data-role="moves">0</span></div>
+        <div class="hint" data-role="moves-hint">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Queue (front → back)</div>
+        <div class="queue-list" data-role="queue"></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Bank · visited <span data-role="vcount">0</span>/<span data-role="bcount">0</span></div>
+        <div class="bank-list" data-role="bank"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1600">Slow</option>
+      <option value="900" selected>Normal</option>
+      <option value="450">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// LC 433 — handcrafted multi-step example
+// start = AACCGGTT, end = AAACGGTA
+// bank = [AACCGGTA, AACCGCTA, AAACGGTA]
+// Expected path: AACCGGTT → AACCGGTA → AAACGGTA  (2 mutations)
+// =============================================================
+const START = 'AACCGGTT';
+const END   = 'AAACGGTA';
+const BANK  = ['AACCGGTA', 'AACCGCTA', 'AAACGGTA'];
+const ALPHABET = ['A', 'C', 'G', 'T'];
+
+const bankSet = new Set(BANK);
+const visited = new Set();
+const queue = [];
+let mutations = 0;
+let answer = null;
+
+const frames = [];
+
+function snapshot(opts) {
+  frames.push({
+    log: opts.log,
+    codeLine: opts.codeLine || null,
+    queue: queue.slice(),
+    visited: Array.from(visited),
+    mutations: mutations,
+    answer: answer,
+    current: opts.current || null,
+    activePos: opts.activePos,
+    activeChar: opts.activeChar,
+    activeCand: opts.activeCand,  // {code, status}
+    movesHint: opts.movesHint || '—',
+  });
+}
+
+snapshot({
+  log: `State graph BFS: nodes = genes in bank + start. Each node has up to 24 edges (8 pos × 3 chars). Non-bank candidates are filtered out.`,
+  codeLine: 'l-sig',
+  current: START,
+  movesHint: 'ready',
+});
+
+if (START === END) {
+  answer = 0;
+  snapshot({
+    log: `Start == End → return 0.`,
+    codeLine: 'l-earlyS',
+    current: START,
+    movesHint: 'trivial',
+  });
+} else if (!bankSet.has(END)) {
+  answer = -1;
+  snapshot({
+    log: `End gene not in bank → return <span class="nl">-1</span>.`,
+    codeLine: 'l-earlyB',
+    current: START,
+    movesHint: 'target unreachable',
+  });
+} else {
+  snapshot({
+    log: `Build <code>bankSet</code> for O(1) membership. Target is in bank — proceed with BFS.`,
+    codeLine: 'l-bankset',
+    current: START,
+    movesHint: 'init',
+  });
+
+  queue.push(START);
+  visited.add(START);
+  snapshot({
+    log: `Seed queue with <code>${START}</code>.`,
+    codeLine: 'l-offer',
+    current: START,
+    movesHint: 'seeded',
+  });
+
+  outer: while (queue.length > 0) {
+    const size = queue.length;
+    mutations++;
+    snapshot({
+      log: `New BFS level. <code>size = ${size}</code>. <code>mutations = ${mutations}</code>.`,
+      codeLine: 'l-incr',
+      current: queue[0],
+      movesHint: `level size ${size}`,
+    });
+
+    for (let k = 0; k < size; k++) {
+      const cur = queue[0];
+      queue.shift();
+      const digits = cur.split('');
+
+      snapshot({
+        log: `Poll <code>${cur}</code>. Generate 24 candidates.`,
+        codeLine: 'l-poll',
+        current: cur,
+        movesHint: `polled ${cur}`,
+      });
+
+      for (let i = 0; i < 8; i++) {
+        const original = digits[i];
+        for (const c of ALPHABET) {
+          if (c === original) {
+            continue;
+          }
+          digits[i] = c;
+          const next = digits.join('');
+
+          let status = 'offbank';
+          if (bankSet.has(next)) {
+            if (next === END) {
+              status = 'target';
+            } else if (visited.has(next)) {
+              status = 'visited';
+            } else {
+              status = 'open';
+            }
+          }
+
+          if (!bankSet.has(next)) {
+            snapshot({
+              log: `Candidate <code>${next}</code> (pos ${i}, ${original}→${c}): <span class="nl">not in bank</span>, skip.`,
+              codeLine: 'l-skip',
+              current: cur,
+              activePos: i,
+              activeChar: c,
+              activeCand: { code: next, status: 'offbank' },
+              movesHint: 'off-bank',
+            });
+          } else if (visited.has(next)) {
+            snapshot({
+              log: `Candidate <code>${next}</code> (pos ${i}, ${original}→${c}): already visited, <span class="ps">skip</span>.`,
+              codeLine: 'l-skip',
+              current: cur,
+              activePos: i,
+              activeChar: c,
+              activeCand: { code: next, status: 'visited' },
+              movesHint: 'already visited',
+            });
+          } else if (next === END) {
+            answer = mutations;
+            snapshot({
+              log: `Candidate <code>${next}</code> (pos ${i}, ${original}→${c}) is <span class="gh">TARGET</span> → return <b>${mutations}</b>.`,
+              codeLine: 'l-hit',
+              current: cur,
+              activePos: i,
+              activeChar: c,
+              activeCand: { code: next, status: 'target' },
+              movesHint: `answer ${mutations}`,
+            });
+            digits[i] = original;
+            break outer;
+          } else {
+            visited.add(next);
+            queue.push(next);
+            snapshot({
+              log: `Candidate <code>${next}</code> (pos ${i}, ${original}→${c}): in bank, open → enqueue + visit.`,
+              codeLine: 'l-enqueue',
+              current: cur,
+              activePos: i,
+              activeChar: c,
+              activeCand: { code: next, status: 'queued' },
+              movesHint: `enqueued ${next}`,
+            });
+          }
+        }
+        digits[i] = original;
+      }
+    }
+  }
+
+  if (answer === null) {
+    answer = -1;
+    snapshot({
+      log: `Queue drained without reaching target → return <span class="nl">-1</span>.`,
+      codeLine: 'l-noresult',
+      current: null,
+      movesHint: 'unreachable',
+    });
+  }
+}
+
+// =============================================================
+// Rendering
+// =============================================================
+const startStrip = document.querySelector('[data-role="start-strip"]');
+const currentStrip = document.querySelector('[data-role="current-strip"]');
+const targetStrip = document.querySelector('[data-role="target-strip"]');
+const posIndicators = document.querySelector('[data-role="pos-indicators"]');
+const candEl = document.querySelector('[data-role="candidates"]');
+const codeLines = document.querySelectorAll('pre.code .line[id]');
+const logEl = document.querySelector('[data-role="log"]');
+const movesEl = document.querySelector('[data-role="moves"]');
+const movesHintEl = document.querySelector('[data-role="moves-hint"]');
+const queueEl = document.querySelector('[data-role="queue"]');
+const bankEl = document.querySelector('[data-role="bank"]');
+const vcountEl = document.querySelector('[data-role="vcount"]');
+const bcountEl = document.querySelector('[data-role="bcount"]');
+const counterEl = document.querySelector('[data-role="counter"]');
+
+function renderGeneStrip(el, gene, { activePos, diffTarget } = {}) {
+  el.innerHTML = '';
+  if (!gene) {
+    return;
+  }
+  for (let i = 0; i < gene.length; i++) {
+    const n = document.createElement('div');
+    let cls = 'nuc ' + gene[i];
+    if (activePos === i) {
+      cls += ' active';
+    }
+    if (diffTarget && gene[i] !== diffTarget[i]) {
+      cls += ' diff';
+    }
+    n.className = cls;
+    n.textContent = gene[i];
+    el.appendChild(n);
+  }
+}
+
+function renderPosIndicators(activePos) {
+  posIndicators.innerHTML = '';
+  for (let i = 0; i < 8; i++) {
+    const p = document.createElement('div');
+    p.className = 'pos-indicator';
+    p.textContent = i;
+    if (activePos === i) {
+      p.style.color = 'var(--yellow)';
+      p.style.fontWeight = '700';
+    }
+    posIndicators.appendChild(p);
+  }
+}
+
+function renderCandidates(cur, activePos, activeChar, activeCand) {
+  candEl.innerHTML = '';
+  if (!cur) {
+    return;
+  }
+  const digits = cur.split('');
+  const nbs = [];
+  for (let i = 0; i < 8; i++) {
+    const orig = digits[i];
+    for (const c of ALPHABET) {
+      if (c === orig) {
+        continue;
+      }
+      const cp = digits.slice();
+      cp[i] = c;
+      const code = cp.join('');
+      let status;
+      if (bankSet.has(code)) {
+        if (code === END) {
+          status = 'target';
+        } else if (visited.has(code)) {
+          status = 'visited';
+        } else {
+          status = 'queued';
+        }
+      } else {
+        status = 'offbank';
+      }
+      nbs.push({ pos: i, c, code, status });
+    }
+  }
+  // Group by position
+  for (let i = 0; i < 8; i++) {
+    const row = nbs.filter(n => n.pos === i);
+    for (const n of row) {
+      const d = document.createElement('div');
+      let cls = 'cand ' + n.status;
+      if (activeCand && activeCand.code === n.code && activePos === n.pos && activeChar === n.c) {
+        cls += ' active ' + activeCand.status;
+      }
+      d.className = cls;
+      const lbl = document.createElement('div');
+      lbl.className = 'label';
+      lbl.textContent = `P${n.pos}→${n.c}`;
+      const code = document.createElement('div');
+      code.className = 'code';
+      code.textContent = n.code;
+      d.appendChild(lbl);
+      d.appendChild(code);
+      candEl.appendChild(d);
+    }
+  }
+}
+
+let frameIdx = 0;
+let playing = false;
+let playTimer = null;
+let speed = 900;
+
+function updateUI() {
+  const f = frames[frameIdx];
+  logEl.innerHTML = f.log;
+
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (f.codeLine) {
+    const el = document.getElementById(f.codeLine);
+    if (el) {
+      el.classList.add('active');
+    }
+  }
+
+  movesEl.textContent = f.mutations;
+  movesHintEl.textContent = f.movesHint;
+
+  queueEl.innerHTML = '';
+  if (f.queue.length === 0) {
+    const e = document.createElement('div');
+    e.className = 'queue-empty';
+    e.textContent = '(empty)';
+    queueEl.appendChild(e);
+  } else {
+    f.queue.forEach((v, i) => {
+      const d = document.createElement('div');
+      d.className = 'queue-entry' + (i === 0 ? ' head' : '');
+      d.textContent = v;
+      queueEl.appendChild(d);
+    });
+  }
+
+  const vset = new Set(f.visited);
+  bankEl.innerHTML = '';
+  bcountEl.textContent = BANK.length;
+  vcountEl.textContent = f.visited.length;
+  BANK.forEach(b => {
+    const d = document.createElement('div');
+    let cls = 'bank-entry';
+    if (b === END) {
+      cls += ' target';
+    } else if (vset.has(b)) {
+      cls += ' visited';
+    }
+    d.className = cls;
+    d.textContent = b;
+    bankEl.appendChild(d);
+  });
+
+  renderGeneStrip(startStrip, START, { diffTarget: END });
+  renderGeneStrip(currentStrip, f.current, { activePos: f.activePos, diffTarget: END });
+  renderGeneStrip(targetStrip, END);
+  renderPosIndicators(f.activePos);
+  renderCandidates(f.current, f.activePos, f.activeChar, f.activeCand);
+
+  counterEl.textContent = `step ${frameIdx} / ${frames.length - 1}`;
+}
+
+function next() {
+  if (frameIdx < frames.length - 1) {
+    frameIdx++;
+    updateUI();
+  } else {
+    stopPlay();
+  }
+}
+function prev() {
+  if (frameIdx > 0) {
+    frameIdx--;
+    updateUI();
+  }
+}
+function reset() {
+  stopPlay();
+  frameIdx = 0;
+  updateUI();
+}
+function startPlay() {
+  if (playing) {
+    return;
+  }
+  playing = true;
+  document.querySelector('[data-act="play"]').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (frameIdx >= frames.length - 1) {
+      stopPlay();
+      return;
+    }
+    next();
+  }, speed);
+}
+function stopPlay() {
+  playing = false;
+  document.querySelector('[data-act="play"]').textContent = '▶ Play';
+  if (playTimer) {
+    clearInterval(playTimer);
+  }
+  playTimer = null;
+}
+function togglePlay() {
+  if (playing) {
+    stopPlay();
+  } else {
+    startPlay();
+  }
+}
+
+document.querySelector('[data-act="reset"]').addEventListener('click', reset);
+document.querySelector('[data-act="prev"]').addEventListener('click', prev);
+document.querySelector('[data-act="next"]').addEventListener('click', next);
+document.querySelector('[data-act="play"]').addEventListener('click', togglePlay);
+document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+  speed = parseInt(e.target.value, 10);
+  if (playing) {
+    stopPlay();
+    startPlay();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') {
+    next();
+  } else if (e.key === 'ArrowLeft' || e.key === 'p') {
+    prev();
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    togglePlay();
+  } else if (e.key === 'r') {
+    reset();
+  }
+});
+
+updateUI();
+</script>
+</body>
+</html>
