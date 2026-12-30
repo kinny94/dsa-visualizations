@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 909 · Snakes and Ladders · BFS on Flattened Board</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-start { background: var(--purple); border-color: var(--purple); }
+  .legend .sw-target { background: var(--green); border-color: var(--green); }
+  .legend .sw-current { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-queued { background: var(--accent); border-color: var(--accent); }
+  .legend .sw-visited { background: var(--fg-muted); border-color: var(--fg-muted); }
+  .legend .sw-ladder { background: var(--orange); border-color: var(--orange); }
+  .legend .sw-landing { background: var(--cyan); border-color: var(--cyan); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(360px, 1.0fr) minmax(360px, 1.2fr) minmax(280px, 0.9fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.62rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .board-area {
+    flex: 1; min-height: 0; overflow: auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    gap: 0.6rem; padding: 0.3rem 0.1rem;
+  }
+  .strip-label {
+    font-family: "SF Mono", monospace; font-size: 0.7rem; color: var(--fg-dim);
+    display: flex; align-items: center; gap: 0.3rem;
+    width: 100%; justify-content: center;
+  }
+  .strip-label .lbl { color: var(--fg-muted); }
+
+  .board-svg { width: 100%; max-width: 360px; height: 220px; }
+  .cell { stroke: var(--border); stroke-width: 1; fill: var(--bg-code); transition: all 0.2s ease; }
+  .cell.start { fill: rgba(188,140,255,0.25); stroke: var(--purple); stroke-width: 2; }
+  .cell.target { fill: rgba(63,185,80,0.25); stroke: var(--green); stroke-width: 2; }
+  .cell.visited { fill: rgba(110,118,129,0.25); }
+  .cell.queued { fill: rgba(88,166,255,0.25); stroke: var(--accent); }
+  .cell.current { stroke: var(--yellow); stroke-width: 3; }
+  .cell.ladder { fill: rgba(255,166,87,0.25); stroke: var(--orange); }
+  .cell.landing { stroke: var(--cyan); stroke-width: 2.5; stroke-dasharray: 3 2; }
+  .cell-num { font-family: "SF Mono", monospace; font-size: 0.68rem; font-weight: 700; fill: var(--fg); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  .cell-redirect { font-family: "SF Mono", monospace; font-size: 0.42rem; fill: var(--orange); text-anchor: middle; dominant-baseline: hanging; pointer-events: none; }
+
+  .flat-strip {
+    display: flex; gap: 0.1rem; flex-wrap: wrap;
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+    max-width: 480px; justify-content: center;
+  }
+  .flat-cell {
+    font-family: "SF Mono", monospace; font-size: 0.56rem;
+    width: 28px; height: 36px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1px solid var(--border-soft); border-radius: 2px;
+    background: var(--bg);
+  }
+  .flat-cell .idx { color: var(--fg-muted); font-size: 0.5rem; }
+  .flat-cell .val { color: var(--fg); font-weight: 700; font-size: 0.7rem; }
+  .flat-cell.start { border-color: var(--purple); background: rgba(188,140,255,0.15); }
+  .flat-cell.target { border-color: var(--green); background: rgba(63,185,80,0.15); }
+  .flat-cell.visited { background: rgba(110,118,129,0.15); }
+  .flat-cell.queued { border-color: var(--accent); background: rgba(88,166,255,0.15); }
+  .flat-cell.current { border-color: var(--yellow); background: rgba(210,153,34,0.15); }
+  .flat-cell.landing { border-color: var(--cyan); background: rgba(57,208,216,0.15); }
+  .flat-cell.ladder .val { color: var(--orange); }
+
+  .dice-row {
+    display: flex; gap: 0.3rem; flex-wrap: wrap; justify-content: center;
+  }
+  .die {
+    font-family: "SF Mono", monospace; font-size: 0.68rem;
+    padding: 0.2rem 0.35rem; border-radius: 4px;
+    border: 1px solid var(--border-soft); background: var(--bg-code);
+    display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
+    min-width: 54px;
+  }
+  .die .d { font-size: 0.5rem; color: var(--fg-muted); }
+  .die .arrow { color: var(--fg-dim); font-size: 0.6rem; }
+  .die .dest { font-weight: 700; color: var(--fg); }
+  .die.active { box-shadow: 0 0 0 2px var(--yellow); }
+  .die.ladder { background: rgba(255,166,87,0.12); border-color: var(--orange); }
+  .die.ladder .dest { color: var(--orange); }
+  .die.visited { background: rgba(110,118,129,0.12); }
+  .die.visited .dest { color: var(--fg-muted); }
+  .die.target { background: rgba(63,185,80,0.15); border-color: var(--green); }
+  .die.target .dest { color: var(--green); }
+  .die.queued { background: rgba(88,166,255,0.12); border-color: var(--accent); }
+  .die.oob { background: rgba(248,81,73,0.12); border-color: var(--red); }
+
+  .state-items { display: flex; flex-direction: column; gap: 0.45rem; overflow: auto; }
+  .state-item {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 5px; padding: 0.4rem 0.55rem;
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .state-item .label { font-size: 0.65rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .state-item .value { font-size: 0.92rem; color: var(--fg); font-family: "SF Mono", monospace; font-weight: 600; }
+  .state-item .value .big { font-size: 1.5rem; color: var(--accent-2); }
+  .state-item .value.answer { color: var(--green); }
+  .state-item .hint {
+    font-size: 0.65rem; color: var(--fg-dim); margin-top: 0.1rem;
+    font-family: "SF Mono", monospace;
+  }
+
+  .queue-list {
+    display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.2rem;
+    max-height: 80px; overflow: auto;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.3rem;
+  }
+  .queue-entry {
+    font-family: "SF Mono", monospace;
+    font-size: 0.72rem; color: var(--accent);
+    padding: 0.15rem 0.4rem;
+    background: var(--bg-code); border-radius: 3px;
+    border: 1px solid var(--accent);
+  }
+  .queue-entry.head { background: rgba(88,166,255,0.18); font-weight: 700; }
+  .queue-empty { font-size: 0.7rem; color: var(--fg-muted); font-style: italic; text-align: center; padding: 0.2rem; width: 100%; }
+
+  footer.bottombar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap;
+  }
+  .log {
+    flex: 1 1 auto; font-size: 0.82rem; color: var(--fg); line-height: 1.5;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    padding: 0.45rem 0.7rem; border-radius: 6px; min-height: 2.6em;
+  }
+  .log .hl { color: var(--yellow); font-weight: 600; }
+  .log .ps { color: var(--purple); font-weight: 600; }
+  .log .nl { color: var(--red); font-weight: 600; }
+  .log .gh { color: var(--green); font-weight: 600; }
+  .log code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); }
+
+  .controls { display: flex; align-items: center; gap: 0.4rem; }
+  .controls button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.3rem 0.7rem; border-radius: 5px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .controls button:hover { background: var(--bg-code); border-color: var(--accent); }
+  .controls button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.primary:hover { background: #4493f8; }
+  .controls .speed { font-size: 0.72rem; color: var(--fg-dim); display: flex; align-items: center; gap: 0.3rem; }
+  .controls .speed select {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.72rem;
+    font-family: inherit;
+  }
+  .controls .step-count {
+    font-size: 0.72rem; color: var(--fg-dim); font-family: "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header class="topbar">
+  <div>
+    <h1>LC 909 · Snakes and Ladders</h1>
+    <div class="sub">
+      Pre-flatten the boustrophedon board into a 1D array. BFS on square numbers 1..n². Each state has up to 6 edges (one per die roll). Snake/ladder redirect baked into neighbor lookup.
+    </div>
+  </div>
+  <div class="legend">
+    <span class="chip"><span class="swatch sw-start"></span>start</span>
+    <span class="chip"><span class="swatch sw-target"></span>target</span>
+    <span class="chip"><span class="swatch sw-current"></span>current</span>
+    <span class="chip"><span class="swatch sw-queued"></span>queued</span>
+    <span class="chip"><span class="swatch sw-visited"></span>visited</span>
+    <span class="chip"><span class="swatch sw-ladder"></span>ladder/snake</span>
+    <span class="chip"><span class="swatch sw-landing"></span>landing</span>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="panel code-panel col-code">
+    <h2>Algorithm</h2>
+    <pre class="code"><span class="line" id="l-sig"><span class="k">public int</span> <span class="f">snakesAndLadders</span>(<span class="k">int</span>[][] board) {</span>
+<span class="line" id="l-n">    <span class="k">int</span> n = board.length;</span>
+<span class="line" id="l-flat">    <span class="k">int</span>[] flat = <span class="k">new int</span>[n*n + <span class="n">1</span>];</span>
+<span class="line" id="l-flattenloop">    <span class="c">// Phase 1 — boustrophedon flatten bottom→top, alternating direction</span></span>
+<span class="line" id="l-flattenbody">    <span class="k">int</span> label = <span class="n">1</span>; <span class="k">boolean</span> ltr = <span class="k">true</span>;</span>
+<span class="line" id="l-flattenrow">    <span class="k">for</span> (<span class="k">int</span> row = n-<span class="n">1</span>; row &gt;= <span class="n">0</span>; row--) {</span>
+<span class="line" id="l-flattencol">        <span class="k">for</span> (<span class="k">int</span> col = ltr ? <span class="n">0</span> : n-<span class="n">1</span>; ltr ? col&lt;n : col&gt;=<span class="n">0</span>; col += ltr?<span class="n">1</span>:-<span class="n">1</span>)</span>
+<span class="line" id="l-flattenset">            flat[label++] = board[row][col];</span>
+<span class="line" id="l-flattenflip">        ltr = !ltr;</span>
+<span class="line">    }</span>
+<span class="line"></span>
+<span class="line" id="l-vis">    <span class="k">boolean</span>[] visited = <span class="k">new boolean</span>[n*n + <span class="n">1</span>];</span>
+<span class="line" id="l-seed">    Queue&lt;Integer&gt; q = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" id="l-offer">    q.<span class="f">offer</span>(<span class="n">1</span>); visited[<span class="n">1</span>] = <span class="k">true</span>;</span>
+<span class="line" id="l-moves">    <span class="k">int</span> moves = <span class="n">0</span>;</span>
+<span class="line"></span>
+<span class="line" id="l-while">    <span class="k">while</span> (!q.isEmpty()) {</span>
+<span class="line" id="l-size">        <span class="k">int</span> size = q.<span class="f">size</span>();</span>
+<span class="line" id="l-for">        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; size; i++) {</span>
+<span class="line" id="l-poll">            <span class="k">int</span> cur = q.<span class="f">poll</span>();</span>
+<span class="line" id="l-diceloop">            <span class="k">for</span> (<span class="k">int</span> dice = <span class="n">1</span>; dice &lt;= <span class="n">6</span>; dice++) {</span>
+<span class="line" id="l-next">                <span class="k">int</span> next = cur + dice;</span>
+<span class="line" id="l-oob">                <span class="k">if</span> (next &gt; n*n) <span class="k">break</span>;</span>
+<span class="line" id="l-redirect">                <span class="k">if</span> (flat[next] != -<span class="n">1</span>) next = flat[next];  <span class="c">// FORCED</span></span>
+<span class="line" id="l-hit">                <span class="k">if</span> (next == n*n) <span class="k">return</span> moves + <span class="n">1</span>;</span>
+<span class="line" id="l-skip">                <span class="k">if</span> (visited[next]) <span class="k">continue</span>;</span>
+<span class="line" id="l-enqueue">                visited[next] = <span class="k">true</span>; q.<span class="f">offer</span>(next);</span>
+<span class="line">            }</span>
+<span class="line">        }</span>
+<span class="line" id="l-incr">        moves++;</span>
+<span class="line">    }</span>
+<span class="line" id="l-noresult">    <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line">}</span></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Board + Flat + Rolls</h2>
+    <div class="board-area">
+      <div class="strip-label"><span class="lbl">zigzag board (n=3) · click progression to trace</span></div>
+      <svg class="board-svg" viewBox="0 0 360 220" preserveAspectRatio="xMidYMid meet" data-role="board"></svg>
+
+      <div class="strip-label"><span class="lbl">flat[1..n²] — index = square number</span></div>
+      <div class="flat-strip" data-role="flat"></div>
+
+      <div class="strip-label"><span class="lbl">dice rolls from current square</span></div>
+      <div class="dice-row" data-role="dice"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>State</h2>
+    <div class="state-items">
+      <div class="state-item">
+        <div class="label">Moves (BFS level)</div>
+        <div class="value answer"><span class="big" data-role="moves">0</span></div>
+        <div class="hint" data-role="moves-hint">—</div>
+      </div>
+      <div class="state-item">
+        <div class="label">Queue (square #) · <span data-role="qcount">0</span></div>
+        <div class="queue-list" data-role="queue"></div>
+      </div>
+      <div class="state-item">
+        <div class="label">Target</div>
+        <div class="value"><span data-role="target">—</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <div class="log" data-role="log">Click <b>Play</b> or <b>Next</b> to begin.</div>
+  <div class="controls">
+    <button data-act="reset">↺ Reset</button>
+    <button data-act="prev">◀ Prev</button>
+    <button data-act="play" class="primary">▶ Play</button>
+    <button data-act="next">Next ▶</button>
+    <span class="speed">Speed <select data-act="speed">
+      <option value="1600">Slow</option>
+      <option value="900" selected>Normal</option>
+      <option value="450">Fast</option>
+    </select></span>
+    <span class="step-count" data-role="counter">step 0 / —</span>
+  </div>
+</footer>
+
+</div>
+
+<script>
+'use strict';
+
+// =============================================================
+// LC 909 — handcrafted 3×3 example
+// board:   [-1 -1 -1]   (row 0, top: squares 7 8 9, R→L → 9 8 7)
+//          [-1 -1 -1]   (row 1: squares 4 5 6, R→L → 6 5 4)
+//          [-1  7 -1]   (row 2, bottom: squares 1 2 3, L→R → 1 2 3; square 2 → ladder to 7)
+// Expected: 2 moves (1 → 2 → ladder → 7 → 9 via dice 2)
+// =============================================================
+const BOARD = [
+  [-1, -1, -1],
+  [-1, -1, -1],
+  [-1,  7, -1],
+];
+const N = BOARD.length;
+const TARGET = N * N;
+
+// Phase 1 — flatten
+const flat = new Array(TARGET + 1).fill(0);
+{
+  let label = 1;
+  let ltr = true;
+  for (let row = N - 1; row >= 0; row--) {
+    if (ltr) {
+      for (let col = 0; col < N; col++) {
+        flat[label++] = BOARD[row][col];
+      }
+    } else {
+      for (let col = N - 1; col >= 0; col--) {
+        flat[label++] = BOARD[row][col];
+      }
+    }
+    ltr = !ltr;
+  }
+}
+
+// Precompute square → (row, col) for rendering the board
+const squareToCell = {};
+{
+  let label = 1;
+  let ltr = true;
+  for (let row = N - 1; row >= 0; row--) {
+    if (ltr) {
+      for (let col = 0; col < N; col++) {
+        squareToCell[label++] = [row, col];
+      }
+    } else {
+      for (let col = N - 1; col >= 0; col--) {
+        squareToCell[label++] = [row, col];
+      }
+    }
+    ltr = !ltr;
+  }
+}
+
+const visited = new Array(TARGET + 1).fill(false);
+const queue = [];
+let moves = 0;
+let answer = null;
+
+const frames = [];
+
+function snapshot(opts) {
+  frames.push({
+    log: opts.log,
+    codeLine: opts.codeLine || null,
+    queue: queue.slice(),
+    visited: visited.slice(),
+    moves: moves,
+    answer: answer,
+    current: opts.current,  // square number
+    dice: opts.dice,        // { dice, next, landing, status }
+    highlightLanding: opts.highlightLanding,
+    movesHint: opts.movesHint || '—',
+  });
+}
+
+snapshot({
+  log: `Pre-flatten the board. BFS on square numbers 1..${TARGET} (1D state graph). Up to 6 dice edges per state. Snake/ladder = forced redirect.`,
+  codeLine: 'l-sig',
+  movesHint: 'ready',
+});
+
+snapshot({
+  log: `Phase 1 complete. <code>flat[]</code> indexed by square number. Square 2 → ladder to 7 (shown in orange).`,
+  codeLine: 'l-flattenflip',
+  movesHint: 'flatten done',
+});
+
+queue.push(1);
+visited[1] = true;
+snapshot({
+  log: `Seed queue = [1]. visited[1] = true.`,
+  codeLine: 'l-offer',
+  current: 1,
+  movesHint: 'seeded',
+});
+
+outer: while (queue.length > 0) {
+  const size = queue.length;
+  snapshot({
+    log: `New BFS level. <code>size = ${size}</code>. <code>moves = ${moves}</code>.`,
+    codeLine: 'l-size',
+    current: queue[0],
+    movesHint: `level size ${size}`,
+  });
+
+  for (let i = 0; i < size; i++) {
+    const cur = queue[0];
+    queue.shift();
+
+    snapshot({
+      log: `Poll square <code>${cur}</code>. Roll dice 1-6.`,
+      codeLine: 'l-poll',
+      current: cur,
+      movesHint: `polled ${cur}`,
+    });
+
+    for (let dice = 1; dice <= 6; dice++) {
+      const nextRaw = cur + dice;
+      if (nextRaw > TARGET) {
+        snapshot({
+          log: `Dice ${dice} → square <code>${nextRaw}</code> &gt; ${TARGET} (off-board) → <span class="nl">break</span>.`,
+          codeLine: 'l-oob',
+          current: cur,
+          dice: { dice, next: nextRaw, landing: nextRaw, status: 'oob' },
+          movesHint: 'off-board',
+        });
+        break;
+      }
+      let landing = nextRaw;
+      let redirected = false;
+      if (flat[nextRaw] !== -1) {
+        landing = flat[nextRaw];
+        redirected = true;
+        snapshot({
+          log: `Dice ${dice} → square <code>${nextRaw}</code>: <span class="hl">ladder/snake</span> → redirect to <b>${landing}</b>.`,
+          codeLine: 'l-redirect',
+          current: cur,
+          dice: { dice, next: nextRaw, landing, status: 'ladder' },
+          highlightLanding: landing,
+          movesHint: `redirect ${nextRaw}→${landing}`,
+        });
+      }
+
+      if (landing === TARGET) {
+        answer = moves + 1;
+        snapshot({
+          log: `Landing = <span class="gh">${TARGET} (TARGET)</span> → return <b>moves + 1 = ${answer}</b>.`,
+          codeLine: 'l-hit',
+          current: cur,
+          dice: { dice, next: nextRaw, landing, status: 'target' },
+          highlightLanding: landing,
+          movesHint: `answer ${answer}`,
+        });
+        break outer;
+      }
+
+      if (visited[landing]) {
+        snapshot({
+          log: `Dice ${dice} → landing <code>${landing}</code>: already visited, <span class="ps">skip</span>.`,
+          codeLine: 'l-skip',
+          current: cur,
+          dice: { dice, next: nextRaw, landing, status: 'visited' },
+          highlightLanding: landing,
+          movesHint: 'skip',
+        });
+        continue;
+      }
+
+      visited[landing] = true;
+      queue.push(landing);
+      snapshot({
+        log: `Dice ${dice} → landing <code>${landing}</code>${redirected ? ' (after redirect)' : ''}: open → enqueue + visit.`,
+        codeLine: 'l-enqueue',
+        current: cur,
+        dice: { dice, next: nextRaw, landing, status: 'queued' },
+        highlightLanding: landing,
+        movesHint: `enqueued ${landing}`,
+      });
+    }
+  }
+
+  moves++;
+  snapshot({
+    log: `Level complete. <code>moves++ = ${moves}</code>.`,
+    codeLine: 'l-incr',
+    movesHint: `moves now ${moves}`,
+  });
+}
+
+if (answer === null) {
+  answer = -1;
+  snapshot({
+    log: `Queue drained → return <span class="nl">-1</span>.`,
+    codeLine: 'l-noresult',
+    movesHint: 'unreachable',
+  });
+}
+
+// =============================================================
+// Rendering
+// =============================================================
+const CELL = 110;
+const GAP = 4;
+const boardSvg = document.querySelector('[data-role="board"]');
+const flatEl = document.querySelector('[data-role="flat"]');
+const diceEl = document.querySelector('[data-role="dice"]');
+const codeLines = document.querySelectorAll('pre.code .line[id]');
+const logEl = document.querySelector('[data-role="log"]');
+const movesEl = document.querySelector('[data-role="moves"]');
+const movesHintEl = document.querySelector('[data-role="moves-hint"]');
+const queueEl = document.querySelector('[data-role="queue"]');
+const qcountEl = document.querySelector('[data-role="qcount"]');
+const counterEl = document.querySelector('[data-role="counter"]');
+const targetEl = document.querySelector('[data-role="target"]');
+targetEl.textContent = TARGET;
+
+function renderBoard(f) {
+  boardSvg.innerHTML = '';
+  const cellSize = 60;
+  const pad = 10;
+  const qset = new Set(f.queue);
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const label = Object.keys(squareToCell).find(k => {
+        const [rr, cc] = squareToCell[k];
+        return rr === r && cc === c;
+      });
+      const num = parseInt(label, 10);
+      const x = pad + c * cellSize;
+      const y = pad + r * cellSize;
+
+      let cls = 'cell';
+      if (num === 1) {
+        cls += ' start';
+      } else if (num === TARGET) {
+        cls += ' target';
+      } else if (f.visited && f.visited[num]) {
+        cls += ' visited';
+      } else if (qset.has(num)) {
+        cls += ' queued';
+      }
+      if (flat[num] !== -1) {
+        cls = 'cell ladder';
+      }
+      if (f.current === num) {
+        cls += ' current';
+      }
+      if (f.highlightLanding === num) {
+        cls += ' landing';
+      }
+
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('class', cls);
+      rect.setAttribute('x', x);
+      rect.setAttribute('y', y);
+      rect.setAttribute('width', cellSize - 2);
+      rect.setAttribute('height', cellSize - 2);
+      rect.setAttribute('rx', 3);
+      boardSvg.appendChild(rect);
+
+      const label2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label2.setAttribute('class', 'cell-num');
+      label2.setAttribute('x', x + (cellSize - 2) / 2);
+      label2.setAttribute('y', y + (cellSize - 2) / 2 - 3);
+      label2.textContent = num;
+      boardSvg.appendChild(label2);
+
+      if (flat[num] !== -1) {
+        const redir = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        redir.setAttribute('class', 'cell-redirect');
+        redir.setAttribute('x', x + (cellSize - 2) / 2);
+        redir.setAttribute('y', y + (cellSize - 2) / 2 + 6);
+        redir.textContent = `→ ${flat[num]}`;
+        boardSvg.appendChild(redir);
+      }
+    }
+  }
+}
+
+function renderFlat(f) {
+  flatEl.innerHTML = '';
+  const qset = new Set(f.queue);
+  for (let i = 1; i <= TARGET; i++) {
+    const d = document.createElement('div');
+    let cls = 'flat-cell';
+    if (i === 1) {
+      cls += ' start';
+    } else if (i === TARGET) {
+      cls += ' target';
+    } else if (f.visited && f.visited[i]) {
+      cls += ' visited';
+    } else if (qset.has(i)) {
+      cls += ' queued';
+    }
+    if (flat[i] !== -1) {
+      cls += ' ladder';
+    }
+    if (f.current === i) {
+      cls += ' current';
+    }
+    if (f.highlightLanding === i) {
+      cls += ' landing';
+    }
+    d.className = cls;
+    const idx = document.createElement('div');
+    idx.className = 'idx';
+    idx.textContent = i;
+    const val = document.createElement('div');
+    val.className = 'val';
+    val.textContent = flat[i] === -1 ? '·' : flat[i];
+    d.appendChild(idx);
+    d.appendChild(val);
+    flatEl.appendChild(d);
+  }
+}
+
+function renderDice(f) {
+  diceEl.innerHTML = '';
+  if (!f.current) {
+    return;
+  }
+  for (let dice = 1; dice <= 6; dice++) {
+    const nextRaw = f.current + dice;
+    const d = document.createElement('div');
+    let cls = 'die';
+    let destText;
+    if (nextRaw > TARGET) {
+      cls += ' oob';
+      destText = 'OOB';
+    } else if (flat[nextRaw] !== -1) {
+      cls += ' ladder';
+      destText = `${nextRaw}→${flat[nextRaw]}`;
+    } else {
+      destText = nextRaw;
+    }
+    if (f.dice && f.dice.dice === dice) {
+      cls += ' active ' + (f.dice.status || '');
+    }
+    d.className = cls;
+    const dLbl = document.createElement('div');
+    dLbl.className = 'd';
+    dLbl.textContent = `+${dice}`;
+    const arr = document.createElement('div');
+    arr.className = 'arrow';
+    arr.textContent = '↓';
+    const dest = document.createElement('div');
+    dest.className = 'dest';
+    dest.textContent = destText;
+    d.appendChild(dLbl);
+    d.appendChild(arr);
+    d.appendChild(dest);
+    diceEl.appendChild(d);
+  }
+}
+
+let frameIdx = 0;
+let playing = false;
+let playTimer = null;
+let speed = 900;
+
+function updateUI() {
+  const f = frames[frameIdx];
+  logEl.innerHTML = f.log;
+
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (f.codeLine) {
+    const el = document.getElementById(f.codeLine);
+    if (el) {
+      el.classList.add('active');
+    }
+  }
+
+  movesEl.textContent = f.moves;
+  movesHintEl.textContent = f.movesHint;
+
+  queueEl.innerHTML = '';
+  qcountEl.textContent = f.queue.length;
+  if (f.queue.length === 0) {
+    const e = document.createElement('div');
+    e.className = 'queue-empty';
+    e.textContent = '(empty)';
+    queueEl.appendChild(e);
+  } else {
+    f.queue.forEach((v, i) => {
+      const d = document.createElement('div');
+      d.className = 'queue-entry' + (i === 0 ? ' head' : '');
+      d.textContent = v;
+      queueEl.appendChild(d);
+    });
+  }
+
+  counterEl.textContent = `step ${frameIdx} / ${frames.length - 1}`;
+  renderBoard(f);
+  renderFlat(f);
+  renderDice(f);
+}
+
+function next() {
+  if (frameIdx < frames.length - 1) {
+    frameIdx++;
+    updateUI();
+  } else {
+    stopPlay();
+  }
+}
+function prev() {
+  if (frameIdx > 0) {
+    frameIdx--;
+    updateUI();
+  }
+}
+function reset() {
+  stopPlay();
+  frameIdx = 0;
+  updateUI();
+}
+function startPlay() {
+  if (playing) {
+    return;
+  }
+  playing = true;
+  document.querySelector('[data-act="play"]').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (frameIdx >= frames.length - 1) {
+      stopPlay();
+      return;
+    }
+    next();
+  }, speed);
+}
+function stopPlay() {
+  playing = false;
+  document.querySelector('[data-act="play"]').textContent = '▶ Play';
+  if (playTimer) {
+    clearInterval(playTimer);
+  }
+  playTimer = null;
+}
+function togglePlay() {
+  if (playing) {
+    stopPlay();
+  } else {
+    startPlay();
+  }
+}
+
+document.querySelector('[data-act="reset"]').addEventListener('click', reset);
+document.querySelector('[data-act="prev"]').addEventListener('click', prev);
+document.querySelector('[data-act="next"]').addEventListener('click', next);
+document.querySelector('[data-act="play"]').addEventListener('click', togglePlay);
+document.querySelector('[data-act="speed"]').addEventListener('change', (e) => {
+  speed = parseInt(e.target.value, 10);
+  if (playing) {
+    stopPlay();
+    startPlay();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') {
+    next();
+  } else if (e.key === 'ArrowLeft' || e.key === 'p') {
+    prev();
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    togglePlay();
+  } else if (e.key === 'r') {
+    reset();
+  }
+});
+
+updateUI();
+</script>
+</body>
+</html>
