@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 1293 · Shortest Path in a Grid with Obstacles Elimination · BFS on 3D state</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --pink: #ff7b72;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-empty { background: var(--bg-elev); border-color: var(--border); }
+  .legend .sw-wall { background: #3a2a2a; border-color: var(--red); }
+  .legend .sw-start { background: var(--purple); border-color: var(--purple); }
+  .legend .sw-target { background: var(--green); border-color: var(--green); }
+  .legend .sw-current { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-queued { background: rgba(88,166,255,0.3); border-color: var(--accent); }
+  .legend .sw-visited { background: var(--fg-muted); border-color: var(--fg-muted); }
+  .legend .sw-broken { background: var(--pink); border-color: var(--pink); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(340px, 1.0fr) minmax(360px, 1.1fr) minmax(300px, 1.0fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.6rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .stage-area {
+    flex: 1; min-height: 0; overflow: auto;
+    display: flex; flex-direction: column; gap: 0.5rem;
+    padding: 0.2rem 0.1rem;
+    align-items: center;
+  }
+
+  .grid-wrap {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.6rem;
+    display: inline-block;
+  }
+  .grid-title {
+    margin: 0 0 0.4rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+    text-align: center;
+  }
+  table.grid { border-collapse: collapse; }
+  table.grid td {
+    width: 46px; height: 46px; position: relative;
+    border: 1.5px solid var(--border);
+    text-align: center; vertical-align: middle;
+    background: var(--bg-elev);
+    font-family: "SF Mono", monospace;
+    font-size: 0.72rem; color: var(--fg);
+    transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+  }
+  table.grid td.wall { background: #3a2a2a; }
+  table.grid td.start-cell { border-color: var(--purple); box-shadow: inset 0 0 0 1.5px var(--purple); }
+  table.grid td.target-cell { border-color: var(--green); box-shadow: inset 0 0 0 1.5px var(--green); }
+  table.grid td.current { background: rgba(210,153,34,0.3); border-color: var(--yellow); box-shadow: 0 0 0 2px var(--yellow); z-index: 2; }
+  table.grid td.queued { background: rgba(88,166,255,0.22); border-color: var(--accent); }
+  table.grid td.visited { background: rgba(139,148,158,0.18); }
+  table.grid td.broken { background: rgba(255,123,114,0.35); border-color: var(--pink); }
+  table.grid td.candidate { outline: 2.5px dashed var(--cyan); outline-offset: -3px; }
+  table.grid td.returned { background: rgba(63,185,80,0.4); border-color: var(--green); box-shadow: 0 0 0 2px var(--green); z-index: 2; }
+
+  table.grid td .coord {
+    position: absolute; top: 1px; left: 3px;
+    font-size: 0.55rem; color: var(--fg-muted);
+  }
+  table.grid td .cellval {
+    font-size: 0.95rem; font-weight: 700; color: var(--fg-dim);
+  }
+  table.grid td.wall .cellval { color: var(--red); }
+  table.grid td .kchips {
+    position: absolute; bottom: 1px; right: 2px;
+    display: flex; gap: 2px; flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+    max-width: 42px;
+  }
+  table.grid td .kchip {
+    font-size: 0.5rem; font-weight: 700;
+    background: var(--bg); color: var(--cyan);
+    border: 1px solid var(--cyan);
+    border-radius: 2px; padding: 0 2px;
+    line-height: 1.2;
+  }
+  table.grid td .kchip.kcurrent {
+    background: var(--yellow); color: var(--bg); border-color: var(--yellow);
+  }
+
+  .cursor-pane {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.55rem;
+    width: 100%;
+  }
+  .cursor-pane h3 {
+    margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+  .cursor-row { display: flex; align-items: center; gap: 0.4rem; font-family: "SF Mono", monospace; font-size: 0.7rem; margin-bottom: 0.3rem; flex-wrap: wrap; }
+  .cursor-row .lbl { color: var(--fg-muted); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.4px; min-width: 76px; }
+  .cursor-row .pill {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 3px; padding: 1px 6px; color: var(--fg);
+  }
+  .cursor-row .pill.current { border-color: var(--yellow); color: var(--yellow); }
+  .cursor-row .pill.enqueue { border-color: var(--accent); color: var(--accent); }
+  .cursor-row .pill.oob { border-color: var(--red); color: var(--red); opacity: 0.7; text-decoration: line-through; }
+  .cursor-row .pill.blocked { border-color: var(--pink); color: var(--pink); }
+  .cursor-row .pill.visited { border-color: var(--fg-muted); color: var(--fg-muted); text-decoration: line-through; }
+  .cursor-row .pill.win { border-color: var(--green); color: var(--green); font-weight: 700; }
+
+  .state-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .state-row {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.42rem 0.55rem;
+  }
+  .state-row h3 {
+    margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+
+  .steps-counter {
+    display: flex; align-items: baseline; gap: 0.5rem;
+    font-family: "SF Mono", monospace;
+  }
+  .steps-counter .big {
+    font-size: 2.2rem; color: var(--green); font-weight: 700;
+  }
+  .steps-counter .tag { color: var(--fg-dim); font-size: 0.7rem; }
+
+  .queue {
+    display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: center;
+    min-height: 2rem;
+  }
+  .q-item {
+    background: var(--bg-elev); border: 1.5px solid var(--accent);
+    color: var(--accent); border-radius: 4px; padding: 0.18rem 0.45rem;
+    font-family: "SF Mono", monospace; font-size: 0.68rem; font-weight: 700;
+    text-align: center;
+  }
+  .q-item.front { background: rgba(210,153,34,0.15); border-color: var(--yellow); color: var(--yellow); }
+  .q-arrow { color: var(--fg-muted); font-family: "SF Mono", monospace; font-size: 0.7rem; }
+  .q-empty { color: var(--fg-muted); font-style: italic; font-size: 0.7rem; }
+
+  .set-row {
+    display: flex; gap: 0.25rem; flex-wrap: wrap; font-family: "SF Mono", monospace;
+    font-size: 0.6rem; align-items: center;
+    max-height: 100px; overflow-y: auto;
+  }
+  .set-item {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 3px; padding: 0 5px; color: var(--fg-dim);
+  }
+  .set-item.fresh { border-color: var(--cyan); color: var(--cyan); font-weight: 700; }
+
+  .step-log {
+    font-family: "SF Mono", monospace; font-size: 0.68rem;
+    color: var(--fg-dim); line-height: 1.5;
+  }
+  .step-log .step-title { color: var(--accent-2); font-weight: 700; margin-bottom: 0.25rem; }
+  .step-log code { background: var(--bg-elev); padding: 0 4px; border-radius: 2px; color: var(--orange); }
+
+  footer.controls {
+    display: flex; justify-content: center; align-items: center; gap: 0.5rem;
+    padding: 0.35rem 0;
+  }
+  footer.controls button {
+    background: var(--bg-elev); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 0.35rem 0.85rem; font-size: 0.75rem; cursor: pointer;
+    font-family: inherit; transition: background 0.15s, border-color 0.15s;
+  }
+  footer.controls button:hover { background: var(--border-soft); border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls button.play { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+  footer.controls .step-indicator { color: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 0.72rem; margin: 0 0.4rem; }
+  footer.controls .shortcuts { color: var(--fg-muted); font-size: 0.62rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>LC 1293 · Shortest Path in a Grid with Obstacles Elimination</h1>
+      <div class="sub">
+        BFS on augmented 3D state <code>(r, c, k_left)</code>.
+        <code>grid = [[0,0,0],[1,1,0],[0,0,0],[0,1,1],[0,0,0]]</code> <code>k = 1</code>
+        → min steps = <b style="color: var(--green)">6</b>
+      </div>
+    </div>
+    <div class="legend">
+      <span class="chip"><span class="swatch sw-empty"></span>empty (0)</span>
+      <span class="chip"><span class="swatch sw-wall"></span>wall (1)</span>
+      <span class="chip"><span class="swatch sw-start"></span>start</span>
+      <span class="chip"><span class="swatch sw-target"></span>target</span>
+      <span class="chip"><span class="swatch sw-current"></span>polled</span>
+      <span class="chip"><span class="swatch sw-queued"></span>in queue</span>
+      <span class="chip"><span class="swatch sw-broken"></span>wall broken (k spent)</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="panel code-panel col-code">
+      <h2>Java</h2>
+      <pre class="code" id="code">
+<span class="line" data-line="1"><span class="k">public int</span> <span class="f">shortestPath</span>(<span class="k">int</span>[][] grid, <span class="k">int</span> k) {</span>
+<span class="line" data-line="2">    <span class="k">int</span> m = grid.length;</span>
+<span class="line" data-line="3">    <span class="k">int</span> n = grid[<span class="n">0</span>].length;</span>
+<span class="line" data-line="4"></span>
+<span class="line" data-line="5">    <span class="c">// trivial: allowance ≥ shortest possible path → staircase.</span></span>
+<span class="line" data-line="6">    <span class="k">if</span> (k &gt;= m + n - <span class="n">2</span>) {</span>
+<span class="line" data-line="7">        <span class="k">return</span> m + n - <span class="n">2</span>;</span>
+<span class="line" data-line="8">    }</span>
+<span class="line" data-line="9"></span>
+<span class="line" data-line="10">    <span class="k">int</span>[][] dirs = {{-<span class="n">1</span>,<span class="n">0</span>},{<span class="n">1</span>,<span class="n">0</span>},{<span class="n">0</span>,-<span class="n">1</span>},{<span class="n">0</span>,<span class="n">1</span>}};</span>
+<span class="line" data-line="11">    Queue&lt;<span class="k">int</span>[]&gt; queue = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" data-line="12">    Set&lt;String&gt; visited = <span class="k">new</span> HashSet&lt;&gt;();</span>
+<span class="line" data-line="13"></span>
+<span class="line" data-line="14">    queue.offer(<span class="k">new</span> <span class="k">int</span>[]{<span class="n">0</span>, <span class="n">0</span>, k});</span>
+<span class="line" data-line="15">    visited.add(<span class="s">"0,0,"</span> + k);</span>
+<span class="line" data-line="16">    <span class="k">int</span> steps = <span class="n">0</span>;</span>
+<span class="line" data-line="17"></span>
+<span class="line" data-line="18">    <span class="k">while</span> (!queue.isEmpty()) {</span>
+<span class="line" data-line="19">        <span class="k">int</span> size = queue.size();</span>
+<span class="line" data-line="20">        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; size; i++) {</span>
+<span class="line" data-line="21">            <span class="k">int</span>[] cur = queue.poll();</span>
+<span class="line" data-line="22">            <span class="k">int</span> r = cur[<span class="n">0</span>], c = cur[<span class="n">1</span>], kLeft = cur[<span class="n">2</span>];</span>
+<span class="line" data-line="23">            <span class="k">if</span> (r == m - <span class="n">1</span> &amp;&amp; c == n - <span class="n">1</span>) {</span>
+<span class="line" data-line="24">                <span class="k">return</span> steps;</span>
+<span class="line" data-line="25">            }</span>
+<span class="line" data-line="26">            <span class="k">for</span> (<span class="k">int</span>[] d : dirs) {</span>
+<span class="line" data-line="27">                <span class="k">int</span> nr = r + d[<span class="n">0</span>], nc = c + d[<span class="n">1</span>];</span>
+<span class="line" data-line="28">                <span class="k">if</span> (nr &gt;= <span class="n">0</span> &amp;&amp; nr &lt; m &amp;&amp; nc &gt;= <span class="n">0</span> &amp;&amp; nc &lt; n) {</span>
+<span class="line" data-line="29">                    <span class="k">int</span> newK = kLeft - grid[nr][nc];</span>
+<span class="line" data-line="30">                    <span class="k">if</span> (newK &gt;= <span class="n">0</span>) {</span>
+<span class="line" data-line="31">                        String key = nr + <span class="s">","</span> + nc + <span class="s">","</span> + newK;</span>
+<span class="line" data-line="32">                        <span class="k">if</span> (!visited.contains(key)) {</span>
+<span class="line" data-line="33">                            visited.add(key);</span>
+<span class="line" data-line="34">                            queue.offer(<span class="k">new</span> <span class="k">int</span>[]{nr, nc, newK});</span>
+<span class="line" data-line="35">                        }</span>
+<span class="line" data-line="36">                    }</span>
+<span class="line" data-line="37">                }</span>
+<span class="line" data-line="38">            }</span>
+<span class="line" data-line="39">        }</span>
+<span class="line" data-line="40">        steps++;</span>
+<span class="line" data-line="41">    }</span>
+<span class="line" data-line="42">    <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line" data-line="43">}</span>
+      </pre>
+    </section>
+
+    <section class="panel">
+      <h2>Grid &amp; Expansion</h2>
+      <div class="stage-area">
+        <div class="grid-wrap">
+          <div class="grid-title">Grid (k-chips under cells = k_left values visited)</div>
+          <table class="grid" id="grid"></table>
+        </div>
+        <div class="cursor-pane">
+          <h3>Expansion cursor</h3>
+          <div class="cursor-row">
+            <span class="lbl">Polled</span>
+            <span class="pill" id="cur-cell">—</span>
+          </div>
+          <div class="cursor-row">
+            <span class="lbl">Neighbors</span>
+            <span id="cur-cands" style="display:flex;gap:0.25rem;flex-wrap:wrap;"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>BFS State</h2>
+      <div class="state-area">
+        <div class="state-row">
+          <h3>Steps so far (answer if we win now)</h3>
+          <div class="steps-counter">
+            <span class="big" id="steps">—</span>
+            <span class="tag">BFS depth = minimum path length</span>
+          </div>
+        </div>
+        <div class="state-row">
+          <h3>Queue (FIFO · front → back)</h3>
+          <div class="queue" id="queue"></div>
+        </div>
+        <div class="state-row">
+          <h3>Visited states <span style="color: var(--fg-muted); font-size: 0.6rem; font-weight: 400;"><span id="visited-count">0</span> · keyed on (r, c, k_left)</span></h3>
+          <div class="set-row" id="visited"></div>
+        </div>
+        <div class="state-row">
+          <h3>Narration</h3>
+          <div class="step-log" id="log">—</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="controls">
+    <button id="reset">⟲ Reset</button>
+    <button id="prev">◀ Prev</button>
+    <button id="play" class="play">▶ Play</button>
+    <button id="next">Next ▶</button>
+    <span class="step-indicator" id="step-indicator">step 0 / 0</span>
+    <span class="shortcuts">←/→ · space play · r reset</span>
+  </footer>
+</div>
+
+<script>
+// ───────────── Problem setup ─────────────
+const grid = [
+  [0, 0, 0],
+  [1, 1, 0],
+  [0, 0, 0],
+  [0, 1, 1],
+  [0, 0, 0],
+];
+const K = 1;
+const M = grid.length;
+const N = grid[0].length;
+const DIRS = [[-1,0], [1,0], [0,-1], [0,1]];
+const DIR_NAMES = ['up', 'down', 'left', 'right'];
+
+// ───────────── Run BFS & emit granular steps ─────────────
+const steps = [];
+function snapshot(cfg) {
+  steps.push(Object.assign({
+    line: null,
+    title: '',
+    narration: '',
+    stepCount: 0,
+    queue: [],
+    queueFront: -1,
+    visited: [],             // array of "r,c,k" strings
+    freshKey: null,
+    current: null,           // [r,c,k] of polled node
+    brokenCells: [],         // [r,c] of walls that have been broken somewhere in BFS
+    candidateCells: [],      // [r,c] of highlighted neighbor candidates in current expansion
+    cursorCell: '—',
+    cursorCandidates: [],    // {label, status: current|enqueue|oob|blocked|visited|win}
+    returned: null,          // [r,c] when we win
+  }, cfg));
+}
+
+// Stage 1: initial
+snapshot({
+  line: 1,
+  title: 'Problem setup',
+  narration: '5×3 grid. Start top-left, target bottom-right (4,2). k = 1 obstacle elimination allowed. Goal: minimum 4-direction steps.',
+});
+
+// Stage 2: trivial check
+snapshot({
+  line: 6,
+  title: 'Trivial check: k ≥ m + n − 2?',
+  narration: `m + n − 2 = 5 + 3 − 2 = 6. k = 1, which is NOT ≥ 6, so we proceed to BFS.`,
+});
+
+// Stage 3: seed
+const visited = new Set();
+const queue = [];
+queue.push([0, 0, K]);
+visited.add(`0,0,${K}`);
+
+snapshot({
+  line: 14,
+  title: 'Seed queue with (0, 0, k)',
+  narration: 'Start cell with full elimination budget intact. Mark the 3-tuple visited.',
+  stepCount: 0,
+  queue: [[0,0,K]],
+  visited: [...visited],
+  freshKey: `0,0,${K}`,
+});
+
+// Run BFS granularly
+let stepCount = 0;
+const brokenCells = new Set();
+
+outer:
+while (queue.length > 0) {
+  const size = queue.length;
+
+  snapshot({
+    line: 19,
+    title: `Level ${stepCount + 1} begins (size = ${size})`,
+    narration: `Process ${size} node${size===1?'':'s'} at BFS depth ${stepCount}. Any new discoveries go to depth ${stepCount+1}.`,
+    stepCount,
+    queue: queue.map(x=>x.slice()),
+    queueFront: 0,
+    visited: [...visited],
+    brokenCells: [...brokenCells].map(s=>s.split(',').map(Number)),
+  });
+
+  for (let i = 0; i < size; i++) {
+    const cur = queue.shift();
+    const [r, c, kLeft] = cur;
+
+    snapshot({
+      line: 21,
+      title: `Poll (${r}, ${c}, k=${kLeft})`,
+      narration: `Dequeue front. Grid value here is ${grid[r][c]} (${grid[r][c]===1?'was a wall, broken on entry':'empty'}).`,
+      stepCount,
+      queue: queue.map(x=>x.slice()),
+      visited: [...visited],
+      current: [r, c, kLeft],
+      cursorCell: `(${r},${c}, k=${kLeft})`,
+      brokenCells: [...brokenCells].map(s=>s.split(',').map(Number)),
+    });
+
+    // Win check
+    if (r === M - 1 && c === N - 1) {
+      snapshot({
+        line: 23,
+        title: `Target reached at step ${stepCount} ✓`,
+        narration: `Return steps = ${stepCount}. BFS win-on-poll guarantees this is the minimum.`,
+        stepCount,
+        queue: queue.map(x=>x.slice()),
+        visited: [...visited],
+        current: [r, c, kLeft],
+        cursorCell: `(${r},${c}, k=${kLeft})`,
+        cursorCandidates: [{label: 'target hit', status: 'win'}],
+        returned: [r, c],
+        brokenCells: [...brokenCells].map(s=>s.split(',').map(Number)),
+      });
+      break outer;
+    }
+
+    // Expand
+    const cands = [];
+    const candCells = [];
+    for (let di = 0; di < DIRS.length; di++) {
+      const [dr, dc] = DIRS[di];
+      const nr = r + dr, nc = c + dc;
+      const name = DIR_NAMES[di];
+      let status, label;
+      if (nr < 0 || nr >= M || nc < 0 || nc >= N) {
+        status = 'oob';
+        label = `${name}: oob`;
+      } else {
+        candCells.push([nr, nc]);
+        const cellVal = grid[nr][nc];
+        const newK = kLeft - cellVal;
+        if (newK < 0) {
+          status = 'blocked';
+          label = `${name}: (${nr},${nc}) wall, k=0 → skip`;
+        } else {
+          const key = `${nr},${nc},${newK}`;
+          if (visited.has(key)) {
+            status = 'visited';
+            label = `${name}: (${nr},${nc}, k=${newK}) seen`;
+          } else {
+            status = 'enqueue';
+            label = `${name}: (${nr},${nc}, k=${newK}) ${cellVal===1?'BREAK + ':''}enqueue`;
+            visited.add(key);
+            queue.push([nr, nc, newK]);
+            if (cellVal === 1) {
+              brokenCells.add(`${nr},${nc}`);
+            }
+          }
+        }
+      }
+      cands.push({label, status, nr, nc});
+    }
+
+    snapshot({
+      line: 26,
+      title: `Expand (${r}, ${c}, k=${kLeft}) — 4 directions`,
+      narration: `For each direction: bounds check → k check → visited check → enqueue.`,
+      stepCount,
+      queue: queue.map(x=>x.slice()),
+      visited: [...visited],
+      current: [r, c, kLeft],
+      cursorCell: `(${r},${c}, k=${kLeft})`,
+      cursorCandidates: cands,
+      candidateCells: candCells,
+      brokenCells: [...brokenCells].map(s=>s.split(',').map(Number)),
+    });
+  }
+
+  stepCount++;
+  snapshot({
+    line: 40,
+    title: `Level complete → steps = ${stepCount}`,
+    narration: `All nodes at depth ${stepCount-1} drained. Increment counter.`,
+    stepCount,
+    queue: queue.map(x=>x.slice()),
+    visited: [...visited],
+    brokenCells: [...brokenCells].map(s=>s.split(',').map(Number)),
+  });
+}
+
+if (queue.length === 0 && steps[steps.length-1].returned == null) {
+  snapshot({
+    line: 42,
+    title: 'Queue empty — return −1',
+    narration: 'No path to target with the given elimination budget.',
+    stepCount,
+    visited: [...visited],
+  });
+}
+
+// ───────────── Rendering ─────────────
+let curr = 0;
+let playing = false;
+let playTimer = null;
+
+const codeLines = document.querySelectorAll('.code .line');
+const gridEl = document.getElementById('grid');
+const stepsEl = document.getElementById('steps');
+const queueEl = document.getElementById('queue');
+const visitedEl = document.getElementById('visited');
+const visitedCountEl = document.getElementById('visited-count');
+const logEl = document.getElementById('log');
+const stepInd = document.getElementById('step-indicator');
+const curCellEl = document.getElementById('cur-cell');
+const curCandsEl = document.getElementById('cur-cands');
+
+// Build grid DOM once
+function buildGrid() {
+  gridEl.innerHTML = '';
+  for (let r = 0; r < M; r++) {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < N; c++) {
+      const td = document.createElement('td');
+      td.dataset.r = r; td.dataset.c = c;
+      if (grid[r][c] === 1) td.classList.add('wall');
+      if (r === 0 && c === 0) td.classList.add('start-cell');
+      if (r === M-1 && c === N-1) td.classList.add('target-cell');
+
+      const coord = document.createElement('span');
+      coord.className = 'coord'; coord.textContent = `${r},${c}`;
+      td.appendChild(coord);
+
+      const v = document.createElement('div');
+      v.className = 'cellval'; v.textContent = grid[r][c];
+      td.appendChild(v);
+
+      const chips = document.createElement('div');
+      chips.className = 'kchips';
+      td.appendChild(chips);
+
+      tr.appendChild(td);
+    }
+    gridEl.appendChild(tr);
+  }
+}
+buildGrid();
+
+function render(i) {
+  const s = steps[i];
+
+  // Code
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (s.line) {
+    const line = document.querySelector(`.code .line[data-line="${s.line}"]`);
+    if (line) line.classList.add('active');
+  }
+
+  // Grid cell classes
+  const cells = gridEl.querySelectorAll('td');
+  cells.forEach(td => {
+    td.classList.remove('current','queued','visited','broken','candidate','returned');
+    td.querySelector('.kchips').innerHTML = '';
+  });
+
+  // Mark broken walls
+  if (s.brokenCells) {
+    for (const [r, c] of s.brokenCells) {
+      const td = gridEl.rows[r].cells[c];
+      td.classList.add('broken');
+    }
+  }
+
+  // Build k-chip map from visited states: per-cell, which k values have been seen
+  const cellKs = {};
+  for (const key of s.visited) {
+    const [rs, cs, ks] = key.split(',').map(Number);
+    if (!cellKs[`${rs},${cs}`]) cellKs[`${rs},${cs}`] = [];
+    cellKs[`${rs},${cs}`].push(ks);
+  }
+
+  // Also mark visited cells (any k) in soft bg
+  for (const cellKey of Object.keys(cellKs)) {
+    const [rs, cs] = cellKey.split(',').map(Number);
+    const td = gridEl.rows[rs].cells[cs];
+    if (!td.classList.contains('broken')) td.classList.add('visited');
+
+    const chips = td.querySelector('.kchips');
+    const ks = cellKs[cellKey].sort((a,b)=>b-a);
+    for (const k of ks) {
+      const chip = document.createElement('span');
+      chip.className = 'kchip';
+      if (s.current && s.current[0] === rs && s.current[1] === cs && s.current[2] === k) {
+        chip.classList.add('kcurrent');
+      }
+      chip.textContent = `k=${k}`;
+      chips.appendChild(chip);
+    }
+  }
+
+  // Mark queued cells (any cell with an item still in queue)
+  const queuedCells = new Set();
+  for (const [r, c] of s.queue) {
+    queuedCells.add(`${r},${c}`);
+  }
+  for (const cellKey of queuedCells) {
+    const [r, c] = cellKey.split(',').map(Number);
+    const td = gridEl.rows[r].cells[c];
+    td.classList.add('queued');
+  }
+
+  // Mark current
+  if (s.current) {
+    const [r, c] = s.current;
+    const td = gridEl.rows[r].cells[c];
+    td.classList.add('current');
+  }
+
+  // Mark candidate highlights
+  if (s.candidateCells) {
+    for (const [r, c] of s.candidateCells) {
+      const td = gridEl.rows[r].cells[c];
+      td.classList.add('candidate');
+    }
+  }
+
+  // Returned
+  if (s.returned) {
+    const [r, c] = s.returned;
+    const td = gridEl.rows[r].cells[c];
+    td.classList.add('returned');
+  }
+
+  // Steps counter
+  stepsEl.textContent = s.stepCount;
+
+  // Queue
+  queueEl.innerHTML = '';
+  if (s.queue.length === 0) {
+    const e = document.createElement('span');
+    e.className = 'q-empty'; e.textContent = 'empty';
+    queueEl.appendChild(e);
+  } else {
+    s.queue.forEach((item, idx) => {
+      if (idx > 0) {
+        const a = document.createElement('span');
+        a.className = 'q-arrow'; a.textContent = '→';
+        queueEl.appendChild(a);
+      }
+      const q = document.createElement('span');
+      q.className = 'q-item' + (idx === 0 ? ' front' : '');
+      q.textContent = `${item[0]},${item[1]},k${item[2]}`;
+      queueEl.appendChild(q);
+    });
+  }
+
+  // Visited
+  visitedEl.innerHTML = '';
+  visitedCountEl.textContent = s.visited.length;
+  for (const key of s.visited) {
+    const p = document.createElement('span');
+    p.className = 'set-item';
+    if (key === s.freshKey) p.classList.add('fresh');
+    p.textContent = key;
+    visitedEl.appendChild(p);
+  }
+
+  // Cursor
+  curCellEl.textContent = s.cursorCell;
+  curCellEl.className = 'pill' + (s.cursorCell !== '—' ? ' current' : '');
+
+  curCandsEl.innerHTML = '';
+  for (const cand of s.cursorCandidates) {
+    const p = document.createElement('span');
+    p.className = 'pill ' + cand.status;
+    p.textContent = cand.label;
+    curCandsEl.appendChild(p);
+  }
+
+  // Narration
+  logEl.innerHTML = `<div class="step-title">${s.title}</div>${s.narration}`;
+
+  stepInd.textContent = `step ${i + 1} / ${steps.length}`;
+  document.getElementById('prev').disabled = (i === 0);
+  document.getElementById('next').disabled = (i === steps.length - 1);
+}
+
+// ───────────── Controls ─────────────
+document.getElementById('prev').onclick = () => { if (curr > 0) { curr--; render(curr); } };
+document.getElementById('next').onclick = () => { if (curr < steps.length - 1) { curr++; render(curr); } };
+document.getElementById('reset').onclick = () => { curr = 0; stopPlay(); render(curr); };
+document.getElementById('play').onclick = () => { if (playing) stopPlay(); else startPlay(); };
+
+function startPlay() {
+  playing = true;
+  document.getElementById('play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (curr >= steps.length - 1) {
+      stopPlay();
+    } else {
+      curr++;
+      render(curr);
+    }
+  }, 900);
+}
+function stopPlay() {
+  playing = false;
+  document.getElementById('play').textContent = '▶ Play';
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') {
+    if (curr < steps.length - 1) { curr++; render(curr); }
+  } else if (e.key === 'ArrowLeft' || e.key === 'p') {
+    if (curr > 0) { curr--; render(curr); }
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    if (playing) stopPlay(); else startPlay();
+  } else if (e.key === 'r' || e.key === 'R') {
+    curr = 0; stopPlay(); render(curr);
+  }
+});
+
+render(0);
+</script>
+</body>
+</html>
