@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 815 · Bus Routes · BFS on Implicit Bus Graph</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --pink: #ff7b72;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-source { background: var(--purple); border-color: var(--purple); }
+  .legend .sw-target { background: var(--green); border-color: var(--green); }
+  .legend .sw-current { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-queued { background: var(--accent); border-color: var(--accent); }
+  .legend .sw-visited { background: var(--fg-muted); border-color: var(--fg-muted); }
+  .legend .sw-new { background: var(--cyan); border-color: var(--cyan); }
+  .legend .sw-edge { background: transparent; border: 2px solid var(--orange); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(340px, 1.0fr) minmax(400px, 1.4fr) minmax(280px, 0.95fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.6rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .stage-area {
+    flex: 1; min-height: 0; overflow: auto;
+    display: flex; flex-direction: column; gap: 0.5rem;
+    padding: 0.2rem 0.1rem;
+  }
+
+  .map-pane, .graph-pane, .cursor-pane {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.55rem;
+  }
+
+  .map-pane h3, .graph-pane h3, .cursor-pane h3 {
+    margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+
+  .map-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 0.25rem; font-family: "SF Mono", monospace; font-size: 0.68rem;
+  }
+  .map-row {
+    display: flex; align-items: center; gap: 0.35rem;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.22rem 0.4rem;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .map-row.active { background: rgba(210,153,34,0.1); border-color: var(--yellow); }
+  .map-row.source { background: rgba(188,140,255,0.1); border-color: var(--purple); }
+  .map-row.target { background: rgba(63,185,80,0.1); border-color: var(--green); }
+  .map-key { color: var(--fg-muted); min-width: 1.4rem; text-align: right; }
+  .map-vals { color: var(--fg); display: flex; gap: 2px; flex-wrap: wrap; }
+  .map-vals .b {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 3px; padding: 0 4px; font-size: 0.6rem;
+  }
+
+  svg.graph { width: 100%; height: 320px; display: block; }
+  .node-bg { fill: var(--bg-elev); stroke: var(--border); stroke-width: 1.5; }
+  .node-bg.source { stroke: var(--purple); stroke-width: 2.5; }
+  .node-bg.target { stroke: var(--green); stroke-width: 2.5; }
+  .node-bg.visited { fill: var(--border-soft); stroke: var(--fg-muted); }
+  .node-bg.queued { fill: rgba(88,166,255,0.18); stroke: var(--accent); stroke-width: 2.5; }
+  .node-bg.current { fill: rgba(210,153,34,0.2); stroke: var(--yellow); stroke-width: 3; }
+  .node-bg.new { fill: rgba(57,208,216,0.2); stroke: var(--cyan); stroke-width: 2.5; }
+  .node-bg.returned { fill: rgba(63,185,80,0.3); stroke: var(--green); stroke-width: 3.5; }
+  .node-label { fill: var(--fg); font-family: "SF Mono", monospace; font-size: 11px; text-anchor: middle; font-weight: 700; }
+  .node-sub { fill: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 8.5px; text-anchor: middle; }
+  .edge-line { stroke: var(--border); stroke-width: 1.5; fill: none; }
+  .edge-line.active { stroke: var(--orange); stroke-width: 2.8; }
+  .edge-label { fill: var(--fg-muted); font-family: "SF Mono", monospace; font-size: 9px; text-anchor: middle; }
+  .edge-label.active { fill: var(--orange); font-weight: 700; }
+
+  .cursor-row { display: flex; align-items: center; gap: 0.4rem; font-family: "SF Mono", monospace; font-size: 0.7rem; margin-bottom: 0.2rem; flex-wrap: wrap; }
+  .cursor-row .lbl { color: var(--fg-muted); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.4px; min-width: 68px; }
+  .cursor-row .pill {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 3px; padding: 1px 6px; color: var(--fg);
+  }
+  .cursor-row .pill.source { border-color: var(--purple); color: var(--purple); }
+  .cursor-row .pill.target { border-color: var(--green); color: var(--green); }
+  .cursor-row .pill.current { border-color: var(--yellow); color: var(--yellow); }
+  .cursor-row .pill.new { border-color: var(--cyan); color: var(--cyan); }
+  .cursor-row .pill.visited { border-color: var(--fg-muted); color: var(--fg-muted); text-decoration: line-through; }
+  .cursor-row .pill.skip { border-color: var(--fg-muted); color: var(--fg-muted); opacity: 0.65; }
+
+  .state-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+
+  .state-row {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.42rem 0.55rem;
+  }
+  .state-row h3 {
+    margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+
+  .buses-counter {
+    display: flex; align-items: baseline; gap: 0.5rem;
+    font-family: "SF Mono", monospace;
+  }
+  .buses-counter .big {
+    font-size: 2.2rem; color: var(--green); font-weight: 700;
+  }
+  .buses-counter .tag { color: var(--fg-dim); font-size: 0.7rem; }
+
+  .queue {
+    display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: center;
+    min-height: 2rem;
+  }
+  .q-item {
+    background: var(--bg-elev); border: 1.5px solid var(--accent);
+    color: var(--accent); border-radius: 4px; padding: 0.2rem 0.5rem;
+    font-family: "SF Mono", monospace; font-size: 0.75rem; font-weight: 700;
+    min-width: 2rem; text-align: center;
+  }
+  .q-item.front { background: rgba(210,153,34,0.15); border-color: var(--yellow); color: var(--yellow); }
+  .q-arrow { color: var(--fg-muted); font-family: "SF Mono", monospace; font-size: 0.75rem; }
+  .q-empty { color: var(--fg-muted); font-style: italic; font-size: 0.7rem; }
+
+  .set-row {
+    display: flex; gap: 0.3rem; flex-wrap: wrap; font-family: "SF Mono", monospace;
+    font-size: 0.7rem; align-items: center;
+  }
+  .set-item {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 3px; padding: 0.15rem 0.45rem; color: var(--fg);
+  }
+  .set-item.visited { border-color: var(--fg-muted); color: var(--fg-muted); }
+  .set-item.target { border-color: var(--green); color: var(--green); }
+
+  .step-log {
+    font-family: "SF Mono", monospace; font-size: 0.68rem;
+    color: var(--fg-dim); line-height: 1.5;
+  }
+  .step-log .step-title { color: var(--accent-2); font-weight: 700; margin-bottom: 0.25rem; }
+  .step-log code { background: var(--bg-elev); padding: 0 4px; border-radius: 2px; color: var(--orange); }
+
+  footer.controls {
+    display: flex; justify-content: center; align-items: center; gap: 0.5rem;
+    padding: 0.35rem 0;
+  }
+  footer.controls button {
+    background: var(--bg-elev); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 0.35rem 0.85rem; font-size: 0.75rem; cursor: pointer;
+    font-family: inherit; transition: background 0.15s, border-color 0.15s;
+  }
+  footer.controls button:hover { background: var(--border-soft); border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls button.play { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+  footer.controls .step-indicator { color: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 0.72rem; margin: 0 0.4rem; }
+  footer.controls .shortcuts { color: var(--fg-muted); font-size: 0.62rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>LC 815 · Bus Routes</h1>
+      <div class="sub">
+        BFS on an implicit <b>bus</b> graph.
+        <code>routes = [[1,2,7], [1,3,5], [3,6,7], [6,8,9], [5,10,11]]</code>
+        <code>source = 1</code> <code>target = 9</code>
+        → min buses = <b style="color: var(--green)">3</b>
+      </div>
+    </div>
+    <div class="legend">
+      <span class="chip"><span class="swatch sw-source"></span>source bus</span>
+      <span class="chip"><span class="swatch sw-target"></span>target bus</span>
+      <span class="chip"><span class="swatch sw-current"></span>polled</span>
+      <span class="chip"><span class="swatch sw-queued"></span>in queue</span>
+      <span class="chip"><span class="swatch sw-new"></span>new (just found)</span>
+      <span class="chip"><span class="swatch sw-visited"></span>visited</span>
+      <span class="chip"><span class="swatch sw-edge"></span>active edge (transfer)</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="panel code-panel col-code">
+      <h2>Java</h2>
+      <pre class="code" id="code">
+<span class="line" data-line="1"><span class="k">public int</span> <span class="f">numBusesToDestination</span>(<span class="k">int</span>[][] routes, <span class="k">int</span> source, <span class="k">int</span> target) {</span>
+<span class="line" data-line="2">    <span class="k">if</span> (source == target) { <span class="k">return</span> <span class="n">0</span>; }</span>
+<span class="line" data-line="3">    <span class="k">int</span> n = routes.length;</span>
+<span class="line" data-line="4"></span>
+<span class="line" data-line="5">    <span class="c">// inverted index: stop -> list of buses that visit it</span></span>
+<span class="line" data-line="6">    Map&lt;Integer, List&lt;Integer&gt;&gt; stopToRoutes = <span class="k">new</span> HashMap&lt;&gt;();</span>
+<span class="line" data-line="7">    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {</span>
+<span class="line" data-line="8">        <span class="k">for</span> (<span class="k">int</span> stop : routes[i]) {</span>
+<span class="line" data-line="9">            stopToRoutes.computeIfAbsent(stop, k -&gt; <span class="k">new</span> ArrayList&lt;&gt;()).add(i);</span>
+<span class="line" data-line="10">        }</span>
+<span class="line" data-line="11">    }</span>
+<span class="line" data-line="12"></span>
+<span class="line" data-line="13">    <span class="c">// buses that reach target = BFS "win set"</span></span>
+<span class="line" data-line="14">    Set&lt;Integer&gt; targetRoutes = <span class="k">new</span> HashSet&lt;&gt;();</span>
+<span class="line" data-line="15">    <span class="k">for</span> (<span class="k">int</span> r : stopToRoutes.getOrDefault(target, <span class="k">new</span> ArrayList&lt;&gt;())) {</span>
+<span class="line" data-line="16">        targetRoutes.add(r);</span>
+<span class="line" data-line="17">    }</span>
+<span class="line" data-line="18"></span>
+<span class="line" data-line="19">    Queue&lt;Integer&gt; queue = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" data-line="20">    <span class="k">boolean</span>[] visited = <span class="k">new</span> <span class="k">boolean</span>[n];</span>
+<span class="line" data-line="21">    <span class="k">for</span> (<span class="k">int</span> r : stopToRoutes.getOrDefault(source, <span class="k">new</span> ArrayList&lt;&gt;())) {</span>
+<span class="line" data-line="22">        queue.offer(r);</span>
+<span class="line" data-line="23">        visited[r] = <span class="k">true</span>;</span>
+<span class="line" data-line="24">    }</span>
+<span class="line" data-line="25"></span>
+<span class="line" data-line="26">    <span class="k">int</span> buses = <span class="n">1</span>;</span>
+<span class="line" data-line="27">    <span class="k">while</span> (!queue.isEmpty()) {</span>
+<span class="line" data-line="28">        <span class="k">int</span> size = queue.size();</span>
+<span class="line" data-line="29">        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; size; i++) {</span>
+<span class="line" data-line="30">            <span class="k">int</span> route = queue.poll();</span>
+<span class="line" data-line="31">            <span class="k">if</span> (targetRoutes.contains(route)) {</span>
+<span class="line" data-line="32">                <span class="k">return</span> buses;</span>
+<span class="line" data-line="33">            }</span>
+<span class="line" data-line="34">            <span class="k">for</span> (<span class="k">int</span> stop : routes[route]) {</span>
+<span class="line" data-line="35">                <span class="k">for</span> (<span class="k">int</span> neighbor : stopToRoutes.get(stop)) {</span>
+<span class="line" data-line="36">                    <span class="k">if</span> (!visited[neighbor]) {</span>
+<span class="line" data-line="37">                        visited[neighbor] = <span class="k">true</span>;</span>
+<span class="line" data-line="38">                        queue.offer(neighbor);</span>
+<span class="line" data-line="39">                    }</span>
+<span class="line" data-line="40">                }</span>
+<span class="line" data-line="41">            }</span>
+<span class="line" data-line="42">        }</span>
+<span class="line" data-line="43">        buses++;</span>
+<span class="line" data-line="44">    }</span>
+<span class="line" data-line="45">    <span class="k">return</span> -<span class="n">1</span>;</span>
+<span class="line" data-line="46">}</span>
+      </pre>
+    </section>
+
+    <section class="panel">
+      <h2>Stage</h2>
+      <div class="stage-area">
+
+        <div class="graph-pane">
+          <h3>Implicit Bus Graph (nodes = buses, edges = shared stops)</h3>
+          <svg class="graph" id="graph" viewBox="0 0 540 320">
+            <!-- edges -->
+            <g id="edges">
+              <line class="edge-line" id="e01" x1="120" y1="80"  x2="260" y2="170"/>
+              <line class="edge-line" id="e02" x1="120" y1="80"  x2="120" y2="260"/>
+              <line class="edge-line" id="e12" x1="260" y1="170" x2="120" y2="260"/>
+              <line class="edge-line" id="e14" x1="260" y1="170" x2="420" y2="170"/>
+              <line class="edge-line" id="e23" x1="120" y1="260" x2="260" y2="260"/>
+              <text class="edge-label" id="l01" x="200" y="120">stop 1</text>
+              <text class="edge-label" id="l02" x="98"  y="175">stop 7</text>
+              <text class="edge-label" id="l12" x="208" y="222">stop 3</text>
+              <text class="edge-label" id="l14" x="340" y="162">stop 5</text>
+              <text class="edge-label" id="l23" x="195" y="275">stop 6</text>
+            </g>
+            <!-- nodes -->
+            <g id="nodes">
+              <g id="n0">
+                <circle class="node-bg" cx="120" cy="80" r="28"/>
+                <text class="node-label" x="120" y="78">bus 0</text>
+                <text class="node-sub" x="120" y="92">{1,2,7}</text>
+              </g>
+              <g id="n1">
+                <circle class="node-bg" cx="260" cy="170" r="28"/>
+                <text class="node-label" x="260" y="168">bus 1</text>
+                <text class="node-sub" x="260" y="182">{1,3,5}</text>
+              </g>
+              <g id="n2">
+                <circle class="node-bg" cx="120" cy="260" r="28"/>
+                <text class="node-label" x="120" y="258">bus 2</text>
+                <text class="node-sub" x="120" y="272">{3,6,7}</text>
+              </g>
+              <g id="n3">
+                <circle class="node-bg" cx="260" cy="260" r="28"/>
+                <text class="node-label" x="260" y="258">bus 3</text>
+                <text class="node-sub" x="260" y="272">{6,8,9}</text>
+              </g>
+              <g id="n4">
+                <circle class="node-bg" cx="420" cy="170" r="28"/>
+                <text class="node-label" x="420" y="168">bus 4</text>
+                <text class="node-sub" x="420" y="182">{5,10,11}</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <div class="map-pane">
+          <h3>stopToRoutes (inverted index)</h3>
+          <div class="map-grid" id="map-grid"></div>
+        </div>
+
+        <div class="cursor-pane">
+          <h3>Expansion cursor</h3>
+          <div class="cursor-row">
+            <span class="lbl">Polled bus</span>
+            <span class="pill" id="cur-bus">—</span>
+            <span class="lbl">target?</span>
+            <span class="pill" id="cur-target-check">—</span>
+          </div>
+          <div class="cursor-row">
+            <span class="lbl">Via stop</span>
+            <span class="pill" id="cur-stop">—</span>
+          </div>
+          <div class="cursor-row">
+            <span class="lbl">Candidates</span>
+            <span id="cur-cands" style="display:flex;gap:0.25rem;flex-wrap:wrap;"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>BFS State</h2>
+      <div class="state-area">
+        <div class="state-row">
+          <h3>Buses taken so far</h3>
+          <div class="buses-counter">
+            <span class="big" id="buses">—</span>
+            <span class="tag">answer so far if we win now</span>
+          </div>
+        </div>
+        <div class="state-row">
+          <h3>Queue (FIFO — front → back)</h3>
+          <div class="queue" id="queue"></div>
+        </div>
+        <div class="state-row">
+          <h3>Visited</h3>
+          <div class="set-row" id="visited"></div>
+        </div>
+        <div class="state-row">
+          <h3>targetRoutes (win set)</h3>
+          <div class="set-row" id="targetRoutes"></div>
+        </div>
+        <div class="state-row">
+          <h3>Narration</h3>
+          <div class="step-log" id="log">—</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="controls">
+    <button id="reset">⟲ Reset</button>
+    <button id="prev">◀ Prev</button>
+    <button id="play" class="play">▶ Play</button>
+    <button id="next">Next ▶</button>
+    <span class="step-indicator" id="step-indicator">step 0 / 0</span>
+    <span class="shortcuts">←/→ · space play · r reset</span>
+  </footer>
+</div>
+
+<script>
+// ───────────── Problem setup ─────────────
+const routes = [[1,2,7], [1,3,5], [3,6,7], [6,8,9], [5,10,11]];
+const source = 1;
+const target = 9;
+const n = routes.length;
+
+// ───────────── Precompute (ground truth for display) ─────────────
+const stopToRoutes = {};
+for (let i = 0; i < n; i++) {
+  for (const stop of routes[i]) {
+    if (!stopToRoutes[stop]) stopToRoutes[stop] = [];
+    stopToRoutes[stop].push(i);
+  }
+}
+const targetRoutesSet = new Set(stopToRoutes[target] || []);
+
+// Fixed stop order for display
+const allStops = Object.keys(stopToRoutes).map(Number).sort((a,b)=>a-b);
+
+// ───────────── Build step list ─────────────
+// Each step = { line, title, narration,
+//   mapBuild: {progress: set of stops built so far},
+//   mapHighlight: {source: bool, target: bool, active: stop|null},
+//   nodeState: { 0:'default|source|target|queued|current|visited|new|returned', ... },
+//   edgeActive: ['01','02',...],
+//   cursor: { bus, targetCheck ('—'|'yes'|'no'), stop, candidates: [{bus, status: 'visited|new|current|source'}] },
+//   buses: int, queue: [bus,...], queueFront: int (index into queue, -1 none),
+//   visited: [bool,...], targetSet: [bus,...],
+// }
+const steps = [];
+
+const emptyNodeState = () => ({0:'default',1:'default',2:'default',3:'default',4:'default'});
+const nodeSourceTarget = () => {
+  // source buses = 0, 1; target bus = 3
+  const s = emptyNodeState();
+  s[0] = 'source'; s[1] = 'source';
+  s[3] = 'target';
+  return s;
+};
+
+function pushStep(cfg) {
+  steps.push(Object.assign({
+    line: null,
+    title: '',
+    narration: '',
+    mapBuild: null,          // {progress: Set of stop keys built}
+    mapHighlight: {source:false, target:false, active:null},
+    nodeState: nodeSourceTarget(),
+    edgeActive: [],
+    cursor: {bus: '—', targetCheck: '—', stop: '—', candidates: []},
+    buses: '—',
+    queue: [],
+    queueFront: -1,
+    visited: [false,false,false,false,false],
+    targetSet: null,          // null until built
+  }, cfg));
+}
+
+// Step 0: Initial state
+pushStep({
+  line: 1,
+  title: 'Problem setup',
+  narration: 'routes has 5 buses. source = stop 1, target = stop 9. Need the minimum number of buses taken to travel from source to target.',
+  nodeState: nodeSourceTarget(),
+});
+
+// Step 1: Handle source==target
+pushStep({
+  line: 2,
+  title: 'Trivial short-circuit',
+  narration: 'If source == target (1 == 9? no), return 0 — zero buses needed. Fall through.',
+});
+
+// Step 2: Build map announcement
+pushStep({
+  line: 6,
+  title: 'Build stopToRoutes (inverted index)',
+  narration: 'The input gives bus → stops. For BFS we need the reverse: stop → list of buses. Each stop\'s list is a clique of buses (all pairwise connected).',
+  mapBuild: {progress: new Set()},
+});
+
+// Steps 3-7: build map bus by bus
+let built = new Set();
+for (let i = 0; i < n; i++) {
+  for (const stop of routes[i]) built.add(stop);
+  pushStep({
+    line: 7,
+    title: `Processing bus ${i}, stops {${routes[i].join(',')}}`,
+    narration: `Add bus ${i} under each of its stops. stopToRoutes now covers stops {${[...built].sort((a,b)=>a-b).join(',')}}.`,
+    mapBuild: {progress: new Set(built)},
+    nodeState: (() => { const s = nodeSourceTarget(); return s; })(),
+  });
+}
+
+// Step 8: Build complete
+pushStep({
+  line: 11,
+  title: 'stopToRoutes complete',
+  narration: 'Every stop now maps to its buses. Transfer stops (length ≥ 2): 1, 3, 5, 6, 7.',
+  mapBuild: {progress: new Set(allStops)},
+});
+
+// Step 9: Build targetRoutes
+pushStep({
+  line: 14,
+  title: 'Precompute targetRoutes',
+  narration: 'targetRoutes = buses that visit target stop 9. From the map: stop 9 → [3]. So targetRoutes = {3}.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:true, active:9},
+  targetSet: [3],
+});
+
+// Step 10: Seed queue
+pushStep({
+  line: 21,
+  title: 'Seed queue with buses through source',
+  narration: 'From map: stop 1 → [0, 1]. Enqueue both and mark visited. These are the two buses you could physically board at source.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:true, target:false, active:1},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='queued'; s[1]='queued'; return s; })(),
+  queue: [0, 1],
+  visited: [true,true,false,false,false],
+  targetSet: [3],
+});
+
+// Step 11: Initialize buses counter
+pushStep({
+  line: 26,
+  title: 'buses = 1',
+  narration: 'If a seed bus is itself a target bus, we\'d return 1 on the very first poll. Entering main BFS loop.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='queued'; s[1]='queued'; return s; })(),
+  queue: [0, 1],
+  visited: [true,true,false,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// ───────── LEVEL 1 ─────────
+
+pushStep({
+  line: 28,
+  title: 'Level 1 begins — snapshot size = 2',
+  narration: 'Process both buses in the current level; new discoveries get enqueued for level 2.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='queued'; s[1]='queued'; return s; })(),
+  queue: [0, 1], queueFront: 0,
+  visited: [true,true,false,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// POLL bus 0
+pushStep({
+  line: 30,
+  title: 'Poll bus 0',
+  narration: 'Remove bus 0 from the front of the queue.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='current'; s[1]='queued'; return s; })(),
+  cursor: {bus: 'bus 0', targetCheck: '—', stop: '—', candidates: []},
+  queue: [1],
+  visited: [true,true,false,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// Target check bus 0
+pushStep({
+  line: 31,
+  title: 'Target check: is bus 0 in targetRoutes {3}?',
+  narration: 'No. Bus 0 does not visit target stop 9. Continue to expansion.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='current'; s[1]='queued'; return s; })(),
+  cursor: {bus: 'bus 0', targetCheck: 'no', stop: '—', candidates: []},
+  queue: [1],
+  visited: [true,true,false,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// bus 0, stop 1
+pushStep({
+  line: 34,
+  title: 'Expand bus 0 via stop 1',
+  narration: 'stop 1 → [0, 1]. Both already visited → skip.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:1},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='current'; s[1]='queued'; return s; })(),
+  cursor: {bus: 'bus 0', targetCheck: 'no', stop: 'stop 1', candidates:[{bus:0,status:'visited'},{bus:1,status:'visited'}]},
+  queue: [1],
+  visited: [true,true,false,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// bus 0, stop 2
+pushStep({
+  line: 34,
+  title: 'Expand bus 0 via stop 2',
+  narration: 'stop 2 → [0]. Already visited → skip. Stop 2 is not a transfer point.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:2},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='current'; s[1]='queued'; return s; })(),
+  cursor: {bus: 'bus 0', targetCheck: 'no', stop: 'stop 2', candidates:[{bus:0,status:'visited'}]},
+  queue: [1],
+  visited: [true,true,false,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// bus 0, stop 7 — FIND bus 2
+pushStep({
+  line: 36,
+  title: 'Expand bus 0 via stop 7 — DISCOVERY',
+  narration: 'stop 7 → [0, 2]. Bus 0 visited. Bus 2 NEW! Mark visited and enqueue.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:7},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='current'; s[1]='queued'; s[2]='new'; return s; })(),
+  edgeActive: ['02'],
+  cursor: {bus: 'bus 0', targetCheck: 'no', stop: 'stop 7', candidates:[{bus:0,status:'visited'},{bus:2,status:'new'}]},
+  queue: [1, 2],
+  visited: [true,true,true,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// POLL bus 1
+pushStep({
+  line: 30,
+  title: 'Poll bus 1',
+  narration: 'Next in level 1. Bus 2 stays queued for level 2.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='current'; s[2]='queued'; return s; })(),
+  cursor: {bus: 'bus 1', targetCheck: '—', stop: '—', candidates: []},
+  queue: [2],
+  visited: [true,true,true,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+pushStep({
+  line: 31,
+  title: 'Target check: is bus 1 in targetRoutes {3}?',
+  narration: 'No. Continue to expansion.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='current'; s[2]='queued'; return s; })(),
+  cursor: {bus: 'bus 1', targetCheck: 'no', stop: '—', candidates: []},
+  queue: [2],
+  visited: [true,true,true,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// bus 1, stop 1
+pushStep({
+  line: 34,
+  title: 'Expand bus 1 via stop 1',
+  narration: 'stop 1 → [0, 1]. Both visited → skip.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:1},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='current'; s[2]='queued'; return s; })(),
+  cursor: {bus: 'bus 1', targetCheck: 'no', stop: 'stop 1', candidates:[{bus:0,status:'visited'},{bus:1,status:'visited'}]},
+  queue: [2],
+  visited: [true,true,true,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// bus 1, stop 3
+pushStep({
+  line: 34,
+  title: 'Expand bus 1 via stop 3',
+  narration: 'stop 3 → [1, 2]. Both visited → skip. (Bus 2 was just enqueued.)',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:3},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='current'; s[2]='queued'; return s; })(),
+  cursor: {bus: 'bus 1', targetCheck: 'no', stop: 'stop 3', candidates:[{bus:1,status:'visited'},{bus:2,status:'visited'}]},
+  queue: [2],
+  visited: [true,true,true,false,false],
+  targetSet: [3],
+  buses: 1,
+});
+
+// bus 1, stop 5 — FIND bus 4
+pushStep({
+  line: 36,
+  title: 'Expand bus 1 via stop 5 — DISCOVERY',
+  narration: 'stop 5 → [1, 4]. Bus 1 visited. Bus 4 NEW! Mark visited and enqueue.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:5},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='current'; s[2]='queued'; s[4]='new'; return s; })(),
+  edgeActive: ['14'],
+  cursor: {bus: 'bus 1', targetCheck: 'no', stop: 'stop 5', candidates:[{bus:1,status:'visited'},{bus:4,status:'new'}]},
+  queue: [2, 4],
+  visited: [true,true,true,false,true],
+  targetSet: [3],
+  buses: 1,
+});
+
+// END level 1, buses++
+pushStep({
+  line: 43,
+  title: 'Level 1 complete → buses = 2',
+  narration: 'Both level-1 buses processed. Increment counter. Queue now holds [2, 4] — these are reachable in 2 buses.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='queued'; s[4]='queued'; return s; })(),
+  queue: [2, 4],
+  visited: [true,true,true,false,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+// ───────── LEVEL 2 ─────────
+
+pushStep({
+  line: 28,
+  title: 'Level 2 begins — snapshot size = 2',
+  narration: 'Process both buses at the current frontier.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='queued'; s[4]='queued'; return s; })(),
+  queue: [2, 4], queueFront: 0,
+  visited: [true,true,true,false,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+// POLL bus 2
+pushStep({
+  line: 30,
+  title: 'Poll bus 2',
+  narration: 'Next node for expansion.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='current'; s[4]='queued'; return s; })(),
+  cursor: {bus: 'bus 2', targetCheck: '—', stop: '—', candidates: []},
+  queue: [4],
+  visited: [true,true,true,false,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+pushStep({
+  line: 31,
+  title: 'Target check: is bus 2 in targetRoutes {3}?',
+  narration: 'No. Continue.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='current'; s[4]='queued'; return s; })(),
+  cursor: {bus: 'bus 2', targetCheck: 'no', stop: '—', candidates: []},
+  queue: [4],
+  visited: [true,true,true,false,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+// bus 2, stop 3
+pushStep({
+  line: 34,
+  title: 'Expand bus 2 via stop 3',
+  narration: 'stop 3 → [1, 2]. Both visited → skip.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:3},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='current'; s[4]='queued'; return s; })(),
+  cursor: {bus: 'bus 2', targetCheck: 'no', stop: 'stop 3', candidates:[{bus:1,status:'visited'},{bus:2,status:'visited'}]},
+  queue: [4],
+  visited: [true,true,true,false,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+// bus 2, stop 6 — FIND bus 3 (target bus!)
+pushStep({
+  line: 36,
+  title: 'Expand bus 2 via stop 6 — TARGET BUS DISCOVERED',
+  narration: 'stop 6 → [2, 3]. Bus 2 visited. Bus 3 NEW — and bus 3 is in targetRoutes! But we don\'t win yet; the win check runs on poll, not on enqueue. Correct, because actually boarding bus 3 is the 3rd bus.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:6},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='current'; s[3]='new'; s[4]='queued'; return s; })(),
+  edgeActive: ['23'],
+  cursor: {bus: 'bus 2', targetCheck: 'no', stop: 'stop 6', candidates:[{bus:2,status:'visited'},{bus:3,status:'new'}]},
+  queue: [4, 3],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+// bus 2, stop 7
+pushStep({
+  line: 34,
+  title: 'Expand bus 2 via stop 7',
+  narration: 'stop 7 → [0, 2]. Both visited → skip.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:7},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='current'; s[3]='queued'; s[4]='queued'; return s; })(),
+  cursor: {bus: 'bus 2', targetCheck: 'no', stop: 'stop 7', candidates:[{bus:0,status:'visited'},{bus:2,status:'visited'}]},
+  queue: [4, 3],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+// POLL bus 4
+pushStep({
+  line: 30,
+  title: 'Poll bus 4',
+  narration: 'Bus 4 is a dead-end branch, but BFS doesn\'t know that — it must process it.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='queued'; s[4]='current'; return s; })(),
+  cursor: {bus: 'bus 4', targetCheck: '—', stop: '—', candidates: []},
+  queue: [3],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+pushStep({
+  line: 31,
+  title: 'Target check: is bus 4 in targetRoutes {3}?',
+  narration: 'No.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='queued'; s[4]='current'; return s; })(),
+  cursor: {bus: 'bus 4', targetCheck: 'no', stop: '—', candidates: []},
+  queue: [3],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+// bus 4 all 3 stops
+pushStep({
+  line: 34,
+  title: 'Expand bus 4 via stop 5',
+  narration: 'stop 5 → [1, 4]. Both visited → skip.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:5},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='queued'; s[4]='current'; return s; })(),
+  cursor: {bus: 'bus 4', targetCheck: 'no', stop: 'stop 5', candidates:[{bus:1,status:'visited'},{bus:4,status:'visited'}]},
+  queue: [3],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+pushStep({
+  line: 34,
+  title: 'Expand bus 4 via stop 10',
+  narration: 'stop 10 → [4]. Visited → skip. Dead-end isolated stop.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:10},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='queued'; s[4]='current'; return s; })(),
+  cursor: {bus: 'bus 4', targetCheck: 'no', stop: 'stop 10', candidates:[{bus:4,status:'visited'}]},
+  queue: [3],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+pushStep({
+  line: 34,
+  title: 'Expand bus 4 via stop 11',
+  narration: 'stop 11 → [4]. Visited → skip. Bus 4 contributed no new neighbors.',
+  mapBuild: {progress: new Set(allStops)},
+  mapHighlight: {source:false, target:false, active:11},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='queued'; s[4]='current'; return s; })(),
+  cursor: {bus: 'bus 4', targetCheck: 'no', stop: 'stop 11', candidates:[{bus:4,status:'visited'}]},
+  queue: [3],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 2,
+});
+
+// END level 2
+pushStep({
+  line: 43,
+  title: 'Level 2 complete → buses = 3',
+  narration: 'Increment counter. Queue = [3]. Bus 3 is sitting in the queue waiting to be polled.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='queued'; s[4]='visited'; return s; })(),
+  queue: [3],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 3,
+});
+
+// ───────── LEVEL 3 ─────────
+
+pushStep({
+  line: 28,
+  title: 'Level 3 begins — snapshot size = 1',
+  narration: 'Single bus in the frontier.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='queued'; s[4]='visited'; return s; })(),
+  queue: [3], queueFront: 0,
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 3,
+});
+
+pushStep({
+  line: 30,
+  title: 'Poll bus 3',
+  narration: 'Dequeue bus 3 for inspection.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='current'; s[4]='visited'; return s; })(),
+  cursor: {bus: 'bus 3', targetCheck: '—', stop: '—', candidates: []},
+  queue: [],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 3,
+});
+
+pushStep({
+  line: 31,
+  title: 'Target check: is bus 3 in targetRoutes {3}? YES',
+  narration: 'HIT. Return buses = 3. The win-on-poll semantics give the correct count: level 1 = 1 bus, level 2 = 2 buses, level 3 = 3 buses.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='returned'; s[4]='visited'; return s; })(),
+  cursor: {bus: 'bus 3', targetCheck: 'YES', stop: '—', candidates: []},
+  queue: [],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 3,
+});
+
+pushStep({
+  line: 32,
+  title: 'return 3',
+  narration: 'Answer: minimum buses = 3. Path: board bus 0 at source → transfer to bus 2 at stop 7 → transfer to bus 3 at stop 6 → reach target 9.',
+  mapBuild: {progress: new Set(allStops)},
+  nodeState: (()=>{ const s = nodeSourceTarget(); s[0]='visited'; s[1]='visited'; s[2]='visited'; s[3]='returned'; s[4]='visited'; return s; })(),
+  edgeActive: ['02', '23'],
+  cursor: {bus: 'bus 3', targetCheck: 'YES', stop: '—', candidates: []},
+  queue: [],
+  visited: [true,true,true,true,true],
+  targetSet: [3],
+  buses: 3,
+});
+
+// ───────────── Rendering ─────────────
+let curr = 0;
+let playing = false;
+let playTimer = null;
+
+const codeLines = document.querySelectorAll('.code .line');
+const mapGrid = document.getElementById('map-grid');
+const nodesG = document.getElementById('nodes');
+const edgesG = document.getElementById('edges');
+const curBus = document.getElementById('cur-bus');
+const curTargetCheck = document.getElementById('cur-target-check');
+const curStop = document.getElementById('cur-stop');
+const curCands = document.getElementById('cur-cands');
+const busesEl = document.getElementById('buses');
+const queueEl = document.getElementById('queue');
+const visitedEl = document.getElementById('visited');
+const targetRoutesEl = document.getElementById('targetRoutes');
+const logEl = document.getElementById('log');
+const stepInd = document.getElementById('step-indicator');
+
+function render(i) {
+  const s = steps[i];
+
+  // Code highlight
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (s.line) {
+    const line = document.querySelector(`.code .line[data-line="${s.line}"]`);
+    if (line) line.classList.add('active');
+  }
+
+  // Map grid
+  renderMap(s);
+
+  // Graph
+  renderGraph(s);
+
+  // Cursor
+  curBus.textContent = s.cursor.bus;
+  curBus.className = 'pill' + (s.cursor.bus !== '—' ? ' current' : '');
+  curTargetCheck.textContent = s.cursor.targetCheck;
+  if (s.cursor.targetCheck === 'YES') {
+    curTargetCheck.className = 'pill target';
+  } else if (s.cursor.targetCheck === 'no') {
+    curTargetCheck.className = 'pill skip';
+  } else {
+    curTargetCheck.className = 'pill';
+  }
+  curStop.textContent = s.cursor.stop;
+  curStop.className = 'pill' + (s.cursor.stop !== '—' ? ' new' : '');
+
+  curCands.innerHTML = '';
+  for (const c of s.cursor.candidates) {
+    const p = document.createElement('span');
+    p.className = 'pill ' + c.status;
+    p.textContent = `bus ${c.bus}`;
+    curCands.appendChild(p);
+  }
+
+  // State
+  busesEl.textContent = s.buses;
+
+  queueEl.innerHTML = '';
+  if (s.queue.length === 0) {
+    const e = document.createElement('span');
+    e.className = 'q-empty'; e.textContent = 'empty';
+    queueEl.appendChild(e);
+  } else {
+    s.queue.forEach((b, idx) => {
+      if (idx > 0) {
+        const a = document.createElement('span');
+        a.className = 'q-arrow'; a.textContent = '→';
+        queueEl.appendChild(a);
+      }
+      const q = document.createElement('span');
+      q.className = 'q-item' + (idx === 0 ? ' front' : '');
+      q.textContent = b;
+      queueEl.appendChild(q);
+    });
+  }
+
+  visitedEl.innerHTML = '';
+  s.visited.forEach((v, idx) => {
+    if (v) {
+      const p = document.createElement('span');
+      p.className = 'set-item visited'; p.textContent = `bus ${idx}`;
+      visitedEl.appendChild(p);
+    }
+  });
+  if (!s.visited.some(x => x)) {
+    const e = document.createElement('span');
+    e.className = 'q-empty'; e.textContent = 'empty';
+    visitedEl.appendChild(e);
+  }
+
+  targetRoutesEl.innerHTML = '';
+  if (s.targetSet) {
+    s.targetSet.forEach(b => {
+      const p = document.createElement('span');
+      p.className = 'set-item target'; p.textContent = `bus ${b}`;
+      targetRoutesEl.appendChild(p);
+    });
+  } else {
+    const e = document.createElement('span');
+    e.className = 'q-empty'; e.textContent = '(not yet built)';
+    targetRoutesEl.appendChild(e);
+  }
+
+  logEl.innerHTML = `<div class="step-title">${s.title}</div>${s.narration}`;
+
+  stepInd.textContent = `step ${i + 1} / ${steps.length}`;
+
+  document.getElementById('prev').disabled = (i === 0);
+  document.getElementById('next').disabled = (i === steps.length - 1);
+}
+
+function renderMap(s) {
+  mapGrid.innerHTML = '';
+  const progress = s.mapBuild ? s.mapBuild.progress : new Set(allStops);
+  const stops = [...progress].sort((a,b)=>a-b);
+
+  for (const stop of stops) {
+    const row = document.createElement('div');
+    row.className = 'map-row';
+    if (s.mapHighlight.active === stop) row.classList.add('active');
+    if (s.mapHighlight.source && stop === source) row.classList.add('source');
+    if (s.mapHighlight.target && stop === target) row.classList.add('target');
+
+    const k = document.createElement('span');
+    k.className = 'map-key';
+    k.textContent = stop + ':';
+
+    const v = document.createElement('span');
+    v.className = 'map-vals';
+    for (const b of stopToRoutes[stop]) {
+      const chip = document.createElement('span');
+      chip.className = 'b'; chip.textContent = b;
+      v.appendChild(chip);
+    }
+
+    row.appendChild(k); row.appendChild(v);
+    mapGrid.appendChild(row);
+  }
+}
+
+function renderGraph(s) {
+  // nodes
+  for (let i = 0; i < n; i++) {
+    const g = document.getElementById(`n${i}`);
+    const circ = g.querySelector('.node-bg');
+    circ.setAttribute('class', 'node-bg ' + (s.nodeState[i] || 'default'));
+  }
+  // edges
+  const edgeIds = ['01','02','12','14','23'];
+  for (const id of edgeIds) {
+    const line = document.getElementById(`e${id}`);
+    const label = document.getElementById(`l${id}`);
+    const active = s.edgeActive.includes(id);
+    line.setAttribute('class', 'edge-line' + (active ? ' active' : ''));
+    label.setAttribute('class', 'edge-label' + (active ? ' active' : ''));
+  }
+}
+
+// ───────────── Controls ─────────────
+document.getElementById('prev').onclick = () => { if (curr > 0) { curr--; render(curr); } };
+document.getElementById('next').onclick = () => { if (curr < steps.length - 1) { curr++; render(curr); } };
+document.getElementById('reset').onclick = () => { curr = 0; stopPlay(); render(curr); };
+document.getElementById('play').onclick = () => { if (playing) stopPlay(); else startPlay(); };
+
+function startPlay() {
+  playing = true;
+  document.getElementById('play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (curr >= steps.length - 1) {
+      stopPlay();
+    } else {
+      curr++;
+      render(curr);
+    }
+  }, 1100);
+}
+function stopPlay() {
+  playing = false;
+  document.getElementById('play').textContent = '▶ Play';
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') {
+    if (curr < steps.length - 1) { curr++; render(curr); }
+  } else if (e.key === 'ArrowLeft' || e.key === 'p') {
+    if (curr > 0) { curr--; render(curr); }
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    if (playing) stopPlay(); else startPlay();
+  } else if (e.key === 'r' || e.key === 'R') {
+    curr = 0; stopPlay(); render(curr);
+  }
+});
+
+// init
+render(0);
+</script>
+</body>
+</html>
