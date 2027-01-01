@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 1462 · Course Schedule IV · Kahn's + Transitive Ancestor Sets</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --pink: #ff7b72;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+  .app { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: 1fr; height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-pending { background: var(--bg-elev); border-color: var(--border); }
+  .legend .sw-ready { background: rgba(88,166,255,0.3); border-color: var(--accent); }
+  .legend .sw-current { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-done { background: rgba(63,185,80,0.3); border-color: var(--green); }
+  .legend .sw-target { background: rgba(188,140,255,0.3); border-color: var(--purple); }
+
+  main.stage { display: grid; grid-template-columns: minmax(340px, 1.0fr) minmax(420px, 1.3fr) minmax(300px, 0.95fr); grid-template-rows: 1fr; gap: 0.6rem; min-height: 0; }
+  @media (max-width: 1100px) { main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; } main.stage .col-code { grid-column: 1 / span 2; } }
+
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  .panel.code-panel { overflow: hidden; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-soft); font-size: 0.56rem; line-height: 1.5; overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, Consolas, monospace; }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem; border-left: 3px solid transparent; border-radius: 3px; transition: background 0.18s ease, border-color 0.18s ease; }
+  pre.code .line.active { background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow); box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25); }
+
+  .stage-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .graph-pane, .ancestors-pane {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.55rem;
+  }
+  .graph-pane h3, .ancestors-pane h3 {
+    margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+
+  svg.graph { width: 100%; height: 400px; display: block; }
+  .node-bg { fill: var(--bg-elev); stroke: var(--border); stroke-width: 1.5; transition: fill 0.2s, stroke 0.2s; }
+  .node-bg.ready { fill: rgba(88,166,255,0.25); stroke: var(--accent); stroke-width: 2.5; }
+  .node-bg.current { fill: rgba(210,153,34,0.35); stroke: var(--yellow); stroke-width: 3; }
+  .node-bg.done { fill: rgba(63,185,80,0.22); stroke: var(--green); stroke-width: 2.5; }
+  .node-bg.q-src { fill: rgba(188,140,255,0.35); stroke: var(--purple); stroke-width: 3; }
+  .node-bg.q-tgt { fill: rgba(57,208,216,0.35); stroke: var(--cyan); stroke-width: 3; }
+  .node-label { fill: var(--fg); font-family: "SF Mono", monospace; font-size: 13px; text-anchor: middle; font-weight: 700; }
+  .node-sub { fill: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 8.5px; text-anchor: middle; }
+  .node-sub.dec { fill: var(--yellow); font-weight: 700; }
+  .node-sub.zero { fill: var(--accent); font-weight: 700; }
+  .node-sub.done { fill: var(--green); }
+  .edge-line { stroke: var(--border); stroke-width: 1.5; fill: none; transition: stroke 0.2s, stroke-width 0.2s; }
+  .edge-line.active { stroke: var(--orange); stroke-width: 2.8; }
+  .edge-line.done { stroke: #284d2c; stroke-width: 1.0; stroke-dasharray: 3 3; }
+  .edge-arrow { fill: var(--border); }
+  .edge-arrow.active { fill: var(--orange); }
+  .edge-arrow.done { fill: #284d2c; }
+
+  .ancestors-grid {
+    display: grid; grid-template-columns: 1fr;
+    gap: 0.25rem; font-family: "SF Mono", monospace; font-size: 0.65rem;
+  }
+  .anc-row {
+    display: flex; align-items: center; gap: 0.4rem;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.22rem 0.4rem;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .anc-row.current { background: rgba(210,153,34,0.14); border-color: var(--yellow); }
+  .anc-row.updated { background: rgba(57,208,216,0.12); border-color: var(--cyan); }
+  .anc-key { color: var(--fg-muted); min-width: 1.6rem; text-align: right; }
+  .anc-indeg { background: var(--bg-elev); border: 1px solid var(--border-soft); border-radius: 3px; padding: 0 5px; color: var(--accent); font-weight: 700; }
+  .anc-vals { color: var(--fg); display: flex; gap: 2px; flex-wrap: wrap; flex: 1; }
+  .anc-val { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 3px; padding: 0 5px; font-size: 0.58rem; font-weight: 700; }
+  .anc-val.fresh { border-color: var(--cyan); color: var(--cyan); }
+  .anc-empty { color: var(--fg-muted); font-style: italic; font-size: 0.6rem; }
+
+  .state-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .state-row { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.42rem 0.55rem; }
+  .state-row h3 { margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim); font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
+
+  .queue { display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: center; min-height: 1.8rem; }
+  .q-item {
+    background: var(--bg-elev); border: 1.5px solid var(--accent);
+    color: var(--accent); border-radius: 4px; padding: 0.18rem 0.5rem;
+    font-family: "SF Mono", monospace; font-size: 0.72rem; font-weight: 700;
+    min-width: 1.8rem; text-align: center;
+  }
+  .q-item.front { background: rgba(210,153,34,0.15); border-color: var(--yellow); color: var(--yellow); }
+  .q-arrow { color: var(--fg-muted); font-family: "SF Mono", monospace; font-size: 0.72rem; }
+  .q-empty { color: var(--fg-muted); font-style: italic; font-size: 0.7rem; }
+
+  .queries-list {
+    display: flex; flex-direction: column; gap: 0.2rem;
+    font-family: "SF Mono", monospace; font-size: 0.66rem;
+  }
+  .query-row {
+    display: flex; align-items: center; gap: 0.4rem;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.2rem 0.4rem;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .query-row.active { background: rgba(188,140,255,0.14); border-color: var(--purple); }
+  .query-row .q-idx { color: var(--fg-muted); min-width: 1.5rem; }
+  .query-row .q-text { flex: 1; color: var(--fg); }
+  .query-row .q-ans { font-weight: 700; padding: 0 5px; border-radius: 3px; }
+  .query-row .q-ans.yes { background: rgba(63,185,80,0.15); color: var(--green); }
+  .query-row .q-ans.no { background: rgba(248,81,73,0.15); color: var(--red); }
+  .query-row .q-ans.pending { color: var(--fg-muted); }
+
+  .step-log { font-family: "SF Mono", monospace; font-size: 0.66rem; color: var(--fg-dim); line-height: 1.5; }
+  .step-log .step-title { color: var(--accent-2); font-weight: 700; margin-bottom: 0.25rem; }
+  .step-log code { background: var(--bg-elev); padding: 0 4px; border-radius: 2px; color: var(--orange); }
+
+  footer.controls { display: flex; justify-content: center; align-items: center; gap: 0.5rem; padding: 0.35rem 0; }
+  footer.controls button { background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border); border-radius: 5px; padding: 0.35rem 0.85rem; font-size: 0.75rem; cursor: pointer; font-family: inherit; transition: background 0.15s, border-color 0.15s; }
+  footer.controls button:hover { background: var(--border-soft); border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls button.play { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+  footer.controls .step-indicator { color: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 0.72rem; margin: 0 0.4rem; }
+  footer.controls .shortcuts { color: var(--fg-muted); font-size: 0.62rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>LC 1462 · Course Schedule IV</h1>
+      <div class="sub">
+        Kahn's BFS + transitive ancestor-set propagation.
+        <code>n=5</code>
+        <code>prereqs=[[0,1],[0,2],[1,3],[2,3],[3,4]]</code>
+        <code>queries=[[0,3],[1,2],[0,4],[2,1]]</code>
+        → <b style="color: var(--green)">[T, F, T, F]</b>
+      </div>
+    </div>
+    <div class="legend">
+      <span class="chip"><span class="swatch sw-pending"></span>pending</span>
+      <span class="chip"><span class="swatch sw-ready"></span>in queue</span>
+      <span class="chip"><span class="swatch sw-current"></span>polled</span>
+      <span class="chip"><span class="swatch sw-done"></span>processed (ancestors final)</span>
+      <span class="chip"><span class="swatch sw-target"></span>query source</span>
+      <span class="chip"><span style="width:12px;height:12px;border-radius:3px;background:rgba(57,208,216,0.3);border:1px solid var(--cyan);"></span>query target</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="panel code-panel col-code">
+      <h2>Java</h2>
+      <pre class="code" id="code">
+<span class="line" data-line="1"><span class="k">public</span> List&lt;Boolean&gt; <span class="f">checkIfPrerequisite</span>(<span class="k">int</span> numCourses, <span class="k">int</span>[][] prerequisites, <span class="k">int</span>[][] queries) {</span>
+<span class="line" data-line="2">    Map&lt;Integer, List&lt;Integer&gt;&gt; graph = <span class="k">new</span> HashMap&lt;&gt;();</span>
+<span class="line" data-line="3">    Map&lt;Integer, Integer&gt; inDegree = <span class="k">new</span> HashMap&lt;&gt;();</span>
+<span class="line" data-line="4">    Map&lt;Integer, Set&lt;Integer&gt;&gt; ancestors = <span class="k">new</span> HashMap&lt;&gt;();</span>
+<span class="line" data-line="5"></span>
+<span class="line" data-line="6">    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; numCourses; i++) {</span>
+<span class="line" data-line="7">        graph.put(i, <span class="k">new</span> ArrayList&lt;&gt;());</span>
+<span class="line" data-line="8">        inDegree.put(i, <span class="n">0</span>);</span>
+<span class="line" data-line="9">        ancestors.put(i, <span class="k">new</span> HashSet&lt;&gt;());</span>
+<span class="line" data-line="10">    }</span>
+<span class="line" data-line="11">    <span class="k">for</span> (<span class="k">int</span>[] pre: prerequisites) {</span>
+<span class="line" data-line="12">        <span class="c">// pre = [parent, child]: edge parent → child</span></span>
+<span class="line" data-line="13">        graph.get(pre[<span class="n">0</span>]).add(pre[<span class="n">1</span>]);</span>
+<span class="line" data-line="14">        inDegree.put(pre[<span class="n">1</span>], inDegree.get(pre[<span class="n">1</span>]) + <span class="n">1</span>);</span>
+<span class="line" data-line="15">    }</span>
+<span class="line" data-line="16"></span>
+<span class="line" data-line="17">    Queue&lt;Integer&gt; queue = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" data-line="18">    <span class="k">for</span> (Map.Entry&lt;Integer, Integer&gt; entry: inDegree.entrySet()) {</span>
+<span class="line" data-line="19">        <span class="k">if</span> (entry.getValue() == <span class="n">0</span>) { queue.offer(entry.getKey()); }</span>
+<span class="line" data-line="20">    }</span>
+<span class="line" data-line="21"></span>
+<span class="line" data-line="22">    <span class="k">while</span> (!queue.isEmpty()) {</span>
+<span class="line" data-line="23">        <span class="k">int</span> curr = queue.poll();</span>
+<span class="line" data-line="24">        <span class="k">for</span> (<span class="k">int</span> neighbor: graph.get(curr)) {</span>
+<span class="line" data-line="25">            ancestors.get(neighbor).add(curr);                      <span class="c">// direct prereq</span></span>
+<span class="line" data-line="26">            ancestors.get(neighbor).addAll(ancestors.get(curr));    <span class="c">// transitive prereqs</span></span>
+<span class="line" data-line="27">            inDegree.put(neighbor, inDegree.get(neighbor) - <span class="n">1</span>);</span>
+<span class="line" data-line="28">            <span class="k">if</span> (inDegree.get(neighbor) == <span class="n">0</span>) { queue.offer(neighbor); }</span>
+<span class="line" data-line="29">        }</span>
+<span class="line" data-line="30">    }</span>
+<span class="line" data-line="31"></span>
+<span class="line" data-line="32">    List&lt;Boolean&gt; result = <span class="k">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" data-line="33">    <span class="k">for</span> (<span class="k">int</span>[] q: queries) {</span>
+<span class="line" data-line="34">        result.add(ancestors.get(q[<span class="n">1</span>]).contains(q[<span class="n">0</span>]));</span>
+<span class="line" data-line="35">    }</span>
+<span class="line" data-line="36">    <span class="k">return</span> result;</span>
+<span class="line" data-line="37">}</span>
+      </pre>
+    </section>
+
+    <section class="panel">
+      <h2>DAG &amp; Ancestor Sets</h2>
+      <div class="stage-area">
+        <div class="graph-pane">
+          <h3>DAG (arrows point prereq → dependent)</h3>
+          <svg class="graph" id="graph" viewBox="0 0 560 400">
+            <defs>
+              <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow"/>
+              </marker>
+              <marker id="arrow-active" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow active"/>
+              </marker>
+              <marker id="arrow-done" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow done"/>
+              </marker>
+            </defs>
+            <g id="edges"></g>
+            <g id="nodes"></g>
+          </svg>
+        </div>
+        <div class="ancestors-pane">
+          <h3>ancestors[node] · live</h3>
+          <div class="ancestors-grid" id="ancestors-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Kahn's State · Queries</h2>
+      <div class="state-area">
+        <div class="state-row">
+          <h3>Queue (FIFO)</h3>
+          <div class="queue" id="queue"></div>
+        </div>
+        <div class="state-row">
+          <h3>Queries</h3>
+          <div class="queries-list" id="queries-list"></div>
+        </div>
+        <div class="state-row">
+          <h3>Narration</h3>
+          <div class="step-log" id="log">—</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="controls">
+    <button id="reset">⟲ Reset</button>
+    <button id="prev">◀ Prev</button>
+    <button id="play" class="play">▶ Play</button>
+    <button id="next">Next ▶</button>
+    <span class="step-indicator" id="step-indicator">step 0 / 0</span>
+    <span class="shortcuts">←/→ · space play · r reset</span>
+  </footer>
+</div>
+
+<script>
+// ───────────── Problem setup ─────────────
+const N = 5;
+const PREREQS = [[0,1],[0,2],[1,3],[2,3],[3,4]];
+const QUERIES = [[0,3],[1,2],[0,4],[2,1]];
+const POS = {
+  0: {x: 280, y:  50},
+  1: {x: 160, y: 150},
+  2: {x: 400, y: 150},
+  3: {x: 280, y: 250},
+  4: {x: 280, y: 350},
+};
+
+const graphData = Array.from({length: N}, () => []);
+const indegInit = new Array(N).fill(0);
+const edges = [];
+for (const [a, b] of PREREQS) {
+  graphData[a].push(b);
+  indegInit[b]++;
+  edges.push([a, b]);
+}
+
+// ───────────── Step generator ─────────────
+const steps = [];
+function snapshot(cfg) {
+  steps.push(Object.assign({
+    line: null,
+    title: '',
+    narration: '',
+    nodeState: Array(N).fill('pending'),
+    indeg: indegInit.slice(),
+    ancestors: Array.from({length: N}, () => new Set()),
+    updatedAncestor: null,
+    justDec: null,
+    activeEdge: null,
+    doneEdges: [],
+    queue: [],
+    freshAncestors: new Set(),  // for current step: which ancestor values were just added to `updatedAncestor`
+    currentQuery: null,
+    queryResults: new Array(QUERIES.length).fill(null),
+  }, cfg));
+}
+
+function deepCopyAncestors(arr) {
+  return arr.map(s => new Set(s));
+}
+
+snapshot({
+  line: 1,
+  title: 'Problem setup',
+  narration: 'n=5 courses. 5 prereq edges. 4 queries. Goal: for each query [u, v], is u a prereq (direct or transitive) of v? Answer by precomputing ancestors[v] for each v in topological order, then each query is a HashSet .contains() lookup.',
+});
+
+snapshot({
+  line: 6,
+  title: 'Init graph, inDegree, ancestors',
+  narration: 'Three parallel maps: graph (adjacency), inDegree (int), ancestors (Set<Integer>). Allocate an empty set per node.',
+});
+
+snapshot({
+  line: 11,
+  title: 'Build edges: prereq → dependent',
+  narration: 'Edge direction: pre=[a, b] means a is prereq of b → edge a→b. Increment inDegree[b]. After build: inDegree = [0, 1, 1, 2, 1]. Node 0 has no prereqs.',
+});
+
+// Seed
+const queue = [];
+const indeg = indegInit.slice();
+for (let i = 0; i < N; i++) {
+  if (indeg[i] === 0) queue.push(i);
+}
+const ns1 = Array(N).fill('pending');
+for (const q of queue) ns1[q] = 'ready';
+
+snapshot({
+  line: 17,
+  title: 'Seed queue',
+  narration: `Enqueue nodes with inDegree 0: [${queue.join(', ')}]. Node 0 is the only root.`,
+  nodeState: ns1.slice(),
+  indeg: indeg.slice(),
+  queue: queue.slice(),
+});
+
+// Simulate
+const ancestors = Array.from({length: N}, () => new Set());
+const processed = [];
+const doneEdges = new Set();
+
+function edgeKey(a, b) { return `${a}-${b}`; }
+
+while (queue.length > 0) {
+  const curr = queue.shift();
+
+  let ns2 = Array(N).fill('pending');
+  for (const q of queue) ns2[q] = 'ready';
+  for (const p of processed) ns2[p] = 'done';
+  ns2[curr] = 'current';
+
+  snapshot({
+    line: 23,
+    title: `Poll course ${curr}`,
+    narration: `Dequeue ${curr}. Its ancestors are now FINAL: {${[...ancestors[curr]].join(', ')}}${ancestors[curr].size === 0 ? ' (empty — no prereqs)' : ''}.`,
+    nodeState: ns2.slice(),
+    indeg: indeg.slice(),
+    ancestors: deepCopyAncestors(ancestors),
+    queue: queue.slice(),
+    doneEdges: [...doneEdges].map(k => k.split('-').map(Number)),
+  });
+
+  for (const neighbor of graphData[curr]) {
+    const before = new Set(ancestors[neighbor]);
+    ancestors[neighbor].add(curr);
+    for (const a of ancestors[curr]) ancestors[neighbor].add(a);
+    const fresh = new Set();
+    for (const x of ancestors[neighbor]) if (!before.has(x)) fresh.add(x);
+
+    indeg[neighbor]--;
+    doneEdges.add(edgeKey(curr, neighbor));
+
+    let ns3 = Array(N).fill('pending');
+    for (const q of queue) ns3[q] = 'ready';
+    for (const p of processed) ns3[p] = 'done';
+    ns3[curr] = 'current';
+
+    let enqueued = false;
+    if (indeg[neighbor] === 0) {
+      queue.push(neighbor);
+      ns3[neighbor] = 'ready';
+      enqueued = true;
+    }
+
+    snapshot({
+      line: 25,
+      title: `Relax edge ${curr} → ${neighbor}`,
+      narration: `ancestors[${neighbor}] ∪= {${curr}} ∪ ancestors[${curr}] = {${[...ancestors[neighbor]].sort((a,b)=>a-b).join(', ')}}. inDegree[${neighbor}]: ${indeg[neighbor] + 1} → ${indeg[neighbor]}${enqueued ? ', enqueue' : ''}.`,
+      nodeState: ns3.slice(),
+      indeg: indeg.slice(),
+      ancestors: deepCopyAncestors(ancestors),
+      updatedAncestor: neighbor,
+      freshAncestors: fresh,
+      justDec: neighbor,
+      activeEdge: [curr, neighbor],
+      queue: queue.slice(),
+      doneEdges: [...doneEdges].map(k => k.split('-').map(Number)),
+    });
+  }
+
+  processed.push(curr);
+}
+
+// All done
+let ns4 = Array(N).fill('pending');
+for (const p of processed) ns4[p] = 'done';
+
+snapshot({
+  line: 32,
+  title: 'BFS complete · ancestor sets final',
+  narration: `All nodes processed. ancestors[0]={}, ancestors[1]={0}, ancestors[2]={0}, ancestors[3]={0,1,2}, ancestors[4]={0,1,2,3}. Now answer queries.`,
+  nodeState: ns4.slice(),
+  indeg: indeg.slice(),
+  ancestors: deepCopyAncestors(ancestors),
+  queue: [],
+  doneEdges: [...doneEdges].map(k => k.split('-').map(Number)),
+});
+
+// Queries
+const queryResults = new Array(QUERIES.length).fill(null);
+for (let qi = 0; qi < QUERIES.length; qi++) {
+  const [u, v] = QUERIES[qi];
+  const ans = ancestors[v].has(u);
+  queryResults[qi] = ans;
+
+  let ns5 = Array(N).fill('pending');
+  for (const p of processed) ns5[p] = 'done';
+  ns5[u] = 'q-src';
+  ns5[v] = 'q-tgt';
+
+  snapshot({
+    line: 34,
+    title: `Query ${qi}: is ${u} a prereq of ${v}?`,
+    narration: `Check ancestors[${v}].contains(${u}). ancestors[${v}] = {${[...ancestors[v]].sort((a,b)=>a-b).join(', ')}}. Contains ${u}? ${ans ? '✓ YES' : '✗ NO'}.`,
+    nodeState: ns5.slice(),
+    indeg: indeg.slice(),
+    ancestors: deepCopyAncestors(ancestors),
+    queue: [],
+    currentQuery: qi,
+    queryResults: queryResults.slice(),
+    doneEdges: [...doneEdges].map(k => k.split('-').map(Number)),
+  });
+}
+
+snapshot({
+  line: 36,
+  title: 'Return result',
+  narration: `result = [${queryResults.map(r => r ? 'true' : 'false').join(', ')}].`,
+  nodeState: ns4.slice(),
+  indeg: indeg.slice(),
+  ancestors: deepCopyAncestors(ancestors),
+  queue: [],
+  queryResults: queryResults.slice(),
+  doneEdges: [...doneEdges].map(k => k.split('-').map(Number)),
+});
+
+// ───────────── Rendering ─────────────
+let currStep = 0;
+let playing = false;
+let playTimer = null;
+
+const codeLines = document.querySelectorAll('.code .line');
+const queueEl = document.getElementById('queue');
+const ancGrid = document.getElementById('ancestors-grid');
+const qListEl = document.getElementById('queries-list');
+const logEl = document.getElementById('log');
+const stepInd = document.getElementById('step-indicator');
+const edgesGroup = document.getElementById('edges');
+const nodesGroup = document.getElementById('nodes');
+
+function buildSvg() {
+  for (const [from, to] of edges) {
+    const p1 = POS[from], p2 = POS[to];
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const len = Math.sqrt(dx*dx + dy*dy);
+    const r = 24;
+    const sx = p1.x + dx/len * r, sy = p1.y + dy/len * r;
+    const ex = p2.x - dx/len * (r+6), ey = p2.y - dy/len * (r+6);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', sx); line.setAttribute('y1', sy);
+    line.setAttribute('x2', ex); line.setAttribute('y2', ey);
+    line.setAttribute('class', 'edge-line');
+    line.setAttribute('marker-end', 'url(#arrow)');
+    line.dataset.from = from; line.dataset.to = to;
+    edgesGroup.appendChild(line);
+  }
+  for (let i = 0; i < N; i++) {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.id = `n${i}`;
+    const circ = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circ.setAttribute('cx', POS[i].x); circ.setAttribute('cy', POS[i].y);
+    circ.setAttribute('r', 24);
+    circ.setAttribute('class', 'node-bg');
+    g.appendChild(circ);
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', POS[i].x); label.setAttribute('y', POS[i].y - 1);
+    label.setAttribute('class', 'node-label');
+    label.textContent = i;
+    g.appendChild(label);
+    const sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    sub.setAttribute('x', POS[i].x); sub.setAttribute('y', POS[i].y + 12);
+    sub.setAttribute('class', 'node-sub');
+    sub.textContent = `in:${indegInit[i]}`;
+    sub.id = `sub-${i}`;
+    g.appendChild(sub);
+    nodesGroup.appendChild(g);
+  }
+}
+buildSvg();
+
+function render(i) {
+  const s = steps[i];
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (s.line) {
+    const line = document.querySelector(`.code .line[data-line="${s.line}"]`);
+    if (line) line.classList.add('active');
+  }
+
+  for (let j = 0; j < N; j++) {
+    const circ = document.querySelector(`#n${j} .node-bg`);
+    const sub = document.getElementById(`sub-${j}`);
+    circ.setAttribute('class', 'node-bg ' + (s.nodeState[j] || 'pending'));
+    sub.textContent = `in:${s.indeg[j]}`;
+    let subCls = 'node-sub';
+    if (s.nodeState[j] === 'done') subCls += ' done';
+    else if (s.justDec === j) subCls += ' dec';
+    else if (s.indeg[j] === 0 && s.nodeState[j] === 'ready') subCls += ' zero';
+    sub.setAttribute('class', subCls);
+  }
+
+  const edgeLines = edgesGroup.querySelectorAll('.edge-line');
+  edgeLines.forEach(el => {
+    const from = +el.dataset.from, to = +el.dataset.to;
+    let cls = 'edge-line', marker = 'url(#arrow)';
+    const isDone = s.doneEdges.some(e => e[0] === from && e[1] === to);
+    if (s.activeEdge && s.activeEdge[0] === from && s.activeEdge[1] === to) {
+      cls += ' active'; marker = 'url(#arrow-active)';
+    } else if (isDone) {
+      cls += ' done'; marker = 'url(#arrow-done)';
+    }
+    el.setAttribute('class', cls);
+    el.setAttribute('marker-end', marker);
+  });
+
+  queueEl.innerHTML = '';
+  if (s.queue.length === 0) {
+    const e = document.createElement('span');
+    e.className = 'q-empty'; e.textContent = 'empty';
+    queueEl.appendChild(e);
+  } else {
+    s.queue.forEach((node, idx) => {
+      if (idx > 0) {
+        const a = document.createElement('span');
+        a.className = 'q-arrow'; a.textContent = '→';
+        queueEl.appendChild(a);
+      }
+      const q = document.createElement('span');
+      q.className = 'q-item' + (idx === 0 ? ' front' : '');
+      q.textContent = node;
+      queueEl.appendChild(q);
+    });
+  }
+
+  ancGrid.innerHTML = '';
+  for (let j = 0; j < N; j++) {
+    const row = document.createElement('div');
+    let cls = 'anc-row';
+    if (s.nodeState[j] === 'current') cls += ' current';
+    if (s.updatedAncestor === j) cls += ' updated';
+    row.className = cls;
+
+    const k = document.createElement('span');
+    k.className = 'anc-key'; k.textContent = `${j}:`;
+    row.appendChild(k);
+
+    const id = document.createElement('span');
+    id.className = 'anc-indeg'; id.textContent = `in=${s.indeg[j]}`;
+    row.appendChild(id);
+
+    const v = document.createElement('span');
+    v.className = 'anc-vals';
+    const set = s.ancestors[j];
+    if (set.size === 0) {
+      const e = document.createElement('span');
+      e.className = 'anc-empty'; e.textContent = '{ }';
+      v.appendChild(e);
+    } else {
+      const sorted = [...set].sort((a,b)=>a-b);
+      for (const x of sorted) {
+        const chip = document.createElement('span');
+        chip.className = 'anc-val';
+        if (s.updatedAncestor === j && s.freshAncestors.has(x)) chip.className += ' fresh';
+        chip.textContent = x;
+        v.appendChild(chip);
+      }
+    }
+    row.appendChild(v);
+    ancGrid.appendChild(row);
+  }
+
+  qListEl.innerHTML = '';
+  for (let qi = 0; qi < QUERIES.length; qi++) {
+    const [u, v] = QUERIES[qi];
+    const row = document.createElement('div');
+    row.className = 'query-row' + (s.currentQuery === qi ? ' active' : '');
+    const idxEl = document.createElement('span');
+    idxEl.className = 'q-idx'; idxEl.textContent = `Q${qi}`;
+    const txt = document.createElement('span');
+    txt.className = 'q-text'; txt.textContent = `is ${u} a prereq of ${v}?`;
+    const ans = document.createElement('span');
+    const r = s.queryResults[qi];
+    if (r === null) {
+      ans.className = 'q-ans pending'; ans.textContent = '—';
+    } else if (r === true) {
+      ans.className = 'q-ans yes'; ans.textContent = 'true';
+    } else {
+      ans.className = 'q-ans no'; ans.textContent = 'false';
+    }
+    row.appendChild(idxEl); row.appendChild(txt); row.appendChild(ans);
+    qListEl.appendChild(row);
+  }
+
+  logEl.innerHTML = `<div class="step-title">${s.title}</div>${s.narration}`;
+  stepInd.textContent = `step ${i + 1} / ${steps.length}`;
+  document.getElementById('prev').disabled = (i === 0);
+  document.getElementById('next').disabled = (i === steps.length - 1);
+}
+
+document.getElementById('prev').onclick = () => { if (currStep > 0) { currStep--; render(currStep); } };
+document.getElementById('next').onclick = () => { if (currStep < steps.length - 1) { currStep++; render(currStep); } };
+document.getElementById('reset').onclick = () => { currStep = 0; stopPlay(); render(currStep); };
+document.getElementById('play').onclick = () => { if (playing) stopPlay(); else startPlay(); };
+
+function startPlay() {
+  playing = true;
+  document.getElementById('play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (currStep >= steps.length - 1) stopPlay();
+    else { currStep++; render(currStep); }
+  }, 900);
+}
+function stopPlay() {
+  playing = false;
+  document.getElementById('play').textContent = '▶ Play';
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') { if (currStep < steps.length - 1) { currStep++; render(currStep); } }
+  else if (e.key === 'ArrowLeft' || e.key === 'p') { if (currStep > 0) { currStep--; render(currStep); } }
+  else if (e.key === ' ') { e.preventDefault(); if (playing) stopPlay(); else startPlay(); }
+  else if (e.key === 'r' || e.key === 'R') { currStep = 0; stopPlay(); render(currStep); }
+});
+
+render(0);
+</script>
+</body>
+</html>
