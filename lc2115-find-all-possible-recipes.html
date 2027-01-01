@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 2115 · Find All Possible Recipes · Kahn's BFS on String DAG</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --pink: #ff7b72;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+  .app {
+    display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-supply { background: rgba(57,208,216,0.2); border-color: var(--cyan); }
+  .legend .sw-recipe { background: var(--bg-elev); border-color: var(--border); }
+  .legend .sw-missing { background: rgba(248,81,73,0.2); border-color: var(--red); }
+  .legend .sw-ready { background: rgba(88,166,255,0.3); border-color: var(--accent); }
+  .legend .sw-current { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-made { background: rgba(63,185,80,0.3); border-color: var(--green); }
+  .legend .sw-stuck { background: rgba(255,123,114,0.2); border-color: var(--pink); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(340px, 1.0fr) minmax(420px, 1.3fr) minmax(300px, 0.95fr);
+    grid-template-rows: 1fr; gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.58rem; line-height: 1.5;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .stage-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .graph-pane, .indeg-pane {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.55rem;
+  }
+  .graph-pane h3, .indeg-pane h3 {
+    margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+
+  svg.graph { width: 100%; height: 340px; display: block; }
+  .node-bg { fill: var(--bg-elev); stroke: var(--border); stroke-width: 1.5; transition: fill 0.2s, stroke 0.2s; }
+  .node-bg.supply { fill: rgba(57,208,216,0.18); stroke: var(--cyan); stroke-width: 2; }
+  .node-bg.missing { fill: rgba(248,81,73,0.2); stroke: var(--red); stroke-width: 2; stroke-dasharray: 3 3; }
+  .node-bg.ready { fill: rgba(88,166,255,0.25); stroke: var(--accent); stroke-width: 2.5; }
+  .node-bg.current { fill: rgba(210,153,34,0.35); stroke: var(--yellow); stroke-width: 3; }
+  .node-bg.made { fill: rgba(63,185,80,0.28); stroke: var(--green); stroke-width: 2.5; }
+  .node-bg.stuck { fill: rgba(255,123,114,0.2); stroke: var(--pink); stroke-width: 2; stroke-dasharray: 5 3; }
+  .node-label { fill: var(--fg); font-family: "SF Mono", monospace; font-size: 10px; text-anchor: middle; font-weight: 700; }
+  .node-sub { fill: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 8px; text-anchor: middle; }
+  .node-sub.dec { fill: var(--yellow); font-weight: 700; }
+  .node-sub.zero { fill: var(--accent); font-weight: 700; }
+  .node-sub.made { fill: var(--green); }
+  .node-sub.stuck { fill: var(--pink); }
+  .edge-line { stroke: var(--border); stroke-width: 1.5; fill: none; transition: stroke 0.2s, stroke-width 0.2s; }
+  .edge-line.active { stroke: var(--orange); stroke-width: 2.8; }
+  .edge-line.done { stroke: #284d2c; stroke-width: 1.0; stroke-dasharray: 3 3; }
+  .edge-line.stuck { stroke: var(--pink); stroke-width: 1.2; stroke-dasharray: 5 3; opacity: 0.6; }
+  .edge-arrow { fill: var(--border); }
+  .edge-arrow.active { fill: var(--orange); }
+  .edge-arrow.done { fill: #284d2c; }
+  .edge-arrow.stuck { fill: var(--pink); }
+
+  .indeg-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: 0.25rem; font-family: "SF Mono", monospace; font-size: 0.66rem;
+  }
+  .indeg-cell {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.2rem 0.4rem;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .indeg-cell.supply { background: rgba(57,208,216,0.1); border-color: var(--cyan); }
+  .indeg-cell.ready { background: rgba(88,166,255,0.18); border-color: var(--accent); }
+  .indeg-cell.current { background: rgba(210,153,34,0.2); border-color: var(--yellow); }
+  .indeg-cell.made { background: rgba(63,185,80,0.14); border-color: var(--green); }
+  .indeg-cell.stuck { background: rgba(255,123,114,0.14); border-color: var(--pink); color: var(--pink); }
+  .indeg-cell.missing { background: rgba(248,81,73,0.12); border-color: var(--red); color: var(--red); }
+  .indeg-cell.just-dec { background: rgba(210,153,34,0.14); border-color: var(--yellow); }
+  .indeg-cell .cname { color: var(--fg-muted); }
+  .indeg-cell .cval { color: var(--fg); font-weight: 700; }
+
+  .state-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .state-row {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.42rem 0.55rem;
+  }
+  .state-row h3 {
+    margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+
+  .queue, .result {
+    display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: center;
+    min-height: 1.8rem;
+  }
+  .q-item {
+    background: var(--bg-elev); border: 1.5px solid var(--accent);
+    color: var(--accent); border-radius: 4px; padding: 0.18rem 0.5rem;
+    font-family: "SF Mono", monospace; font-size: 0.68rem; font-weight: 700;
+    text-align: center;
+  }
+  .q-item.front { background: rgba(210,153,34,0.15); border-color: var(--yellow); color: var(--yellow); }
+  .q-item.supply { border-color: var(--cyan); color: var(--cyan); }
+  .r-item {
+    background: var(--bg-elev); border: 1.5px solid var(--green);
+    color: var(--green); border-radius: 4px; padding: 0.18rem 0.5rem;
+    font-family: "SF Mono", monospace; font-size: 0.68rem; font-weight: 700;
+    text-align: center;
+  }
+  .r-item.latest { background: rgba(63,185,80,0.22); }
+  .q-arrow { color: var(--fg-muted); font-family: "SF Mono", monospace; font-size: 0.72rem; }
+  .q-empty { color: var(--fg-muted); font-style: italic; font-size: 0.7rem; }
+
+  .step-log { font-family: "SF Mono", monospace; font-size: 0.66rem; color: var(--fg-dim); line-height: 1.5; }
+  .step-log .step-title { color: var(--accent-2); font-weight: 700; margin-bottom: 0.25rem; }
+  .step-log code { background: var(--bg-elev); padding: 0 4px; border-radius: 2px; color: var(--orange); }
+
+  footer.controls { display: flex; justify-content: center; align-items: center; gap: 0.5rem; padding: 0.35rem 0; }
+  footer.controls button {
+    background: var(--bg-elev); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 0.35rem 0.85rem; font-size: 0.75rem; cursor: pointer;
+    font-family: inherit; transition: background 0.15s, border-color 0.15s;
+  }
+  footer.controls button:hover { background: var(--border-soft); border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls button.play { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+  footer.controls .step-indicator { color: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 0.72rem; margin: 0 0.4rem; }
+  footer.controls .shortcuts { color: var(--fg-muted); font-size: 0.62rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>LC 2115 · Find All Possible Recipes from Given Supplies</h1>
+      <div class="sub">
+        Kahn's BFS on a string DAG — supplies seed the queue; recipes unlock when inDegree hits 0.
+        <code>supplies=[yeast, flour, cheese]</code> <code>recipes=[bread, sandwich, burger]</code>
+        → result: <b style="color: var(--green)">[bread, burger]</b>, sandwich stuck (missing meat)
+      </div>
+    </div>
+    <div class="legend">
+      <span class="chip"><span class="swatch sw-supply"></span>supply (seeded)</span>
+      <span class="chip"><span class="swatch sw-missing"></span>unknown (never produced)</span>
+      <span class="chip"><span class="swatch sw-ready"></span>in queue</span>
+      <span class="chip"><span class="swatch sw-current"></span>polled</span>
+      <span class="chip"><span class="swatch sw-made"></span>made (in result)</span>
+      <span class="chip"><span class="swatch sw-stuck"></span>stuck (inDeg > 0 at end)</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="panel code-panel col-code">
+      <h2>Java</h2>
+      <pre class="code" id="code">
+<span class="line" data-line="1"><span class="k">public</span> List&lt;String&gt; <span class="f">findAllRecipes</span>(String[] recipes, List&lt;List&lt;String&gt;&gt; ingredients, String[] supplies) {</span>
+<span class="line" data-line="2">    List&lt;String&gt; result = <span class="k">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" data-line="3">    Map&lt;String, List&lt;String&gt;&gt; graph = <span class="k">new</span> HashMap&lt;&gt;();</span>
+<span class="line" data-line="4">    Map&lt;String, Integer&gt; inDegree = <span class="k">new</span> HashMap&lt;&gt;();</span>
+<span class="line" data-line="5"></span>
+<span class="line" data-line="6">    <span class="k">for</span> (String supply: supplies) {</span>
+<span class="line" data-line="7">        graph.put(supply, <span class="k">new</span> ArrayList&lt;&gt;());</span>
+<span class="line" data-line="8">        inDegree.put(supply, <span class="n">0</span>);</span>
+<span class="line" data-line="9">    }</span>
+<span class="line" data-line="10">    <span class="k">for</span> (String recipe: recipes) {</span>
+<span class="line" data-line="11">        graph.put(recipe, <span class="k">new</span> ArrayList&lt;&gt;());</span>
+<span class="line" data-line="12">        inDegree.put(recipe, <span class="n">0</span>);</span>
+<span class="line" data-line="13">    }</span>
+<span class="line" data-line="14">    <span class="k">for</span> (List&lt;String&gt; ings: ingredients) {</span>
+<span class="line" data-line="15">        <span class="k">for</span> (String ing: ings) {</span>
+<span class="line" data-line="16">            <span class="k">if</span> (!graph.containsKey(ing)) {</span>
+<span class="line" data-line="17">                graph.put(ing, <span class="k">new</span> ArrayList&lt;&gt;());</span>
+<span class="line" data-line="18">                inDegree.put(ing, <span class="n">0</span>);</span>
+<span class="line" data-line="19">            }</span>
+<span class="line" data-line="20">        }</span>
+<span class="line" data-line="21">    }</span>
+<span class="line" data-line="22"></span>
+<span class="line" data-line="23">    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; recipes.length; i++) {</span>
+<span class="line" data-line="24">        String child = recipes[i];</span>
+<span class="line" data-line="25">        <span class="k">for</span> (String parent: ingredients.get(i)) {</span>
+<span class="line" data-line="26">            graph.get(parent).add(child);</span>
+<span class="line" data-line="27">            inDegree.put(child, inDegree.get(child) + <span class="n">1</span>);</span>
+<span class="line" data-line="28">        }</span>
+<span class="line" data-line="29">    }</span>
+<span class="line" data-line="30"></span>
+<span class="line" data-line="31">    Queue&lt;String&gt; queue = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" data-line="32">    <span class="k">for</span> (String supply: supplies) { queue.offer(supply); }</span>
+<span class="line" data-line="33"></span>
+<span class="line" data-line="34">    <span class="k">while</span> (!queue.isEmpty()) {</span>
+<span class="line" data-line="35">        String curr = queue.poll();</span>
+<span class="line" data-line="36">        <span class="k">for</span> (String neighbor: graph.get(curr)) {</span>
+<span class="line" data-line="37">            inDegree.put(neighbor, inDegree.get(neighbor) - <span class="n">1</span>);</span>
+<span class="line" data-line="38">            <span class="k">if</span> (inDegree.get(neighbor) == <span class="n">0</span>) {</span>
+<span class="line" data-line="39">                result.add(neighbor);</span>
+<span class="line" data-line="40">                queue.offer(neighbor);</span>
+<span class="line" data-line="41">            }</span>
+<span class="line" data-line="42">        }</span>
+<span class="line" data-line="43">    }</span>
+<span class="line" data-line="44">    <span class="k">return</span> result;</span>
+<span class="line" data-line="45">}</span>
+      </pre>
+    </section>
+
+    <section class="panel">
+      <h2>Ingredient DAG</h2>
+      <div class="stage-area">
+        <div class="graph-pane">
+          <h3>Nodes (supplies/recipes/unknowns) · edges ingredient → recipe</h3>
+          <svg class="graph" id="graph" viewBox="0 0 600 340">
+            <defs>
+              <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow"/>
+              </marker>
+              <marker id="arrow-active" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow active"/>
+              </marker>
+              <marker id="arrow-done" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow done"/>
+              </marker>
+              <marker id="arrow-stuck" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow stuck"/>
+              </marker>
+            </defs>
+            <g id="edges"></g>
+            <g id="nodes"></g>
+          </svg>
+        </div>
+        <div class="indeg-pane">
+          <h3>inDegree · live</h3>
+          <div class="indeg-grid" id="indeg-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Kahn's State</h2>
+      <div class="state-area">
+        <div class="state-row">
+          <h3>Queue (FIFO)</h3>
+          <div class="queue" id="queue"></div>
+        </div>
+        <div class="state-row">
+          <h3>Result · recipes made</h3>
+          <div class="result" id="result"></div>
+        </div>
+        <div class="state-row">
+          <h3>Narration</h3>
+          <div class="step-log" id="log">—</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="controls">
+    <button id="reset">⟲ Reset</button>
+    <button id="prev">◀ Prev</button>
+    <button id="play" class="play">▶ Play</button>
+    <button id="next">Next ▶</button>
+    <span class="step-indicator" id="step-indicator">step 0 / 0</span>
+    <span class="shortcuts">←/→ · space play · r reset</span>
+  </footer>
+</div>
+
+<script>
+// ───────────── Problem setup ─────────────
+const RECIPES = ["bread", "sandwich", "burger"];
+const INGREDIENTS = [["yeast","flour"], ["bread","meat"], ["bread","cheese"]];
+const SUPPLIES = ["yeast", "flour", "cheese"];
+
+// Layout positions
+const POS = {
+  "yeast":    {x:  90, y:  60},
+  "flour":    {x: 220, y:  60},
+  "meat":     {x: 370, y:  60},
+  "cheese":   {x: 510, y:  60},
+  "bread":    {x: 155, y: 170},
+  "sandwich": {x: 340, y: 280},
+  "burger":   {x: 500, y: 200},
+};
+
+const SUPPLY_SET = new Set(SUPPLIES);
+const RECIPE_SET = new Set(RECIPES);
+
+// Collect all nodes
+const nodes = new Set([...SUPPLIES, ...RECIPES]);
+for (const ings of INGREDIENTS) {
+  for (const ing of ings) nodes.add(ing);
+}
+const NODES = [...nodes];
+
+// Node role
+function nodeRole(name) {
+  if (SUPPLY_SET.has(name)) return 'supply';
+  if (RECIPE_SET.has(name)) return 'recipe';
+  return 'unknown';
+}
+
+// Build ground-truth graph & inDegree
+const graphGT = {};
+const indegGT = {};
+for (const n of NODES) { graphGT[n] = []; indegGT[n] = 0; }
+const allEdges = [];
+for (let i = 0; i < RECIPES.length; i++) {
+  const child = RECIPES[i];
+  for (const parent of INGREDIENTS[i]) {
+    graphGT[parent].push(child);
+    indegGT[child]++;
+    allEdges.push([parent, child]);
+  }
+}
+
+// ───────────── Step generator ─────────────
+const steps = [];
+function snapshot(cfg) {
+  steps.push(Object.assign({
+    line: null,
+    title: '',
+    narration: '',
+    nodeState: {},      // node → 'pending' | 'supply' | 'ready' | 'current' | 'made' | 'stuck' | 'missing'
+    indeg: {...indegGT},
+    justDec: null,
+    activeEdge: null,
+    doneEdges: [],
+    queue: [],
+    result: [],
+    builtNodes: new Set(),  // which nodes have been added to graph/inDegree (for build phase)
+  }, cfg));
+}
+
+// initial state
+function baseState() {
+  const s = {};
+  for (const n of NODES) {
+    s[n] = nodeRole(n) === 'unknown' ? 'missing' : 'pending';
+  }
+  return s;
+}
+
+snapshot({
+  line: 1,
+  title: 'Problem setup',
+  narration: 'recipes = ["bread", "sandwich", "burger"]. supplies = [yeast, flour, cheese]. ingredients: bread needs {yeast, flour}; sandwich needs {bread, meat}; burger needs {bread, cheese}. meat is NEITHER a supply NOR a recipe — sandwich will be stuck.',
+  nodeState: baseState(),
+  indeg: {...indegGT},
+});
+
+// Build: init supplies
+snapshot({
+  line: 6,
+  title: 'Init graph + inDegree for supplies',
+  narration: 'Put empty adjacency list and inDegree=0 for each supply. These are the seed nodes for BFS.',
+  nodeState: baseState(),
+  indeg: {...indegGT},
+});
+
+// Build: init recipes
+snapshot({
+  line: 10,
+  title: 'Init graph + inDegree for recipes',
+  narration: 'Recipes start with inDegree=0; will be incremented as we process each ingredient below.',
+  nodeState: baseState(),
+  indeg: Object.fromEntries(NODES.map(n => [n, 0])),
+});
+
+// Build: init unknowns
+snapshot({
+  line: 14,
+  title: 'Init unknown ingredients (meat)',
+  narration: 'meat appears in sandwich\'s ingredients but is NOT a supply NOR a recipe. Still needs a graph entry so the edge-build loop can call graph.get(meat).add(sandwich). It stays at inDegree=0 but is NEVER seeded in the queue.',
+  nodeState: baseState(),
+  indeg: Object.fromEntries(NODES.map(n => [n, 0])),
+});
+
+// Build edges: per recipe
+const builtEdges = new Set();
+function edgeKey(a, b) { return `${a}->${b}`; }
+
+for (let i = 0; i < RECIPES.length; i++) {
+  const child = RECIPES[i];
+  for (const parent of INGREDIENTS[i]) {
+    builtEdges.add(edgeKey(parent, child));
+
+    const indegRunning = {};
+    for (const n of NODES) indegRunning[n] = 0;
+    // re-compute from builtEdges
+    for (const k of builtEdges) {
+      const [, c] = k.split('->');
+      indegRunning[c]++;
+    }
+
+    snapshot({
+      line: 26,
+      title: `Add edge ${parent} → ${child}`,
+      narration: `graph[${parent}].add(${child}). inDegree[${child}]: ${indegRunning[child] - 1} → ${indegRunning[child]}.`,
+      nodeState: baseState(),
+      indeg: indegRunning,
+      doneEdges: [...builtEdges].map(k => k.split('->')),
+    });
+  }
+}
+
+// Seed queue
+const queue = [];
+const indeg = {...indegGT};
+for (const s of SUPPLIES) queue.push(s);
+const nsSeed = baseState();
+for (const q of queue) nsSeed[q] = 'ready';
+
+snapshot({
+  line: 31,
+  title: 'Seed queue with supplies',
+  narration: `Enqueue all supplies: [${queue.join(', ')}]. Note we seed supplies explicitly, NOT all 0-inDegree nodes (meat is 0 too but isn\'t a supply → must not be seeded).`,
+  nodeState: nsSeed,
+  indeg: {...indeg},
+  queue: queue.slice(),
+  doneEdges: allEdges.slice(),
+});
+
+// BFS
+const result = [];
+const stuckFlag = {};
+
+while (queue.length > 0) {
+  const curr = queue.shift();
+
+  // Poll step
+  const ns = baseState();
+  for (const q of queue) ns[q] = 'ready';
+  for (const r of result) ns[r] = 'made';
+  ns[curr] = 'current';
+
+  snapshot({
+    line: 35,
+    title: `Poll "${curr}"`,
+    narration: `Take "${curr}" off the queue.`,
+    nodeState: ns,
+    indeg: {...indeg},
+    queue: queue.slice(),
+    result: result.slice(),
+    doneEdges: allEdges.slice(),
+  });
+
+  for (const neighbor of graphGT[curr]) {
+    indeg[neighbor]--;
+    const ns2 = baseState();
+    for (const q of queue) ns2[q] = 'ready';
+    for (const r of result) ns2[r] = 'made';
+    ns2[curr] = 'current';
+
+    let addedMsg = '';
+    if (indeg[neighbor] === 0) {
+      result.push(neighbor);
+      queue.push(neighbor);
+      ns2[neighbor] = 'ready';
+      addedMsg = ` → inDeg hit 0, ADD "${neighbor}" to result and enqueue`;
+    }
+
+    snapshot({
+      line: 37,
+      title: `Relax edge "${curr}" → "${neighbor}"`,
+      narration: `inDegree["${neighbor}"]: ${indeg[neighbor] + 1} → ${indeg[neighbor]}${addedMsg}.`,
+      nodeState: ns2,
+      indeg: {...indeg},
+      queue: queue.slice(),
+      result: result.slice(),
+      justDec: neighbor,
+      activeEdge: [curr, neighbor],
+      doneEdges: allEdges.slice(),
+    });
+  }
+}
+
+// Final
+const nsFinal = baseState();
+for (const r of result) nsFinal[r] = 'made';
+// Mark stuck nodes
+for (const n of NODES) {
+  if (nodeRole(n) === 'recipe' && !result.includes(n)) {
+    nsFinal[n] = 'stuck';
+  }
+}
+snapshot({
+  line: 44,
+  title: `Queue empty → return result`,
+  narration: `result = [${result.map(r => `"${r}"`).join(', ')}]. sandwich never reached inDegree 0 (meat was never polled) → not in result.`,
+  nodeState: nsFinal,
+  indeg: {...indeg},
+  queue: [],
+  result: result.slice(),
+  doneEdges: allEdges.slice(),
+});
+
+// ───────────── Rendering ─────────────
+let currStep = 0;
+let playing = false;
+let playTimer = null;
+
+const codeLines = document.querySelectorAll('.code .line');
+const queueEl = document.getElementById('queue');
+const resultEl = document.getElementById('result');
+const indegGrid = document.getElementById('indeg-grid');
+const logEl = document.getElementById('log');
+const stepInd = document.getElementById('step-indicator');
+const edgesGroup = document.getElementById('edges');
+const nodesGroup = document.getElementById('nodes');
+
+function buildSvg() {
+  // Edges
+  for (const [from, to] of allEdges) {
+    const p1 = POS[from], p2 = POS[to];
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const len = Math.sqrt(dx*dx + dy*dy);
+    const r = 28;
+    const sx = p1.x + dx/len * r;
+    const sy = p1.y + dy/len * r;
+    const ex = p2.x - dx/len * (r + 6);
+    const ey = p2.y - dy/len * (r + 6);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', sx); line.setAttribute('y1', sy);
+    line.setAttribute('x2', ex); line.setAttribute('y2', ey);
+    line.setAttribute('class', 'edge-line');
+    line.setAttribute('marker-end', 'url(#arrow)');
+    line.dataset.from = from;
+    line.dataset.to = to;
+    edgesGroup.appendChild(line);
+  }
+  // Nodes
+  for (const name of NODES) {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.id = `n-${name}`;
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    rect.setAttribute('cx', POS[name].x);
+    rect.setAttribute('cy', POS[name].y);
+    rect.setAttribute('rx', 36);
+    rect.setAttribute('ry', 22);
+    rect.setAttribute('class', 'node-bg');
+    g.appendChild(rect);
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', POS[name].x); label.setAttribute('y', POS[name].y - 1);
+    label.setAttribute('class', 'node-label');
+    label.textContent = name;
+    g.appendChild(label);
+    const sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    sub.setAttribute('x', POS[name].x); sub.setAttribute('y', POS[name].y + 12);
+    sub.setAttribute('class', 'node-sub');
+    sub.textContent = `in:${indegGT[name]}`;
+    sub.id = `sub-${name}`;
+    g.appendChild(sub);
+    nodesGroup.appendChild(g);
+  }
+}
+buildSvg();
+
+function render(i) {
+  const s = steps[i];
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (s.line) {
+    const line = document.querySelector(`.code .line[data-line="${s.line}"]`);
+    if (line) line.classList.add('active');
+  }
+
+  for (const name of NODES) {
+    const bg = document.querySelector(`#n-${CSS.escape(name)} .node-bg`);
+    const sub = document.getElementById(`sub-${name}`);
+    const state = s.nodeState[name] || 'pending';
+    let cls = 'node-bg';
+    if (state === 'supply') cls += ' supply';
+    else if (state === 'ready') cls += ' ready';
+    else if (state === 'current') cls += ' current';
+    else if (state === 'made') cls += ' made';
+    else if (state === 'stuck') cls += ' stuck';
+    else if (state === 'missing') cls += ' missing';
+    else if (state === 'pending' && nodeRole(name) === 'supply') cls += ' supply';
+    else if (state === 'pending' && nodeRole(name) === 'unknown') cls += ' missing';
+    bg.setAttribute('class', cls);
+
+    sub.textContent = `in:${s.indeg[name] ?? 0}`;
+    let subClass = 'node-sub';
+    if (state === 'made') subClass += ' made';
+    else if (state === 'stuck') subClass += ' stuck';
+    else if (s.justDec === name) subClass += ' dec';
+    else if ((s.indeg[name] ?? 0) === 0 && state === 'ready') subClass += ' zero';
+    sub.setAttribute('class', subClass);
+  }
+
+  const edgeLines = edgesGroup.querySelectorAll('.edge-line');
+  edgeLines.forEach(el => {
+    const from = el.dataset.from;
+    const to = el.dataset.to;
+    let cls = 'edge-line';
+    let marker = 'url(#arrow)';
+    const isDone = s.doneEdges.some(e => e[0] === from && e[1] === to);
+    const isActive = s.activeEdge && s.activeEdge[0] === from && s.activeEdge[1] === to;
+    // Check if this edge leads to a stuck node
+    const isStuckEdge = !isActive && i === steps.length - 1 && s.nodeState[to] === 'stuck';
+    if (isActive) {
+      cls += ' active'; marker = 'url(#arrow-active)';
+    } else if (isStuckEdge) {
+      cls += ' stuck'; marker = 'url(#arrow-stuck)';
+    } else if (isDone) {
+      cls += ' done'; marker = 'url(#arrow-done)';
+    }
+    el.setAttribute('class', cls);
+    el.setAttribute('marker-end', marker);
+  });
+
+  queueEl.innerHTML = '';
+  if (s.queue.length === 0) {
+    const e = document.createElement('span');
+    e.className = 'q-empty'; e.textContent = 'empty';
+    queueEl.appendChild(e);
+  } else {
+    s.queue.forEach((node, idx) => {
+      if (idx > 0) {
+        const a = document.createElement('span');
+        a.className = 'q-arrow'; a.textContent = '→';
+        queueEl.appendChild(a);
+      }
+      const q = document.createElement('span');
+      let cls = 'q-item';
+      if (idx === 0) cls += ' front';
+      if (SUPPLY_SET.has(node)) cls += ' supply';
+      q.className = cls;
+      q.textContent = node;
+      queueEl.appendChild(q);
+    });
+  }
+
+  resultEl.innerHTML = '';
+  if (s.result.length === 0) {
+    const e = document.createElement('span');
+    e.className = 'q-empty'; e.textContent = 'empty';
+    resultEl.appendChild(e);
+  } else {
+    s.result.forEach((node, idx) => {
+      if (idx > 0) {
+        const a = document.createElement('span');
+        a.className = 'q-arrow'; a.textContent = ',';
+        resultEl.appendChild(a);
+      }
+      const r = document.createElement('span');
+      r.className = 'r-item' + (idx === s.result.length - 1 ? ' latest' : '');
+      r.textContent = node;
+      resultEl.appendChild(r);
+    });
+  }
+
+  indegGrid.innerHTML = '';
+  for (const name of NODES) {
+    const cell = document.createElement('div');
+    const state = s.nodeState[name] || 'pending';
+    let cls = 'indeg-cell';
+    if (state === 'current') cls += ' current';
+    else if (state === 'made') cls += ' made';
+    else if (state === 'stuck') cls += ' stuck';
+    else if (state === 'missing') cls += ' missing';
+    else if (state === 'ready') cls += ' ready';
+    else if (SUPPLY_SET.has(name)) cls += ' supply';
+    if (s.justDec === name && state !== 'made') cls += ' just-dec';
+    cell.className = cls;
+    cell.innerHTML = `<span class="cname">${name}</span><span class="cval">${s.indeg[name] ?? 0}</span>`;
+    indegGrid.appendChild(cell);
+  }
+
+  logEl.innerHTML = `<div class="step-title">${s.title}</div>${s.narration}`;
+  stepInd.textContent = `step ${i + 1} / ${steps.length}`;
+  document.getElementById('prev').disabled = (i === 0);
+  document.getElementById('next').disabled = (i === steps.length - 1);
+}
+
+document.getElementById('prev').onclick = () => { if (currStep > 0) { currStep--; render(currStep); } };
+document.getElementById('next').onclick = () => { if (currStep < steps.length - 1) { currStep++; render(currStep); } };
+document.getElementById('reset').onclick = () => { currStep = 0; stopPlay(); render(currStep); };
+document.getElementById('play').onclick = () => { if (playing) stopPlay(); else startPlay(); };
+
+function startPlay() {
+  playing = true;
+  document.getElementById('play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (currStep >= steps.length - 1) { stopPlay(); }
+    else { currStep++; render(currStep); }
+  }, 900);
+}
+function stopPlay() {
+  playing = false;
+  document.getElementById('play').textContent = '▶ Play';
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') {
+    if (currStep < steps.length - 1) { currStep++; render(currStep); }
+  } else if (e.key === 'ArrowLeft' || e.key === 'p') {
+    if (currStep > 0) { currStep--; render(currStep); }
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    if (playing) stopPlay(); else startPlay();
+  } else if (e.key === 'r' || e.key === 'R') {
+    currStep = 0; stopPlay(); render(currStep);
+  }
+});
+
+render(0);
+</script>
+</body>
+</html>
