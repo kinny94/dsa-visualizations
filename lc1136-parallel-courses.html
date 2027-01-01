@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 1136 · Parallel Courses · Kahn's BFS with Semester Counting</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-code: #0a0e14;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --fg-muted: #6e7681;
+    --accent: #58a6ff;
+    --accent-2: #d2a8ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --orange: #ffa657;
+    --yellow: #d29922;
+    --purple: #bc8cff;
+    --cyan: #39d0d8;
+    --pink: #ff7b72;
+    --border: #30363d;
+    --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.4; height: 100vh; overflow: hidden;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem;
+  }
+
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-pending { background: var(--bg-elev); border-color: var(--border); }
+  .legend .sw-ready { background: rgba(88,166,255,0.3); border-color: var(--accent); }
+  .legend .sw-current { background: var(--yellow); border-color: var(--yellow); }
+  .legend .sw-done { background: rgba(63,185,80,0.3); border-color: var(--green); }
+  .legend .sw-thissem { background: rgba(188,140,255,0.3); border-color: var(--purple); }
+
+  main.stage {
+    display: grid;
+    grid-template-columns: minmax(340px, 1.0fr) minmax(420px, 1.3fr) minmax(300px, 0.95fr);
+    grid-template-rows: 1fr;
+    gap: 0.6rem; min-height: 0;
+  }
+  @media (max-width: 1100px) {
+    main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+    main.stage .col-code { grid-column: 1 / span 2; }
+  }
+
+  .panel {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .panel h2 {
+    margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2);
+    font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+
+  .panel.code-panel { overflow: hidden; }
+  pre.code {
+    background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px;
+    border: 1px solid var(--border-soft); font-size: 0.6rem; line-height: 1.55;
+    overflow: auto; margin: 0; flex: 1; min-height: 0;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+  }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .line {
+    display: block; padding: 0 0.4rem; margin: 0 -0.4rem;
+    border-left: 3px solid transparent; border-radius: 3px;
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  pre.code .line.active {
+    background: rgba(210, 153, 34, 0.17); border-left-color: var(--yellow);
+    box-shadow: inset 0 0 0 1px rgba(210, 153, 34, 0.25);
+  }
+
+  .stage-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .graph-pane, .indeg-pane {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.4rem 0.55rem;
+  }
+  .graph-pane h3, .indeg-pane h3 {
+    margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+
+  svg.graph { width: 100%; height: 400px; display: block; }
+  .node-bg { fill: var(--bg-elev); stroke: var(--border); stroke-width: 1.5; transition: fill 0.2s, stroke 0.2s; }
+  .node-bg.ready { fill: rgba(88,166,255,0.25); stroke: var(--accent); stroke-width: 2.5; }
+  .node-bg.thissem { fill: rgba(188,140,255,0.3); stroke: var(--purple); stroke-width: 2.5; }
+  .node-bg.current { fill: rgba(210,153,34,0.35); stroke: var(--yellow); stroke-width: 3; }
+  .node-bg.done { fill: rgba(63,185,80,0.28); stroke: var(--green); stroke-width: 2.5; }
+  .node-label { fill: var(--fg); font-family: "SF Mono", monospace; font-size: 13px; text-anchor: middle; font-weight: 700; }
+  .node-sub { fill: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 9px; text-anchor: middle; }
+  .node-sub.dec { fill: var(--yellow); font-weight: 700; }
+  .node-sub.zero { fill: var(--accent); font-weight: 700; }
+  .node-sub.done { fill: var(--green); }
+  .edge-line { stroke: var(--border); stroke-width: 1.5; fill: none; transition: stroke 0.2s, stroke-width 0.2s; }
+  .edge-line.active { stroke: var(--orange); stroke-width: 2.8; }
+  .edge-line.done { stroke: #284d2c; stroke-width: 1.0; stroke-dasharray: 3 3; }
+  .edge-arrow { fill: var(--border); }
+  .edge-arrow.active { fill: var(--orange); }
+  .edge-arrow.done { fill: #284d2c; }
+
+  .indeg-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+    gap: 0.25rem; font-family: "SF Mono", monospace; font-size: 0.68rem;
+  }
+  .indeg-cell {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--bg); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.2rem 0.4rem;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .indeg-cell.ready { background: rgba(88,166,255,0.18); border-color: var(--accent); }
+  .indeg-cell.current { background: rgba(210,153,34,0.2); border-color: var(--yellow); }
+  .indeg-cell.done { background: rgba(63,185,80,0.14); border-color: var(--green); color: var(--fg-muted); }
+  .indeg-cell.thissem { background: rgba(188,140,255,0.18); border-color: var(--purple); }
+  .indeg-cell.just-dec { background: rgba(210,153,34,0.14); border-color: var(--yellow); }
+  .indeg-cell .cname { color: var(--fg-muted); }
+  .indeg-cell .cval { color: var(--fg); font-weight: 700; }
+  .indeg-cell.done .cval { color: var(--green); }
+
+  .state-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .state-row {
+    background: var(--bg-code); border: 1px solid var(--border-soft);
+    border-radius: 6px; padding: 0.42rem 0.55rem;
+  }
+  .state-row h3 {
+    margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim);
+    font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+  }
+
+  .counter-row {
+    display: flex; align-items: baseline; gap: 1.2rem;
+    font-family: "SF Mono", monospace;
+  }
+  .counter {
+    display: flex; flex-direction: column;
+  }
+  .counter .big {
+    font-size: 1.8rem; font-weight: 700;
+  }
+  .counter.sem .big { color: var(--purple); }
+  .counter.proc .big { color: var(--green); }
+  .counter .tag { color: var(--fg-dim); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.4px; }
+
+  .queue, .semester-history {
+    display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: center;
+    min-height: 1.8rem;
+  }
+  .q-item {
+    background: var(--bg-elev); border: 1.5px solid var(--accent);
+    color: var(--accent); border-radius: 4px; padding: 0.18rem 0.5rem;
+    font-family: "SF Mono", monospace; font-size: 0.72rem; font-weight: 700;
+    min-width: 1.8rem; text-align: center;
+  }
+  .q-item.front { background: rgba(210,153,34,0.15); border-color: var(--yellow); color: var(--yellow); }
+  .q-item.thissem { background: rgba(188,140,255,0.15); border-color: var(--purple); color: var(--purple); }
+
+  .sem-group {
+    display: flex; align-items: center; gap: 0.3rem;
+    background: var(--bg-elev); border: 1px solid var(--border-soft);
+    border-radius: 4px; padding: 0.2rem 0.4rem;
+    font-family: "SF Mono", monospace; font-size: 0.68rem;
+  }
+  .sem-group .sem-label { color: var(--purple); font-weight: 700; margin-right: 0.3rem; }
+  .sem-group .course { background: var(--bg); border: 1px solid var(--green); color: var(--green); border-radius: 3px; padding: 0 5px; font-weight: 700; }
+
+  .q-arrow { color: var(--fg-muted); font-family: "SF Mono", monospace; font-size: 0.72rem; }
+  .q-empty { color: var(--fg-muted); font-style: italic; font-size: 0.7rem; }
+
+  .step-log {
+    font-family: "SF Mono", monospace; font-size: 0.68rem;
+    color: var(--fg-dim); line-height: 1.5;
+  }
+  .step-log .step-title { color: var(--accent-2); font-weight: 700; margin-bottom: 0.25rem; }
+  .step-log code { background: var(--bg-elev); padding: 0 4px; border-radius: 2px; color: var(--orange); }
+
+  footer.controls {
+    display: flex; justify-content: center; align-items: center; gap: 0.5rem;
+    padding: 0.35rem 0;
+  }
+  footer.controls button {
+    background: var(--bg-elev); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 0.35rem 0.85rem; font-size: 0.75rem; cursor: pointer;
+    font-family: inherit; transition: background 0.15s, border-color 0.15s;
+  }
+  footer.controls button:hover { background: var(--border-soft); border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls button.play { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+  footer.controls .step-indicator { color: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 0.72rem; margin: 0 0.4rem; }
+  footer.controls .shortcuts { color: var(--fg-muted); font-size: 0.62rem; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>LC 1136 · Parallel Courses</h1>
+      <div class="sub">
+        Kahn's BFS with <b>level = semester</b>. Each level-drain = 1 academic term.
+        <code>n=7</code>
+        <code>relations=[[1,2],[2,3],[1,4],[4,3],[3,5],[3,6],[5,7],[6,7]]</code>
+        → min semesters = <b style="color: var(--purple)">5</b>
+      </div>
+    </div>
+    <div class="legend">
+      <span class="chip"><span class="swatch sw-pending"></span>pending</span>
+      <span class="chip"><span class="swatch sw-ready"></span>in queue (next semester)</span>
+      <span class="chip"><span class="swatch sw-thissem"></span>taken this semester</span>
+      <span class="chip"><span class="swatch sw-current"></span>polled now</span>
+      <span class="chip"><span class="swatch sw-done"></span>completed</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="panel code-panel col-code">
+      <h2>Java</h2>
+      <pre class="code" id="code">
+<span class="line" data-line="1"><span class="k">public int</span> <span class="f">minimumSemesters</span>(<span class="k">int</span> n, <span class="k">int</span>[][] relations) {</span>
+<span class="line" data-line="2">    List&lt;List&lt;Integer&gt;&gt; graph = <span class="k">new</span> ArrayList&lt;&gt;();</span>
+<span class="line" data-line="3">    <span class="k">int</span>[] inDegree = <span class="k">new</span> <span class="k">int</span>[n + <span class="n">1</span>];</span>
+<span class="line" data-line="4">    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; i++) {</span>
+<span class="line" data-line="5">        graph.add(<span class="k">new</span> ArrayList&lt;&gt;());</span>
+<span class="line" data-line="6">    }</span>
+<span class="line" data-line="7">    <span class="k">for</span> (<span class="k">int</span>[] r : relations) {</span>
+<span class="line" data-line="8">        <span class="c">// r = [prev, next] → edge prev → next</span></span>
+<span class="line" data-line="9">        graph.get(r[<span class="n">0</span>]).add(r[<span class="n">1</span>]);</span>
+<span class="line" data-line="10">        inDegree[r[<span class="n">1</span>]]++;</span>
+<span class="line" data-line="11">    }</span>
+<span class="line" data-line="12"></span>
+<span class="line" data-line="13">    Queue&lt;Integer&gt; queue = <span class="k">new</span> ArrayDeque&lt;&gt;();</span>
+<span class="line" data-line="14">    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) {</span>
+<span class="line" data-line="15">        <span class="k">if</span> (inDegree[i] == <span class="n">0</span>) { queue.offer(i); }</span>
+<span class="line" data-line="16">    }</span>
+<span class="line" data-line="17"></span>
+<span class="line" data-line="18">    <span class="k">int</span> semester = <span class="n">0</span>;</span>
+<span class="line" data-line="19">    <span class="k">int</span> processed = <span class="n">0</span>;</span>
+<span class="line" data-line="20">    <span class="k">while</span> (!queue.isEmpty()) {</span>
+<span class="line" data-line="21">        <span class="k">int</span> size = queue.size();       <span class="c">// freeze this semester's batch</span></span>
+<span class="line" data-line="22">        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; size; i++) {</span>
+<span class="line" data-line="23">            <span class="k">int</span> curr = queue.poll();</span>
+<span class="line" data-line="24">            processed++;</span>
+<span class="line" data-line="25">            <span class="k">for</span> (<span class="k">int</span> neighbor : graph.get(curr)) {</span>
+<span class="line" data-line="26">                <span class="k">if</span> (--inDegree[neighbor] == <span class="n">0</span>) {</span>
+<span class="line" data-line="27">                    queue.offer(neighbor);    <span class="c">// joins next semester</span></span>
+<span class="line" data-line="28">                }</span>
+<span class="line" data-line="29">            }</span>
+<span class="line" data-line="30">        }</span>
+<span class="line" data-line="31">        semester++;</span>
+<span class="line" data-line="32">    }</span>
+<span class="line" data-line="33">    <span class="k">return</span> processed == n ? semester : -<span class="n">1</span>;</span>
+<span class="line" data-line="34">}</span>
+      </pre>
+    </section>
+
+    <section class="panel">
+      <h2>DAG &amp; In-Degrees</h2>
+      <div class="stage-area">
+        <div class="graph-pane">
+          <h3>DAG (prev → next)</h3>
+          <svg class="graph" id="graph" viewBox="0 0 560 400">
+            <defs>
+              <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow"/>
+              </marker>
+              <marker id="arrow-active" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow active"/>
+              </marker>
+              <marker id="arrow-done" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L0,6 L9,3 z" class="edge-arrow done"/>
+              </marker>
+            </defs>
+            <g id="edges"></g>
+            <g id="nodes"></g>
+          </svg>
+        </div>
+        <div class="indeg-pane">
+          <h3>inDegree[] · live</h3>
+          <div class="indeg-grid" id="indeg-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Kahn's State</h2>
+      <div class="state-area">
+        <div class="state-row">
+          <div class="counter-row">
+            <div class="counter sem">
+              <span class="big" id="semester-count">0</span>
+              <span class="tag">Semesters</span>
+            </div>
+            <div class="counter proc">
+              <span class="big" id="processed-count">0 / 7</span>
+              <span class="tag">processed / total</span>
+            </div>
+          </div>
+        </div>
+        <div class="state-row">
+          <h3>Queue · front = polled this semester, rest = next semester</h3>
+          <div class="queue" id="queue"></div>
+        </div>
+        <div class="state-row">
+          <h3>Semester history</h3>
+          <div class="semester-history" id="semester-history"></div>
+        </div>
+        <div class="state-row">
+          <h3>Narration</h3>
+          <div class="step-log" id="log">—</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="controls">
+    <button id="reset">⟲ Reset</button>
+    <button id="prev">◀ Prev</button>
+    <button id="play" class="play">▶ Play</button>
+    <button id="next">Next ▶</button>
+    <span class="step-indicator" id="step-indicator">step 0 / 0</span>
+    <span class="shortcuts">←/→ · space play · r reset</span>
+  </footer>
+</div>
+
+<script>
+// ───────────── Problem setup ─────────────
+const N = 7;
+const RELATIONS = [[1,2],[2,3],[1,4],[4,3],[3,5],[3,6],[5,7],[6,7]];
+const POS = {
+  0: {x: 0, y: 0},  // dummy
+  1: {x: 280, y: 50},
+  2: {x: 165, y: 130},
+  4: {x: 395, y: 130},
+  3: {x: 280, y: 210},
+  5: {x: 165, y: 290},
+  6: {x: 395, y: 290},
+  7: {x: 280, y: 370},
+};
+
+const graph = Array.from({length: N + 1}, () => []);
+const indegInit = new Array(N + 1).fill(0);
+const edges = [];
+for (const [prev, next] of RELATIONS) {
+  graph[prev].push(next);
+  indegInit[next]++;
+  edges.push([prev, next]);
+}
+
+// ───────────── Step generator ─────────────
+const steps = [];
+
+function snapshot(cfg) {
+  steps.push(Object.assign({
+    line: null,
+    title: '',
+    narration: '',
+    nodeState: Array(N + 1).fill('pending'),  // indexed 1..N; node 0 unused
+    indeg: indegInit.slice(),
+    justDecremented: null,
+    activeEdge: null,
+    doneEdges: [],
+    queue: [],
+    queueThisSem: [],             // nodes polled this semester
+    semesterHistory: [],          // [[c1,c2,...], [c3,c4,...], ...]
+    currentBatch: [],             // courses taken in current semester (being built)
+    semester: 0,
+    processed: 0,
+  }, cfg));
+}
+
+// Initial setup
+snapshot({
+  line: 1,
+  title: 'Problem setup',
+  narration: '7 courses (1..7). 8 relations as [prev, next] pairs. Build DAG where prev → next means "prev must be taken before next." Goal: MIN SEMESTERS where each semester can run any batch of unblocked courses in parallel.',
+});
+
+snapshot({
+  line: 2,
+  title: 'Build adjacency list + inDegree[]',
+  narration: 'Iterate relations. For each [prev, next]: add edge prev → next, increment inDegree[next]. Final inDegree: [_, 0, 1, 2, 1, 1, 1, 2] (index 0 unused). Course 1 has 0 prereqs (root). Courses 3 and 7 each have 2 prereqs.',
+});
+
+// Seed
+const queue = [];
+const indeg = indegInit.slice();
+for (let i = 1; i <= N; i++) {
+  if (indeg[i] === 0) queue.push(i);
+}
+const ns = Array(N + 1).fill('pending');
+for (const q of queue) ns[q] = 'ready';
+
+snapshot({
+  line: 14,
+  title: 'Seed queue with zero-in-degree courses',
+  narration: `Courses with no prerequisites go first. Only course 1 is ready. Queue = [${queue.join(', ')}].`,
+  nodeState: ns.slice(),
+  queue: queue.slice(),
+  indeg: indeg.slice(),
+});
+
+// Simulate
+const order = [];
+let processed = 0;
+let semester = 0;
+const doneEdgesSet = new Set();
+const semesterHistory = [];
+function edgeKey(a, b) { return `${a}-${b}`; }
+
+while (queue.length > 0) {
+  const size = queue.length;
+  const thisSemCourses = [];
+
+  // Semester start marker
+  let ns2 = Array(N + 1).fill('pending');
+  for (const q of queue) ns2[q] = 'thissem';
+  for (const d of order) ns2[d] = 'done';
+
+  snapshot({
+    line: 21,
+    title: `Semester ${semester + 1} begins — freeze size = ${size}`,
+    narration: `Take the current queue snapshot (${size} courses) as THIS semester's batch. Everything enqueued during this drain belongs to NEXT semester.`,
+    nodeState: ns2.slice(),
+    queue: queue.slice(),
+    queueThisSem: queue.slice(),
+    indeg: indeg.slice(),
+    semesterHistory: semesterHistory.slice(),
+    currentBatch: thisSemCourses.slice(),
+    semester,
+    processed,
+    doneEdges: [...doneEdgesSet].map(k => k.split('-').map(Number)),
+  });
+
+  for (let i = 0; i < size; i++) {
+    const curr = queue.shift();
+
+    // Poll
+    let ns3 = Array(N + 1).fill('pending');
+    for (const q of queue) {
+      ns3[q] = i + 1 < size ? 'thissem' : 'ready';  // rest of this-sem stays purple, next-sem picks blue once started
+    }
+    // Actually: simpler — nodes still in queue that were in thisSemCourses-snapshot = thissem, else ready
+    // But we already shifted curr; remaining queue = rest-of-this-sem + already-enqueued-for-next-sem
+    // Build properly: mark nodes in queue that correspond to the thisSem frozen snapshot
+    const thisSemRemaining = new Set(queue.slice(0, size - 1 - i));
+    const nextSemEnqueued = new Set(queue.slice(size - 1 - i));
+    ns3 = Array(N + 1).fill('pending');
+    for (const d of order) ns3[d] = 'done';
+    for (const x of thisSemRemaining) ns3[x] = 'thissem';
+    for (const x of nextSemEnqueued) ns3[x] = 'ready';
+    ns3[curr] = 'current';
+
+    snapshot({
+      line: 23,
+      title: `Poll course ${curr} (semester ${semester + 1})`,
+      narration: `Take course ${curr} this semester.`,
+      nodeState: ns3.slice(),
+      queue: queue.slice(),
+      queueThisSem: [...thisSemRemaining],
+      indeg: indeg.slice(),
+      semesterHistory: semesterHistory.slice(),
+      currentBatch: thisSemCourses.slice(),
+      semester,
+      processed,
+      doneEdges: [...doneEdgesSet].map(k => k.split('-').map(Number)),
+    });
+
+    order.push(curr);
+    thisSemCourses.push(curr);
+    processed++;
+
+    // Relax each neighbor
+    for (const neighbor of graph[curr]) {
+      indeg[neighbor]--;
+      doneEdgesSet.add(edgeKey(curr, neighbor));
+
+      let ns4 = Array(N + 1).fill('pending');
+      for (const d of order) ns4[d] = 'done';
+      for (const x of thisSemRemaining) ns4[x] = 'thissem';
+      for (const x of queue) {
+        if (!thisSemRemaining.has(x)) ns4[x] = 'ready';
+      }
+
+      let enqueued = false;
+      if (indeg[neighbor] === 0) {
+        queue.push(neighbor);
+        ns4[neighbor] = 'ready';
+        enqueued = true;
+      }
+
+      snapshot({
+        line: 26,
+        title: `Relax edge ${curr} → ${neighbor}`,
+        narration: `inDegree[${neighbor}]: ${indeg[neighbor] + 1} → ${indeg[neighbor]}${enqueued ? ` — hit 0, enqueue for NEXT semester` : ''}.`,
+        nodeState: ns4.slice(),
+        queue: queue.slice(),
+        queueThisSem: [...thisSemRemaining],
+        indeg: indeg.slice(),
+        semesterHistory: semesterHistory.slice(),
+        currentBatch: thisSemCourses.slice(),
+        semester,
+        processed,
+        justDecremented: neighbor,
+        activeEdge: [curr, neighbor],
+        doneEdges: [...doneEdgesSet].map(k => k.split('-').map(Number)),
+      });
+    }
+  }
+
+  semester++;
+  semesterHistory.push(thisSemCourses.slice());
+
+  // Semester end marker
+  let ns5 = Array(N + 1).fill('pending');
+  for (const d of order) ns5[d] = 'done';
+  for (const x of queue) ns5[x] = 'ready';
+  snapshot({
+    line: 31,
+    title: `Semester ${semester} complete → semester counter = ${semester}`,
+    narration: `Took courses {${thisSemCourses.join(', ')}} in parallel. Queue now has ${queue.length} course${queue.length === 1 ? '' : 's'} ready for the next semester.`,
+    nodeState: ns5.slice(),
+    queue: queue.slice(),
+    queueThisSem: [],
+    indeg: indeg.slice(),
+    semesterHistory: semesterHistory.slice(),
+    currentBatch: [],
+    semester,
+    processed,
+    doneEdges: [...doneEdgesSet].map(k => k.split('-').map(Number)),
+  });
+}
+
+// Final
+let ns6 = Array(N + 1).fill('pending');
+for (const d of order) ns6[d] = 'done';
+snapshot({
+  line: 33,
+  title: processed === N ? `All courses done in ${semester} semesters ✓` : 'Queue drained before all processed (cycle)',
+  narration: processed === N
+    ? `processed (${processed}) == n (${N}). Return semester = ${semester}.`
+    : `processed (${processed}) < n (${N}). Some course never hit inDegree 0 → cycle. Return -1.`,
+  nodeState: ns6.slice(),
+  queue: [],
+  indeg: indeg.slice(),
+  semesterHistory: semesterHistory.slice(),
+  semester,
+  processed,
+  doneEdges: [...doneEdgesSet].map(k => k.split('-').map(Number)),
+});
+
+// ───────────── Rendering ─────────────
+let currStep = 0;
+let playing = false;
+let playTimer = null;
+
+const codeLines = document.querySelectorAll('.code .line');
+const semesterEl = document.getElementById('semester-count');
+const processedEl = document.getElementById('processed-count');
+const queueEl = document.getElementById('queue');
+const semHistoryEl = document.getElementById('semester-history');
+const indegGrid = document.getElementById('indeg-grid');
+const logEl = document.getElementById('log');
+const stepInd = document.getElementById('step-indicator');
+const edgesGroup = document.getElementById('edges');
+const nodesGroup = document.getElementById('nodes');
+
+function buildSvg() {
+  for (const [from, to] of edges) {
+    const p1 = POS[from], p2 = POS[to];
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    const r = 24;
+    const sx = p1.x + dx / len * r;
+    const sy = p1.y + dy / len * r;
+    const ex = p2.x - dx / len * (r + 6);
+    const ey = p2.y - dy / len * (r + 6);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', sx); line.setAttribute('y1', sy);
+    line.setAttribute('x2', ex); line.setAttribute('y2', ey);
+    line.setAttribute('class', 'edge-line');
+    line.setAttribute('marker-end', 'url(#arrow)');
+    line.dataset.from = from;
+    line.dataset.to = to;
+    edgesGroup.appendChild(line);
+  }
+  for (let i = 1; i <= N; i++) {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.id = `n${i}`;
+    const circ = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circ.setAttribute('cx', POS[i].x); circ.setAttribute('cy', POS[i].y);
+    circ.setAttribute('r', 24);
+    circ.setAttribute('class', 'node-bg');
+    g.appendChild(circ);
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', POS[i].x); label.setAttribute('y', POS[i].y - 1);
+    label.setAttribute('class', 'node-label');
+    label.textContent = i;
+    g.appendChild(label);
+    const sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    sub.setAttribute('x', POS[i].x); sub.setAttribute('y', POS[i].y + 12);
+    sub.setAttribute('class', 'node-sub');
+    sub.textContent = `in:${indegInit[i]}`;
+    sub.id = `sub-${i}`;
+    g.appendChild(sub);
+    nodesGroup.appendChild(g);
+  }
+}
+buildSvg();
+
+function render(i) {
+  const s = steps[i];
+  codeLines.forEach(el => el.classList.remove('active'));
+  if (s.line) {
+    const line = document.querySelector(`.code .line[data-line="${s.line}"]`);
+    if (line) line.classList.add('active');
+  }
+  for (let j = 1; j <= N; j++) {
+    const circ = document.querySelector(`#n${j} .node-bg`);
+    const sub = document.getElementById(`sub-${j}`);
+    circ.setAttribute('class', 'node-bg ' + s.nodeState[j]);
+    sub.textContent = `in:${s.indeg[j]}`;
+    let subClass = 'node-sub';
+    if (s.nodeState[j] === 'done') subClass += ' done';
+    else if (s.justDecremented === j) subClass += ' dec';
+    else if (s.indeg[j] === 0 && s.nodeState[j] !== 'pending') subClass += ' zero';
+    sub.setAttribute('class', subClass);
+  }
+  const edgeLines = edgesGroup.querySelectorAll('.edge-line');
+  edgeLines.forEach(el => {
+    const from = +el.dataset.from;
+    const to = +el.dataset.to;
+    let cls = 'edge-line';
+    let marker = 'url(#arrow)';
+    const isDone = s.doneEdges.some(e => e[0] === from && e[1] === to);
+    if (s.activeEdge && s.activeEdge[0] === from && s.activeEdge[1] === to) {
+      cls += ' active'; marker = 'url(#arrow-active)';
+    } else if (isDone) {
+      cls += ' done'; marker = 'url(#arrow-done)';
+    }
+    el.setAttribute('class', cls);
+    el.setAttribute('marker-end', marker);
+  });
+  semesterEl.textContent = s.semester;
+  processedEl.textContent = `${s.processed} / ${N}`;
+  queueEl.innerHTML = '';
+  if (s.queue.length === 0) {
+    const e = document.createElement('span');
+    e.className = 'q-empty'; e.textContent = 'empty';
+    queueEl.appendChild(e);
+  } else {
+    const thisSemSet = new Set(s.queueThisSem);
+    s.queue.forEach((node, idx) => {
+      if (idx > 0) {
+        const a = document.createElement('span');
+        a.className = 'q-arrow'; a.textContent = '→';
+        queueEl.appendChild(a);
+      }
+      const q = document.createElement('span');
+      let cls = 'q-item';
+      if (idx === 0 && thisSemSet.has(node)) cls += ' front';
+      else if (thisSemSet.has(node)) cls += ' thissem';
+      q.className = cls;
+      q.textContent = node;
+      queueEl.appendChild(q);
+    });
+  }
+  semHistoryEl.innerHTML = '';
+  if (s.semesterHistory.length === 0 && s.currentBatch.length === 0) {
+    const e = document.createElement('span');
+    e.className = 'q-empty'; e.textContent = '(none yet)';
+    semHistoryEl.appendChild(e);
+  } else {
+    s.semesterHistory.forEach((batch, idx) => {
+      const g = document.createElement('div');
+      g.className = 'sem-group';
+      const lbl = document.createElement('span');
+      lbl.className = 'sem-label'; lbl.textContent = `S${idx + 1}:`;
+      g.appendChild(lbl);
+      for (const c of batch) {
+        const cs = document.createElement('span');
+        cs.className = 'course'; cs.textContent = c;
+        g.appendChild(cs);
+      }
+      semHistoryEl.appendChild(g);
+    });
+    if (s.currentBatch.length > 0) {
+      const g = document.createElement('div');
+      g.className = 'sem-group';
+      g.style.borderColor = 'var(--purple)';
+      const lbl = document.createElement('span');
+      lbl.className = 'sem-label';
+      lbl.textContent = `S${s.semesterHistory.length + 1}:`;
+      g.appendChild(lbl);
+      for (const c of s.currentBatch) {
+        const cs = document.createElement('span');
+        cs.className = 'course';
+        cs.style.borderColor = 'var(--purple)';
+        cs.style.color = 'var(--purple)';
+        cs.textContent = c;
+        g.appendChild(cs);
+      }
+      semHistoryEl.appendChild(g);
+    }
+  }
+  indegGrid.innerHTML = '';
+  for (let j = 1; j <= N; j++) {
+    const cell = document.createElement('div');
+    let cls = 'indeg-cell';
+    if (s.nodeState[j] === 'done') cls += ' done';
+    else if (s.nodeState[j] === 'current') cls += ' current';
+    else if (s.nodeState[j] === 'thissem') cls += ' thissem';
+    else if (s.nodeState[j] === 'ready') cls += ' ready';
+    if (s.justDecremented === j && s.nodeState[j] !== 'done') cls += ' just-dec';
+    cell.className = cls;
+    cell.innerHTML = `<span class="cname">c${j}</span><span class="cval">${s.indeg[j]}</span>`;
+    indegGrid.appendChild(cell);
+  }
+  logEl.innerHTML = `<div class="step-title">${s.title}</div>${s.narration}`;
+  stepInd.textContent = `step ${i + 1} / ${steps.length}`;
+  document.getElementById('prev').disabled = (i === 0);
+  document.getElementById('next').disabled = (i === steps.length - 1);
+}
+
+document.getElementById('prev').onclick = () => { if (currStep > 0) { currStep--; render(currStep); } };
+document.getElementById('next').onclick = () => { if (currStep < steps.length - 1) { currStep++; render(currStep); } };
+document.getElementById('reset').onclick = () => { currStep = 0; stopPlay(); render(currStep); };
+document.getElementById('play').onclick = () => { if (playing) stopPlay(); else startPlay(); };
+
+function startPlay() {
+  playing = true;
+  document.getElementById('play').textContent = '⏸ Pause';
+  playTimer = setInterval(() => {
+    if (currStep >= steps.length - 1) { stopPlay(); }
+    else { currStep++; render(currStep); }
+  }, 900);
+}
+function stopPlay() {
+  playing = false;
+  document.getElementById('play').textContent = '▶ Play';
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === 'n') {
+    if (currStep < steps.length - 1) { currStep++; render(currStep); }
+  } else if (e.key === 'ArrowLeft' || e.key === 'p') {
+    if (currStep > 0) { currStep--; render(currStep); }
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    if (playing) stopPlay(); else startPlay();
+  } else if (e.key === 'r' || e.key === 'R') {
+    currStep = 0; stopPlay(); render(currStep);
+  }
+});
+
+render(0);
+</script>
+</body>
+</html>
