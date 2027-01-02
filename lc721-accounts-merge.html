@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 721 · Accounts Merge · Union-Find on account indices + email→index map</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657;
+    --yellow: #d29922; --purple: #bc8cff; --cyan: #39d0d8; --pink: #ff7b72;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.66rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-scan { background: rgba(210,153,34,0.3); border-color: var(--yellow); }
+  .legend .sw-new { background: rgba(57,208,216,0.2); border-color: var(--cyan); }
+  .legend .sw-hit { background: rgba(63,185,80,0.2); border-color: var(--green); }
+  .legend .sw-done { background: rgba(63,185,80,0.12); border-color: #2a5c35; }
+  .legend .sw-union { background: rgba(188,140,255,0.22); border-color: var(--purple); }
+
+  main.stage { display: grid; grid-template-columns: minmax(300px, 0.85fr) minmax(460px, 1.5fr) minmax(290px, 1.05fr); gap: 0.6rem; min-height: 0; }
+  @media (max-width: 1100px) { main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; } main.stage .col-code { grid-column: 1 / span 2; } }
+
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  .panel.code-panel { overflow: hidden; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-soft); font-size: 0.52rem; line-height: 1.52; overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, Consolas, monospace; }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .t { color: var(--cyan); }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem; border-left: 3px solid transparent; border-radius: 3px; transition: background 0.18s, border-color 0.18s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); box-shadow: inset 0 0 0 1px rgba(210,153,34,0.25); }
+
+  .stage-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .accounts-pane, .map-pane { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.4rem 0.55rem; }
+  .accounts-pane h3, .map-pane h3 { margin: 0 0 0.35rem; font-size: 0.64rem; color: var(--fg-dim); font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
+
+  .accounts-list { display: flex; flex-direction: column; gap: 0.28rem; font-family: "SF Mono", monospace; font-size: 0.66rem; }
+  .account-card { display: flex; align-items: center; gap: 0.35rem; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 5px; padding: 0.3rem 0.45rem; transition: background 0.2s, border-color 0.2s; }
+  .account-card.scan { background: rgba(210,153,34,0.14); border-color: var(--yellow); }
+  .account-card.done { background: rgba(63,185,80,0.07); border-color: #2a5c35; }
+  .account-card .idx { color: var(--fg-muted); font-weight: 700; min-width: 1.3rem; }
+  .account-card .name { color: var(--accent); font-weight: 700; padding: 0.05rem 0.3rem; background: var(--bg); border-radius: 3px; }
+  .account-card .emails { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+  .email-tok { background: var(--bg); border: 1px solid var(--border-soft); border-radius: 3px; padding: 0.08rem 0.3rem; color: var(--fg-muted); transition: background 0.2s, border-color 0.2s, color 0.2s; }
+  .email-tok.scan { background: rgba(210,153,34,0.22); border-color: var(--yellow); color: var(--yellow); font-weight: 700; }
+  .email-tok.new { background: rgba(57,208,216,0.16); border-color: var(--cyan); color: var(--cyan); }
+  .email-tok.hit { background: rgba(63,185,80,0.14); border-color: var(--green); color: var(--green); }
+  .email-tok.done { background: rgba(63,185,80,0.08); border-color: #2a5c35; color: var(--green); }
+
+  .map-table { display: grid; grid-template-columns: 2fr 1fr; gap: 0.18rem 0.4rem; font-family: "SF Mono", monospace; font-size: 0.64rem; }
+  .map-header { color: var(--fg-muted); font-weight: 700; font-size: 0.6rem; letter-spacing: 0.3px; text-transform: uppercase; padding: 0.15rem 0.4rem; }
+  .map-row { display: contents; }
+  .map-key, .map-val { background: var(--bg-elev); border: 1px solid var(--border-soft); border-radius: 3px; padding: 0.15rem 0.4rem; transition: background 0.2s, border-color 0.2s; }
+  .map-key { color: var(--fg); }
+  .map-val { color: var(--orange); text-align: center; font-weight: 700; }
+  .map-row.active .map-key, .map-row.active .map-val { background: rgba(210,153,34,0.17); border-color: var(--yellow); }
+  .map-row.just-set .map-key, .map-row.just-set .map-val { background: rgba(57,208,216,0.13); border-color: var(--cyan); }
+
+  .state-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .state-row { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.42rem 0.55rem; }
+  .state-row h3 { margin: 0 0 0.3rem; font-size: 0.64rem; color: var(--fg-dim); font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
+
+  .arr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 0.25rem; font-family: "SF Mono", monospace; font-size: 0.68rem; }
+  .arr-cell { display: flex; flex-direction: column; align-items: center; background: var(--bg); border: 1px solid var(--border-soft); border-radius: 4px; padding: 0.22rem 0.1rem; transition: background 0.2s, border-color 0.2s; }
+  .arr-cell .idx { color: var(--fg-muted); font-size: 0.62rem; }
+  .arr-cell .val { color: var(--fg); font-weight: 700; font-size: 0.78rem; }
+  .arr-cell.active { background: rgba(88,166,255,0.18); border-color: var(--accent); }
+  .arr-cell.just-changed { background: rgba(188,140,255,0.2); border-color: var(--purple); }
+  .arr-cell.root { background: rgba(188,140,255,0.16); border-color: var(--purple); }
+  .arr-cell.root .val { color: var(--purple); }
+
+  svg.uf-graph { width: 100%; height: 150px; display: block; }
+  .node-bg { fill: var(--bg-elev); stroke: var(--border); stroke-width: 1.5; transition: fill 0.2s, stroke 0.2s; }
+  .node-bg.active { fill: rgba(88,166,255,0.25); stroke: var(--accent); stroke-width: 2.6; }
+  .node-bg.root { fill: rgba(188,140,255,0.22); stroke: var(--purple); stroke-width: 2.6; }
+  .node-bg.merged { fill: rgba(63,185,80,0.18); stroke: var(--green); stroke-width: 2; }
+  .node-label { fill: var(--fg); font-family: "SF Mono", monospace; font-size: 13px; text-anchor: middle; font-weight: 700; }
+  .parent-link { stroke: var(--purple); stroke-width: 1.8; fill: none; opacity: 0; }
+  .parent-link.exists { opacity: 1; }
+  .parent-link.new { stroke: var(--cyan); stroke-width: 2.5; opacity: 1; }
+
+  .phase-chips { display: flex; gap: 0.35rem; margin-bottom: 0.35rem; font-family: "SF Mono", monospace; font-size: 0.64rem; flex-wrap: wrap; }
+  .phase-chip { padding: 0.18rem 0.45rem; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--fg-muted); }
+  .phase-chip.active { border-color: var(--accent); background: rgba(88,166,255,0.14); color: var(--accent); font-weight: 700; }
+
+  .groups-box { display: flex; flex-direction: column; gap: 0.3rem; font-family: "SF Mono", monospace; font-size: 0.66rem; }
+  .group-row { background: var(--bg-elev); border: 1px solid var(--border-soft); border-left: 3px solid var(--purple); border-radius: 4px; padding: 0.25rem 0.4rem; transition: background 0.2s, border-color 0.2s; }
+  .group-row.scan { background: rgba(210,153,34,0.13); border-left-color: var(--yellow); }
+  .group-row.sorted { background: rgba(63,185,80,0.09); border-left-color: var(--green); }
+  .group-row .grp-header { color: var(--fg-muted); font-size: 0.6rem; margin-bottom: 0.15rem; }
+  .group-row .grp-emails { color: var(--fg); }
+  .group-row .grp-name { color: var(--accent); font-weight: 700; margin-right: 0.3rem; }
+
+  .result-box { background: var(--bg); border: 1px dashed var(--border); border-radius: 5px; padding: 0.4rem 0.5rem; font-family: "SF Mono", monospace; font-size: 0.66rem; min-height: 2.2rem; }
+  .result-row { color: var(--fg); margin: 0.12rem 0; }
+  .result-row .rn { color: var(--green); font-weight: 700; margin-right: 0.3rem; }
+  .result-row .re { color: var(--fg-dim); }
+
+  .narration { font-family: "SF Mono", monospace; font-size: 0.72rem; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.7rem; color: var(--fg); min-height: 2.2rem; }
+  .narration .label { color: var(--orange); font-weight: 700; margin-right: 0.4rem; }
+
+  footer.controls { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+  footer.controls button { background: var(--bg-elev); border: 1px solid var(--border); color: var(--fg); padding: 0.32rem 0.75rem; border-radius: 4px; cursor: pointer; font-family: inherit; font-size: 0.78rem; transition: background 0.15s, border-color 0.15s; }
+  footer.controls button:hover:not(:disabled) { background: #1f2630; border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls .step-counter { color: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 0.78rem; margin-left: auto; }
+  footer.controls .hint { color: var(--fg-muted); font-size: 0.72rem; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>LC 721 · Accounts Merge</h1>
+      <div class="sub">Union-Find · account indices as nodes · email → latest-index map links accounts that share emails</div>
+    </div>
+    <div class="legend">
+      <span class="chip"><span class="swatch sw-scan"></span>scanning email</span>
+      <span class="chip"><span class="swatch sw-new"></span>new email · inserted in map</span>
+      <span class="chip"><span class="swatch sw-hit"></span>email seen before · union</span>
+      <span class="chip"><span class="swatch sw-union"></span>union fires</span>
+      <span class="chip"><span class="swatch sw-done"></span>processed</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="panel code-panel col-code">
+      <h2>Java — UF on account indices</h2>
+      <pre class="code" id="code"></pre>
+    </section>
+
+    <section class="panel">
+      <h2>Input + email→index map</h2>
+      <div class="stage-area">
+        <div class="accounts-pane">
+          <h3>accounts[]</h3>
+          <div class="accounts-list" id="accountsList"></div>
+        </div>
+        <div class="map-pane">
+          <h3>emailMapping — email → latest account index</h3>
+          <div class="map-table" id="mapTable"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Union-Find state + grouping + result</h2>
+      <div class="state-area">
+        <div class="phase-chips" id="phaseChips">
+          <span class="phase-chip" data-phase="init">init</span>
+          <span class="phase-chip" data-phase="scan">scan accounts</span>
+          <span class="phase-chip" data-phase="group">group by root</span>
+          <span class="phase-chip" data-phase="build">sort + build result</span>
+          <span class="phase-chip" data-phase="done">done</span>
+        </div>
+        <div class="state-row">
+          <h3>parent[] (account indices)</h3>
+          <div class="arr-grid" id="parentGrid"></div>
+        </div>
+        <div class="state-row">
+          <h3>Union-Find forest</h3>
+          <svg class="uf-graph" id="ufSvg" viewBox="0 0 400 150" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <marker id="arrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="var(--purple)"/>
+              </marker>
+              <marker id="arrN" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="var(--cyan)"/>
+              </marker>
+            </defs>
+            <g id="ufEdgeLayer"></g>
+            <g id="ufNodeLayer"></g>
+          </svg>
+        </div>
+        <div class="state-row">
+          <h3>Root → emails</h3>
+          <div class="groups-box" id="groupsBox"></div>
+        </div>
+        <div class="state-row">
+          <h3>Result (name + sorted emails)</h3>
+          <div class="result-box" id="resultBox"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="narration" id="narration"><span class="label">▶</span><span id="narrationText">Press → to begin.</span></div>
+
+  <footer class="controls">
+    <button id="btnPrev">⟨ Prev</button>
+    <button id="btnPlay">▶ Play</button>
+    <button id="btnNext">Next ⟩</button>
+    <button id="btnReset">↺ Reset</button>
+    <span class="hint">keys · ← prev · → next · space play · r reset</span>
+    <span class="step-counter" id="stepCounter">step 0 / 0</span>
+  </footer>
+</div>
+
+<script>
+// ============================================================
+// Code + line definitions
+// ============================================================
+const codeLines = [
+  /*  1 */ '<span class="k">class</span> <span class="f">UnionFind</span> {',
+  /*  2 */ '  <span class="t">int</span>[] parent;',
+  /*  3 */ '  <span class="f">UnionFind</span>(<span class="t">int</span> n) {',
+  /*  4 */ '    parent = <span class="k">new</span> <span class="t">int</span>[n];',
+  /*  5 */ '    <span class="k">for</span> (<span class="t">int</span> i = <span class="n">0</span>; i &lt; n; i++) parent[i] = i;',
+  /*  6 */ '  }',
+  /*  7 */ '  <span class="t">int</span> <span class="f">find</span>(<span class="t">int</span> x) {',
+  /*  8 */ '    <span class="k">if</span> (x != parent[x]) parent[x] = <span class="f">find</span>(parent[x]);',
+  /*  9 */ '    <span class="k">return</span> parent[x];',
+  /* 10 */ '  }',
+  /* 11 */ '  <span class="t">void</span> <span class="f">union</span>(<span class="t">int</span> x, <span class="t">int</span> y) {',
+  /* 12 */ '    <span class="t">int</span> rX = <span class="f">find</span>(x), rY = <span class="f">find</span>(y);',
+  /* 13 */ '    <span class="k">if</span> (rX != rY) parent[rY] = rX;',
+  /* 14 */ '  }',
+  /* 15 */ '}',
+  /* 16 */ '',
+  /* 17 */ '<span class="t">List&lt;List&lt;String&gt;&gt;</span> <span class="f">accountsMerge</span>(<span class="t">List&lt;List&lt;String&gt;&gt;</span> accounts) {',
+  /* 18 */ '  UnionFind uf = <span class="k">new</span> <span class="f">UnionFind</span>(accounts.size());',
+  /* 19 */ '  <span class="t">Map&lt;String, Integer&gt;</span> emailMap = <span class="k">new</span> <span class="f">HashMap</span>&lt;&gt;();',
+  /* 20 */ '  <span class="k">for</span> (<span class="t">int</span> i = <span class="n">0</span>; i &lt; accounts.size(); i++) {',
+  /* 21 */ '    <span class="k">for</span> (<span class="t">int</span> j = <span class="n">1</span>; j &lt; accounts.get(i).size(); j++) {',
+  /* 22 */ '      <span class="t">String</span> email = accounts.get(i).get(j);',
+  /* 23 */ '      <span class="k">if</span> (emailMap.containsKey(email)) {',
+  /* 24 */ '        uf.<span class="f">union</span>(i, emailMap.get(email));',
+  /* 25 */ '      }',
+  /* 26 */ '      emailMap.put(email, i);',
+  /* 27 */ '    }',
+  /* 28 */ '  }',
+  /* 29 */ '  <span class="t">Map&lt;Integer, List&lt;String&gt;&gt;</span> groups = <span class="k">new</span> <span class="f">HashMap</span>&lt;&gt;();',
+  /* 30 */ '  <span class="k">for</span> (<span class="t">var</span> e : emailMap.entrySet()) {',
+  /* 31 */ '    <span class="t">int</span> root = uf.<span class="f">find</span>(e.getValue());',
+  /* 32 */ '    groups.computeIfAbsent(root, k -&gt; <span class="k">new</span> <span class="f">ArrayList</span>&lt;&gt;()).add(e.getKey());',
+  /* 33 */ '  }',
+  /* 34 */ '  <span class="t">List&lt;List&lt;String&gt;&gt;</span> result = <span class="k">new</span> <span class="f">ArrayList</span>&lt;&gt;();',
+  /* 35 */ '  <span class="k">for</span> (<span class="t">var</span> e : groups.entrySet()) {',
+  /* 36 */ '    <span class="f">Collections</span>.sort(e.getValue());',
+  /* 37 */ '    <span class="t">List&lt;String&gt;</span> merged = <span class="k">new</span> <span class="f">ArrayList</span>&lt;&gt;();',
+  /* 38 */ '    merged.add(accounts.get(e.getKey()).get(<span class="n">0</span>));',
+  /* 39 */ '    merged.addAll(e.getValue());',
+  /* 40 */ '    result.add(merged);',
+  /* 41 */ '  }',
+  /* 42 */ '  <span class="k">return</span> result;',
+  /* 43 */ '}',
+];
+
+const codeEl = document.getElementById('code');
+codeEl.innerHTML = codeLines.map((ln, i) => `<span class="line" data-ln="${i+1}">${String(i+1).padStart(2,' ')}  ${ln}</span>`).join('');
+
+// ============================================================
+// Input
+// ============================================================
+const accounts = [
+  ["John", "john@x.com", "j2@y.com"],
+  ["John", "j2@y.com", "j3@z.com"],
+  ["Mary", "mary@m.com"],
+  ["John", "john@other.com"],
+];
+const N = accounts.length;
+
+// Layout: UF nodes in a row
+const nodePos = {};
+(() => {
+  const step = 400 / (N + 1);
+  for (let i = 0; i < N; i++) { nodePos[i] = { x: step * (i + 1), y: 75 }; }
+})();
+
+// ============================================================
+// Render skeletons
+// ============================================================
+function renderAccounts() {
+  const el = document.getElementById('accountsList');
+  el.innerHTML = accounts.map((a, i) => {
+    const emails = a.slice(1).map((e, j) => `<span class="email-tok" data-ai="${i}" data-ej="${j+1}">${e}</span>`).join('');
+    return `<div class="account-card" data-ai="${i}">
+      <span class="idx">[${i}]</span>
+      <span class="name">${a[0]}</span>
+      <span class="emails">${emails}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderGraphSkeleton() {
+  const nl = document.getElementById('ufNodeLayer');
+  nl.innerHTML = '';
+  for (let i = 0; i < N; i++) {
+    const p = nodePos[i];
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('data-node', i);
+    g.innerHTML = `
+      <circle class="node-bg" cx="${p.x}" cy="${p.y}" r="20"/>
+      <text class="node-label" x="${p.x}" y="${p.y + 4}">${i}</text>
+    `;
+    nl.appendChild(g);
+  }
+}
+
+renderAccounts();
+renderGraphSkeleton();
+
+// ============================================================
+// State rendering
+// ============================================================
+function renderParent(parent, opts = {}) {
+  const grid = document.getElementById('parentGrid');
+  const { active = new Set(), justChanged = new Set(), roots = new Set() } = opts;
+  grid.innerHTML = parent.map((v, i) => {
+    const cls = ['arr-cell'];
+    if (roots.has(i)) { cls.push('root'); }
+    if (justChanged.has(i)) { cls.push('just-changed'); }
+    if (active.has(i)) { cls.push('active'); }
+    return `<div class="${cls.join(' ')}"><div class="idx">${i}</div><div class="val">${v}</div></div>`;
+  }).join('');
+}
+
+function renderMap(map, opts = {}) {
+  const el = document.getElementById('mapTable');
+  const { active = null, justSet = null } = opts;
+  const entries = Array.from(map.entries());
+  let html = `<div class="map-header">email</div><div class="map-header">idx</div>`;
+  if (entries.length === 0) {
+    html += `<div class="map-key" style="grid-column:1/-1; color:var(--fg-muted); font-style:italic">(empty)</div>`;
+  } else {
+    for (const [k, v] of entries) {
+      const cls = ['map-row'];
+      if (k === active) { cls.push('active'); }
+      if (k === justSet) { cls.push('just-set'); }
+      html += `<div class="${cls.join(' ')}"><div class="map-key">${k}</div><div class="map-val">${v}</div></div>`;
+    }
+  }
+  el.innerHTML = html;
+}
+
+function renderGroups(groups, opts = {}) {
+  const el = document.getElementById('groupsBox');
+  const { activeRoot = null, sortedRoot = null } = opts;
+  const rootKeys = Array.from(groups.keys()).sort((a,b) => a - b);
+  if (rootKeys.length === 0) {
+    el.innerHTML = `<div style="color:var(--fg-muted); font-style:italic; font-size:0.68rem">(empty)</div>`;
+    return;
+  }
+  el.innerHTML = rootKeys.map(r => {
+    const cls = ['group-row'];
+    if (r === activeRoot) { cls.push('scan'); }
+    if (r === sortedRoot) { cls.push('sorted'); }
+    const name = accounts[r][0];
+    const emails = groups.get(r);
+    return `<div class="${cls.join(' ')}">
+      <div class="grp-header">root = ${r}</div>
+      <div class="grp-emails"><span class="grp-name">${name}</span>${emails.map(e => `<span class="email-tok done" style="margin-right:3px">${e}</span>`).join('')}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderResult(rows) {
+  const el = document.getElementById('resultBox');
+  if (rows.length === 0) {
+    el.innerHTML = `<div style="color:var(--fg-muted); font-style:italic; font-size:0.68rem">(pending)</div>`;
+    return;
+  }
+  el.innerHTML = rows.map(r => {
+    const [name, ...emails] = r;
+    return `<div class="result-row"><span class="rn">${name}</span><span class="re">${emails.join(', ')}</span></div>`;
+  }).join('');
+}
+
+function setPhase(phase) {
+  document.querySelectorAll('.phase-chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.phase === phase);
+  });
+}
+
+function setActiveLine(lineNum) {
+  document.querySelectorAll('.line').forEach(l => {
+    l.classList.toggle('active', parseInt(l.dataset.ln) === lineNum);
+  });
+  if (lineNum) {
+    const el = document.querySelector(`.line[data-ln="${lineNum}"]`);
+    if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  }
+}
+
+function paintAccountsHighlight(scanAi, scanEj, emailState) {
+  document.querySelectorAll('.account-card').forEach(c => {
+    c.classList.remove('scan', 'done');
+    const ai = parseInt(c.dataset.ai);
+    if (ai === scanAi) { c.classList.add('scan'); }
+    else if (scanAi != null && ai < scanAi) { c.classList.add('done'); }
+  });
+  document.querySelectorAll('.email-tok[data-ai]').forEach(t => {
+    t.classList.remove('scan', 'new', 'hit', 'done');
+    const ai = parseInt(t.dataset.ai), ej = parseInt(t.dataset.ej);
+    const key = `${ai},${ej}`;
+    const state = emailState.get(key);
+    if (state) { t.classList.add(state); }
+    else if (scanAi != null && ai === scanAi && ej === scanEj) { t.classList.add('scan'); }
+  });
+}
+
+function paintNodes(activeNodes, rootSet, parent) {
+  for (let i = 0; i < N; i++) {
+    const circle = document.querySelector(`g[data-node="${i}"] .node-bg`);
+    circle.className.baseVal = 'node-bg';
+    if (activeNodes.has(i)) { circle.classList.add('active'); }
+    else if (rootSet.has(i)) { circle.classList.add('root'); }
+    else if (parent[i] !== i) { circle.classList.add('merged'); }
+  }
+}
+
+function paintParentEdges(parent, newEdge) {
+  const layer = document.getElementById('ufEdgeLayer');
+  layer.innerHTML = '';
+  for (let i = 0; i < N; i++) {
+    if (parent[i] === i) { continue; }
+    const from = nodePos[i], to = nodePos[parent[i]];
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const x1 = from.x + ux * 20, y1 = from.y + uy * 20;
+    const x2 = to.x - ux * 20, y2 = to.y - uy * 20;
+    const isNew = newEdge && newEdge.child === i && newEdge.parent === parent[i];
+    const cls = isNew ? 'parent-link new' : 'parent-link exists';
+    const mkr = isNew ? 'url(#arrN)' : 'url(#arrP)';
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+    line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+    line.setAttribute('class', cls);
+    line.setAttribute('marker-end', mkr);
+    layer.appendChild(line);
+  }
+}
+
+function setNarration(text) {
+  document.getElementById('narrationText').innerHTML = text;
+}
+
+// ============================================================
+// Build steps
+// ============================================================
+const steps = [];
+let parent = Array.from({length: N}, (_, i) => i);
+let emailMap = new Map();
+let emailState = new Map();   // "ai,ej" -> 'new'|'hit'|'done'
+let groups = new Map();
+let resultRows = [];
+
+function rootsOf() {
+  const s = new Set();
+  for (let i = 0; i < N; i++) { if (parent[i] === i) { s.add(i); } }
+  return s;
+}
+
+function snap(overrides = {}) {
+  return Object.assign({
+    parent: parent.slice(),
+    emailMap: new Map(emailMap),
+    emailState: new Map(emailState),
+    groups: new Map(Array.from(groups.entries()).map(([k, v]) => [k, v.slice()])),
+    result: resultRows.slice(),
+    rootSet: rootsOf(),
+    active: new Set(),
+    justChanged: new Set(),
+    nodesActive: new Set(),
+    newEdge: null,
+    scanAi: null,
+    scanEj: null,
+    mapActive: null,
+    mapJustSet: null,
+    activeRoot: null,
+    sortedRoot: null,
+    line: null,
+    phase: 'init',
+    narration: '',
+  }, overrides);
+}
+
+// Step 1: intro
+steps.push(snap({
+  line: 17, phase: 'init',
+  narration: `<b>Input:</b> ${N} accounts. <b>Goal:</b> merge accounts that share any email. Strategy: UF over account indices; union i with previous index of any seen email.`,
+}));
+
+// Step: init UF
+steps.push(snap({
+  line: 18, phase: 'init',
+  narration: `<b>Init UnionFind(${N}).</b> parent = [0, 1, 2, 3]. Each account is its own component.`,
+}));
+
+// Step: init emailMap
+steps.push(snap({
+  line: 19, phase: 'init',
+  narration: `Init empty <code>emailMap</code> — maps each email to the latest account index where it appeared.`,
+}));
+
+// find helper
+function find(x) {
+  if (x !== parent[x]) { parent[x] = find(parent[x]); }
+  return parent[x];
+}
+
+function unionF(x, y) {
+  const rX = find(x), rY = find(y);
+  if (rX === rY) { return { rX, rY, merged: false }; }
+  parent[rY] = rX;
+  return { rX, rY, merged: true };
+}
+
+// Scan accounts
+for (let i = 0; i < N; i++) {
+  const a = accounts[i];
+
+  // Step: outer loop start — highlight this account
+  steps.push(snap({
+    line: 20, phase: 'scan', scanAi: i,
+    narration: `Processing account [${i}]: name = "${a[0]}", emails = ${JSON.stringify(a.slice(1))}.`,
+  }));
+
+  for (let j = 1; j < a.length; j++) {
+    const email = a[j];
+
+    // Step: scanning this email
+    steps.push(snap({
+      line: 22, phase: 'scan', scanAi: i, scanEj: j,
+      narration: `Examine email <code>${email}</code>.`,
+    }));
+
+    if (emailMap.has(email)) {
+      // hit — union
+      const prev = emailMap.get(email);
+      steps.push(snap({
+        line: 23, phase: 'scan', scanAi: i, scanEj: j,
+        mapActive: email,
+        narration: `<code>emailMap</code> already has <code>${email}</code> at index ${prev}. → need to union account ${i} with ${prev}.`,
+      }));
+      const beforeP = parent.slice();
+      const res = unionF(i, prev);
+      emailMap.set(email, i);
+      emailState.set(`${i},${j}`, 'hit');
+      if (res.merged) {
+        steps.push(snap({
+          line: 24, phase: 'scan', scanAi: i, scanEj: j,
+          mapActive: email,
+          nodesActive: new Set([i, prev]),
+          active: new Set([res.rY]),
+          justChanged: new Set([res.rY]),
+          newEdge: { child: res.rY, parent: res.rX },
+          narration: `<code>union(${i}, ${prev})</code>: find(${i})=${res.rX}, find(${prev})=${res.rY}. parent[${res.rY}] = ${res.rX} — accounts merged.`,
+        }));
+      } else {
+        steps.push(snap({
+          line: 24, phase: 'scan', scanAi: i, scanEj: j,
+          mapActive: email,
+          narration: `<code>union(${i}, ${prev})</code>: both roots already ${res.rX} — already merged, no-op.`,
+        }));
+      }
+      steps.push(snap({
+        line: 26, phase: 'scan', scanAi: i, scanEj: j,
+        mapJustSet: email,
+        narration: `<code>emailMap.put(${email}, ${i})</code> — update to latest account seeing this email.`,
+      }));
+    } else {
+      // new
+      emailMap.set(email, i);
+      emailState.set(`${i},${j}`, 'new');
+      steps.push(snap({
+        line: 26, phase: 'scan', scanAi: i, scanEj: j,
+        mapJustSet: email,
+        narration: `<code>${email}</code> is new → <code>emailMap.put(${email}, ${i})</code>.`,
+      }));
+    }
+  }
+
+  // mark all this account's emails as 'done' (if still flagged 'new' or 'hit')
+  for (let j = 1; j < a.length; j++) {
+    const key = `${i},${j}`;
+    if (emailState.has(key)) { emailState.set(key, 'done'); }
+  }
+}
+
+// Grouping phase
+steps.push(snap({
+  line: 29, phase: 'group',
+  narration: `<b>Phase 2 — grouping.</b> Init empty <code>groups</code> map: root → list of emails in that component.`,
+}));
+
+const entries = Array.from(emailMap.entries());
+for (const [email, idx] of entries) {
+  const root = find(idx);
+  steps.push(snap({
+    line: 31, phase: 'group',
+    mapActive: email,
+    active: new Set([idx]),
+    nodesActive: new Set([idx, root]),
+    narration: `email = <code>${email}</code>, stored idx = ${idx}. find(${idx}) = ${root}.`,
+  }));
+  if (!groups.has(root)) { groups.set(root, []); }
+  groups.get(root).push(email);
+  steps.push(snap({
+    line: 32, phase: 'group',
+    mapActive: email,
+    active: new Set([root]),
+    activeRoot: root,
+    narration: `Append <code>${email}</code> to groups[${root}].`,
+  }));
+}
+
+// Sort + build result
+steps.push(snap({
+  line: 34, phase: 'build',
+  narration: `<b>Phase 3 — sort + build result.</b> For each group: sort emails alphabetically, prepend the root account's name.`,
+}));
+
+const rootList = Array.from(groups.keys()).sort((a,b) => a - b);
+for (const r of rootList) {
+  const orig = groups.get(r).slice();
+  steps.push(snap({
+    line: 36, phase: 'build',
+    activeRoot: r,
+    narration: `Sort <code>groups[${r}]</code>: ${JSON.stringify(orig)}...`,
+  }));
+  groups.get(r).sort();
+  steps.push(snap({
+    line: 36, phase: 'build',
+    sortedRoot: r,
+    narration: `... sorted → ${JSON.stringify(groups.get(r))}.`,
+  }));
+  const merged = [accounts[r][0], ...groups.get(r)];
+  resultRows.push(merged);
+  steps.push(snap({
+    line: 40, phase: 'build',
+    sortedRoot: r,
+    narration: `Prepend name "${accounts[r][0]}" → ${JSON.stringify(merged)}. Append to result.`,
+  }));
+}
+
+steps.push(snap({
+  line: 42, phase: 'done',
+  narration: `<b>Done.</b> Returned ${resultRows.length} merged account rows. Note the two Johns with different email sets stayed separate — only accounts 0 and 1 merged via <code>j2@y.com</code>.`,
+}));
+
+// Reset live state so the final render uses step snapshots only
+parent = Array.from({length: N}, (_, i) => i);
+emailMap = new Map();
+emailState = new Map();
+groups = new Map();
+resultRows = [];
+
+// ============================================================
+// Player
+// ============================================================
+let cur = 0;
+function renderStep() {
+  const s = steps[cur];
+  setActiveLine(s.line);
+  setPhase(s.phase);
+  renderParent(s.parent, { active: s.active, justChanged: s.justChanged, roots: s.rootSet });
+  renderMap(s.emailMap, { active: s.mapActive, justSet: s.mapJustSet });
+  paintAccountsHighlight(s.scanAi, s.scanEj, s.emailState);
+  paintNodes(s.nodesActive, s.rootSet, s.parent);
+  paintParentEdges(s.parent, s.newEdge);
+  renderGroups(s.groups, { activeRoot: s.activeRoot, sortedRoot: s.sortedRoot });
+  renderResult(s.result);
+  setNarration(s.narration);
+  document.getElementById('stepCounter').textContent = `step ${cur+1} / ${steps.length}`;
+  document.getElementById('btnPrev').disabled = cur === 0;
+  document.getElementById('btnNext').disabled = cur === steps.length - 1;
+}
+
+let playing = false, timer = null;
+function play() {
+  if (cur >= steps.length - 1) { return; }
+  playing = true;
+  document.getElementById('btnPlay').textContent = '⏸ Pause';
+  timer = setInterval(() => {
+    if (cur >= steps.length - 1) { pause(); return; }
+    cur++; renderStep();
+  }, 1100);
+}
+function pause() {
+  playing = false;
+  if (timer) { clearInterval(timer); timer = null; }
+  document.getElementById('btnPlay').textContent = '▶ Play';
+}
+
+document.getElementById('btnPrev').onclick = () => { pause(); if (cur > 0) { cur--; renderStep(); } };
+document.getElementById('btnNext').onclick = () => { pause(); if (cur < steps.length - 1) { cur++; renderStep(); } };
+document.getElementById('btnPlay').onclick = () => { if (playing) { pause(); } else { play(); } };
+document.getElementById('btnReset').onclick = () => { pause(); cur = 0; renderStep(); };
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'p') { pause(); if (cur > 0) { cur--; renderStep(); } }
+  else if (e.key === 'ArrowRight' || e.key === 'n') { pause(); if (cur < steps.length - 1) { cur++; renderStep(); } }
+  else if (e.key === ' ') { e.preventDefault(); if (playing) { pause(); } else { play(); } }
+  else if (e.key === 'r') { pause(); cur = 0; renderStep(); }
+});
+
+renderStep();
+</script>
+</body>
+</html>
