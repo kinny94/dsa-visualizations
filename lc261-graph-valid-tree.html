@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 261 · Graph Valid Tree · Union-Find (edge-count guard + cycle detection)</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657;
+    --yellow: #d29922; --purple: #bc8cff; --cyan: #39d0d8; --pink: #ff7b72;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-scan { background: rgba(210,153,34,0.3); border-color: var(--yellow); }
+  .legend .sw-done { background: rgba(63,185,80,0.18); border-color: #2a5c35; }
+  .legend .sw-cycle { background: rgba(248,81,73,0.25); border-color: var(--red); }
+  .legend .sw-active { background: rgba(88,166,255,0.3); border-color: var(--accent); }
+  .legend .sw-root { background: rgba(188,140,255,0.25); border-color: var(--purple); }
+
+  main.stage { display: grid; grid-template-columns: minmax(340px, 0.95fr) minmax(460px, 1.4fr) minmax(290px, 1.0fr); gap: 0.6rem; min-height: 0; }
+  @media (max-width: 1100px) { main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; } main.stage .col-code { grid-column: 1 / span 2; } }
+
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  .panel.code-panel { overflow: hidden; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-soft); font-size: 0.56rem; line-height: 1.55; overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, Consolas, monospace; }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .t { color: var(--cyan); }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem; border-left: 3px solid transparent; border-radius: 3px; transition: background 0.18s, border-color 0.18s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); box-shadow: inset 0 0 0 1px rgba(210,153,34,0.25); }
+
+  .stage-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .guard-pane, .edges-pane, .graph-pane { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.4rem 0.55rem; }
+  .guard-pane h3, .edges-pane h3, .graph-pane h3 { margin: 0 0 0.35rem; font-size: 0.65rem; color: var(--fg-dim); font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
+
+  .guard-line { display: flex; gap: 0.6rem; align-items: center; justify-content: center; font-family: "SF Mono", monospace; font-size: 0.82rem; padding: 0.3rem; }
+  .guard-box { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 5px; padding: 0.3rem 0.6rem; transition: background 0.2s, border-color 0.2s, color 0.2s; }
+  .guard-box.active { background: rgba(210,153,34,0.17); border-color: var(--yellow); color: var(--yellow); }
+  .guard-box.pass { background: rgba(63,185,80,0.14); border-color: var(--green); color: var(--green); }
+  .guard-box.fail { background: rgba(248,81,73,0.18); border-color: var(--red); color: var(--red); }
+
+  .edges-list { display: flex; gap: 0.4rem; flex-wrap: wrap; font-family: "SF Mono", monospace; font-size: 0.78rem; }
+  .edge-tok { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 5px; padding: 0.3rem 0.55rem; color: var(--fg-muted); transition: background 0.2s, border-color 0.2s, color 0.2s; }
+  .edge-tok.scan { background: rgba(210,153,34,0.22); border-color: var(--yellow); color: var(--yellow); font-weight: 700; }
+  .edge-tok.done { background: rgba(63,185,80,0.12); border-color: #2a5c35; color: var(--green); }
+  .edge-tok.cycle { background: rgba(248,81,73,0.22); border-color: var(--red); color: var(--red); font-weight: 700; }
+
+  svg.graph { width: 100%; height: 300px; display: block; }
+  .node-bg { fill: var(--bg-elev); stroke: var(--border); stroke-width: 1.5; transition: fill 0.2s, stroke 0.2s; }
+  .node-bg.active { fill: rgba(88,166,255,0.25); stroke: var(--accent); stroke-width: 2.6; }
+  .node-bg.root { fill: rgba(188,140,255,0.22); stroke: var(--purple); stroke-width: 2.6; }
+  .node-bg.merged { fill: rgba(63,185,80,0.18); stroke: var(--green); stroke-width: 2; }
+  .node-bg.cycle { fill: rgba(248,81,73,0.25); stroke: var(--red); stroke-width: 2.8; }
+  .node-label { fill: var(--fg); font-family: "SF Mono", monospace; font-size: 15px; text-anchor: middle; font-weight: 700; }
+  .node-sub { fill: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 9px; text-anchor: middle; }
+  .input-edge { stroke: var(--border-soft); stroke-width: 1.2; stroke-dasharray: 4 3; fill: none; opacity: 0.55; }
+  .input-edge.scan { stroke: var(--yellow); stroke-width: 2.2; stroke-dasharray: 5 3; opacity: 1; }
+  .input-edge.cycle { stroke: var(--red); stroke-width: 2.5; stroke-dasharray: 5 3; opacity: 1; }
+  .parent-link { stroke: var(--purple); stroke-width: 1.8; fill: none; opacity: 0; transition: opacity 0.2s, stroke 0.2s; }
+  .parent-link.exists { opacity: 1; }
+  .parent-link.new { stroke: var(--cyan); stroke-width: 2.8; opacity: 1; }
+  .parent-arrow { fill: var(--purple); opacity: 0; }
+  .parent-arrow.exists { opacity: 1; }
+  .parent-arrow.new { fill: var(--cyan); opacity: 1; }
+
+  .state-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .state-row { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.42rem 0.55rem; }
+  .state-row h3 { margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim); font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
+
+  .arr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 0.25rem; font-family: "SF Mono", monospace; font-size: 0.68rem; }
+  .arr-cell { display: flex; flex-direction: column; align-items: center; background: var(--bg); border: 1px solid var(--border-soft); border-radius: 4px; padding: 0.22rem 0.1rem; transition: background 0.2s, border-color 0.2s; }
+  .arr-cell .idx { color: var(--fg-muted); font-size: 0.62rem; }
+  .arr-cell .val { color: var(--fg); font-weight: 700; font-size: 0.78rem; }
+  .arr-cell.active { background: rgba(88,166,255,0.18); border-color: var(--accent); }
+  .arr-cell.just-changed { background: rgba(210,153,34,0.18); border-color: var(--yellow); }
+  .arr-cell.root { background: rgba(188,140,255,0.16); border-color: var(--purple); }
+  .arr-cell.root .val { color: var(--purple); }
+
+  .phase-chips { display: flex; gap: 0.4rem; margin-bottom: 0.35rem; font-family: "SF Mono", monospace; font-size: 0.66rem; flex-wrap: wrap; }
+  .phase-chip { padding: 0.2rem 0.5rem; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--fg-muted); }
+  .phase-chip.active { border-color: var(--accent); background: rgba(88,166,255,0.14); color: var(--accent); font-weight: 700; }
+
+  .verdict-display { font-family: "SF Mono", monospace; font-size: 0.85rem; color: var(--fg); text-align: center; padding: 0.4rem; border: 1px dashed var(--border); border-radius: 5px; background: var(--bg); }
+  .verdict-display .v { color: var(--orange); font-weight: 700; }
+  .verdict-display .ok { color: var(--green); font-weight: 700; font-size: 1.05rem; }
+  .verdict-display .bad { color: var(--red); font-weight: 700; font-size: 1.05rem; }
+
+  .narration { font-family: "SF Mono", monospace; font-size: 0.72rem; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.7rem; color: var(--fg); min-height: 2.2rem; }
+  .narration .label { color: var(--orange); font-weight: 700; margin-right: 0.4rem; }
+
+  footer.controls { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+  footer.controls button { background: var(--bg-elev); border: 1px solid var(--border); color: var(--fg); padding: 0.32rem 0.75rem; border-radius: 4px; cursor: pointer; font-family: inherit; font-size: 0.78rem; transition: background 0.15s, border-color 0.15s; }
+  footer.controls button:hover:not(:disabled) { background: #1f2630; border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls .step-counter { color: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 0.78rem; margin-left: auto; }
+  footer.controls .hint { color: var(--fg-muted); font-size: 0.72rem; }
+  footer.controls .example-switch { display: inline-flex; gap: 0.4rem; align-items: center; background: var(--bg-code); border: 1px solid var(--border); border-radius: 4px; padding: 0.15rem 0.35rem; }
+  footer.controls .example-switch .lbl { color: var(--fg-muted); font-size: 0.7rem; }
+  footer.controls .example-switch button { padding: 0.18rem 0.5rem; font-size: 0.72rem; }
+  footer.controls .example-switch button.sel { background: rgba(88,166,255,0.2); border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>LC 261 · Graph Valid Tree</h1>
+      <div class="sub" id="subtitle">Union-Find · edge-count guard + cycle detection on union · <code id="inputDisplay"></code></div>
+    </div>
+    <div class="legend">
+      <span class="chip"><span class="swatch sw-scan"></span>scanning edge</span>
+      <span class="chip"><span class="swatch sw-done"></span>merged</span>
+      <span class="chip"><span class="swatch sw-cycle"></span>cycle detected</span>
+      <span class="chip"><span class="swatch sw-active"></span>active in find</span>
+      <span class="chip"><span class="swatch sw-root"></span>root</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="panel code-panel col-code">
+      <h2>Java — UF (path compression, no rank) + edge-count guard</h2>
+      <pre class="code" id="code"></pre>
+    </section>
+
+    <section class="panel">
+      <h2>Input + graph</h2>
+      <div class="stage-area">
+        <div class="guard-pane">
+          <h3>Edge-count guard</h3>
+          <div class="guard-line">
+            <div class="guard-box" id="g_edges">edges.length = <span id="g_e">?</span></div>
+            <div style="color:var(--fg-muted)">vs</div>
+            <div class="guard-box" id="g_n">n - 1 = <span id="g_nv">?</span></div>
+            <div class="guard-box" id="g_verdict">?</div>
+          </div>
+        </div>
+        <div class="edges-pane">
+          <h3>edges[]</h3>
+          <div class="edges-list" id="edgesList"></div>
+        </div>
+        <div class="graph-pane">
+          <h3>Graph · parent pointers (solid) · input edges (dashed)</h3>
+          <svg class="graph" id="graphSvg" viewBox="0 0 520 300" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <marker id="arrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" class="parent-arrow exists"/>
+              </marker>
+              <marker id="arrN" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" class="parent-arrow new"/>
+              </marker>
+            </defs>
+            <g id="inputEdgeLayer"></g>
+            <g id="edgeLayer"></g>
+            <g id="nodeLayer"></g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Union-Find state</h2>
+      <div class="state-area">
+        <div class="phase-chips" id="phaseChips">
+          <span class="phase-chip" data-phase="guard">edge-count guard</span>
+          <span class="phase-chip" data-phase="init">init UF</span>
+          <span class="phase-chip" data-phase="scan">scan edges</span>
+          <span class="phase-chip" data-phase="done">done</span>
+        </div>
+        <div class="state-row">
+          <h3>parent[]</h3>
+          <div class="arr-grid" id="parentGrid"></div>
+        </div>
+        <div class="state-row">
+          <h3>verdict</h3>
+          <div class="verdict-display" id="verdict">validTree = <span class="v">?</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="narration" id="narration"><span class="label">▶</span><span id="narrationText">Press → to begin.</span></div>
+
+  <footer class="controls">
+    <button id="btnPrev">⟨ Prev</button>
+    <button id="btnPlay">▶ Play</button>
+    <button id="btnNext">Next ⟩</button>
+    <button id="btnReset">↺ Reset</button>
+    <span class="example-switch">
+      <span class="lbl">example:</span>
+      <button id="exA" class="sel">A · cycle (invalid)</button>
+      <button id="exB">B · happy path (valid)</button>
+    </span>
+    <span class="hint">keys · ← prev · → next · space play · r reset</span>
+    <span class="step-counter" id="stepCounter">step 0 / 0</span>
+  </footer>
+</div>
+
+<script>
+// ============================================================
+// Code + line definitions
+// ============================================================
+const codeLines = [
+  /*  1 */ '<span class="k">class</span> <span class="f">Solution</span> {',
+  /*  2 */ '  <span class="k">class</span> <span class="f">UnionFind</span> {',
+  /*  3 */ '    <span class="t">int</span>[] parent;',
+  /*  4 */ '    <span class="f">UnionFind</span>(<span class="t">int</span> n) {',
+  /*  5 */ '      parent = <span class="k">new</span> <span class="t">int</span>[n];',
+  /*  6 */ '      <span class="k">for</span> (<span class="t">int</span> i = <span class="n">0</span>; i &lt; n; i++) parent[i] = i;',
+  /*  7 */ '    }',
+  /*  8 */ '    <span class="t">int</span> <span class="f">find</span>(<span class="t">int</span> x) {',
+  /*  9 */ '      <span class="k">if</span> (x != parent[x]) parent[x] = <span class="f">find</span>(parent[x]);',
+  /* 10 */ '      <span class="k">return</span> parent[x];',
+  /* 11 */ '    }',
+  /* 12 */ '    <span class="t">boolean</span> <span class="f">union</span>(<span class="t">int</span> x, <span class="t">int</span> y) {',
+  /* 13 */ '      <span class="t">int</span> rX = <span class="f">find</span>(x), rY = <span class="f">find</span>(y);',
+  /* 14 */ '      <span class="k">if</span> (rX == rY) <span class="k">return</span> <span class="k">false</span>;  <span class="c">// cycle-closing edge</span>',
+  /* 15 */ '      parent[rX] = rY;',
+  /* 16 */ '      <span class="k">return</span> <span class="k">true</span>;',
+  /* 17 */ '    }',
+  /* 18 */ '  }',
+  /* 19 */ '  <span class="t">boolean</span> <span class="f">validTree</span>(<span class="t">int</span> n, <span class="t">int</span>[][] edges) {',
+  /* 20 */ '    <span class="k">if</span> (edges.length != n - <span class="n">1</span>) <span class="k">return</span> <span class="k">false</span>;',
+  /* 21 */ '    UnionFind uf = <span class="k">new</span> <span class="f">UnionFind</span>(n);',
+  /* 22 */ '    <span class="k">for</span> (<span class="t">int</span>[] e : edges) {',
+  /* 23 */ '      <span class="k">if</span> (!uf.<span class="f">union</span>(e[<span class="n">0</span>], e[<span class="n">1</span>])) <span class="k">return</span> <span class="k">false</span>;',
+  /* 24 */ '    }',
+  /* 25 */ '    <span class="k">return</span> <span class="k">true</span>;',
+  /* 26 */ '  }',
+  /* 27 */ '}',
+];
+
+const codeEl = document.getElementById('code');
+codeEl.innerHTML = codeLines.map((ln, i) => `<span class="line" data-ln="${i+1}">${String(i+1).padStart(2,' ')}  ${ln}</span>`).join('');
+
+// ============================================================
+// Examples
+// ============================================================
+const examples = {
+  A: {
+    label: 'A · cycle (invalid)',
+    n: 4,
+    edges: [[0,1],[0,2],[1,2]],
+    nodePos: {
+      0: { x: 150, y: 90 },
+      1: { x: 370, y: 90 },
+      2: { x: 260, y: 220 },
+      3: { x: 460, y: 240 },
+    },
+    note: '3 edges, n-1 = 3 → guard PASSES. Then (1,2) finds same root → cycle → false. Node 3 is left isolated.',
+  },
+  B: {
+    label: 'B · happy path (valid)',
+    n: 5,
+    edges: [[0,1],[0,2],[2,3],[2,4]],
+    nodePos: {
+      0: { x:  90, y: 150 },
+      1: { x: 230, y:  70 },
+      2: { x: 280, y: 200 },
+      3: { x: 430, y: 130 },
+      4: { x: 430, y: 260 },
+    },
+    note: '4 edges, n-1 = 4 → guard passes. All 4 unions succeed → valid tree.',
+  },
+};
+
+let currentExample = 'A';
+
+// ============================================================
+// Render skeletons (re-run on example switch)
+// ============================================================
+function renderEdgesList() {
+  const ex = examples[currentExample];
+  const el = document.getElementById('edgesList');
+  el.innerHTML = ex.edges.map((e, i) =>
+    `<div class="edge-tok" data-ei="${i}">[${e[0]}, ${e[1]}]</div>`
+  ).join('');
+}
+
+function renderGraphSkeleton() {
+  const ex = examples[currentExample];
+  const inp = document.getElementById('inputEdgeLayer');
+  inp.innerHTML = '';
+  for (let i = 0; i < ex.edges.length; i++) {
+    const a = ex.nodePos[ex.edges[i][0]], b = ex.nodePos[ex.edges[i][1]];
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
+    line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
+    line.setAttribute('class', 'input-edge');
+    line.setAttribute('data-ei', i);
+    inp.appendChild(line);
+  }
+  const nl = document.getElementById('nodeLayer');
+  nl.innerHTML = '';
+  for (let i = 0; i < ex.n; i++) {
+    const p = ex.nodePos[i];
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('data-node', i);
+    g.innerHTML = `
+      <circle class="node-bg" cx="${p.x}" cy="${p.y}" r="22"/>
+      <text class="node-label" x="${p.x}" y="${p.y + 5}">${i}</text>
+    `;
+    nl.appendChild(g);
+  }
+}
+
+function renderInput() {
+  const ex = examples[currentExample];
+  document.getElementById('inputDisplay').textContent =
+    `n=${ex.n}, edges=${JSON.stringify(ex.edges)}`;
+  document.getElementById('g_e').textContent = ex.edges.length;
+  document.getElementById('g_nv').textContent = ex.n - 1;
+}
+
+// ============================================================
+// State rendering
+// ============================================================
+function renderArr(gridId, arr, opts = {}) {
+  const grid = document.getElementById(gridId);
+  const { active = new Set(), justChanged = new Set(), roots = new Set() } = opts;
+  grid.innerHTML = arr.map((v, i) => {
+    const cls = ['arr-cell'];
+    if (roots.has(i)) { cls.push('root'); }
+    if (justChanged.has(i)) { cls.push('just-changed'); }
+    if (active.has(i)) { cls.push('active'); }
+    return `<div class="${cls.join(' ')}"><div class="idx">${i}</div><div class="val">${v}</div></div>`;
+  }).join('');
+}
+
+function renderVerdict(text) {
+  document.getElementById('verdict').innerHTML = text;
+}
+
+function setPhase(phase) {
+  document.querySelectorAll('.phase-chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.phase === phase);
+  });
+}
+
+function setActiveLine(lineNum) {
+  document.querySelectorAll('.line').forEach(l => {
+    l.classList.toggle('active', parseInt(l.dataset.ln) === lineNum);
+  });
+  if (lineNum) {
+    const el = document.querySelector(`.line[data-ln="${lineNum}"]`);
+    if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  }
+}
+
+function paintGuard(state) {
+  const gv = document.getElementById('g_verdict');
+  const ge = document.getElementById('g_edges');
+  const gn = document.getElementById('g_n');
+  ge.className = 'guard-box'; gn.className = 'guard-box'; gv.className = 'guard-box';
+  gv.innerHTML = '?';
+  if (state === 'active') {
+    ge.classList.add('active'); gn.classList.add('active'); gv.classList.add('active'); gv.innerHTML = 'comparing...';
+  } else if (state === 'pass') {
+    ge.classList.add('pass'); gn.classList.add('pass'); gv.classList.add('pass'); gv.innerHTML = 'PASS · equal';
+  } else if (state === 'fail') {
+    ge.classList.add('fail'); gn.classList.add('fail'); gv.classList.add('fail'); gv.innerHTML = 'FAIL · return false';
+  }
+}
+
+function paintEdgesList(scanIdx, doneSet, cycleIdx) {
+  const toks = document.querySelectorAll('.edge-tok');
+  toks.forEach((t, i) => {
+    t.classList.remove('scan', 'done', 'cycle');
+    if (i === cycleIdx) { t.classList.add('cycle'); }
+    else if (i === scanIdx) { t.classList.add('scan'); }
+    else if (doneSet.has(i)) { t.classList.add('done'); }
+  });
+  document.querySelectorAll('.input-edge').forEach((l, i) => {
+    l.classList.remove('scan', 'cycle');
+    if (i === cycleIdx) { l.classList.add('cycle'); }
+    else if (i === scanIdx) { l.classList.add('scan'); }
+  });
+}
+
+function paintNodes(activeNodes, rootSet, parent, cycleNodes) {
+  const ex = examples[currentExample];
+  for (let i = 0; i < ex.n; i++) {
+    const circle = document.querySelector(`g[data-node="${i}"] .node-bg`);
+    circle.className.baseVal = 'node-bg';
+    if (cycleNodes && cycleNodes.has(i)) { circle.classList.add('cycle'); }
+    else if (activeNodes.has(i)) { circle.classList.add('active'); }
+    else if (rootSet.has(i)) { circle.classList.add('root'); }
+    else if (parent[i] !== i) { circle.classList.add('merged'); }
+  }
+}
+
+function paintParentEdges(parent, newEdge) {
+  const ex = examples[currentExample];
+  const layer = document.getElementById('edgeLayer');
+  layer.innerHTML = '';
+  for (let i = 0; i < ex.n; i++) {
+    if (parent[i] === i) { continue; }
+    const from = ex.nodePos[i], to = ex.nodePos[parent[i]];
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const x1 = from.x + ux * 22;
+    const y1 = from.y + uy * 22;
+    const x2 = to.x - ux * 22;
+    const y2 = to.y - uy * 22;
+    const isNew = newEdge && newEdge.child === i && newEdge.parent === parent[i];
+    const cls = isNew ? 'parent-link new' : 'parent-link exists';
+    const mkr = isNew ? 'url(#arrN)' : 'url(#arrP)';
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+    line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+    line.setAttribute('class', cls);
+    line.setAttribute('marker-end', mkr);
+    layer.appendChild(line);
+  }
+}
+
+function setNarration(text) {
+  document.getElementById('narrationText').innerHTML = text;
+}
+
+// ============================================================
+// Build steps (re-run on example switch)
+// ============================================================
+let steps = [];
+let cur = 0;
+
+function rootsOf(parent) {
+  const s = new Set();
+  for (let i = 0; i < parent.length; i++) { if (parent[i] === i) { s.add(i); } }
+  return s;
+}
+
+function buildSteps() {
+  steps = [];
+  const ex = examples[currentExample];
+  const N = ex.n;
+  let parent = Array.from({length: N}, (_, i) => i);
+  let edgeDone = new Set();
+
+  // Step 1: intro
+  steps.push({
+    line: 19, phase: 'guard',
+    parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+    edgeScan: null, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+    nodesActive: new Set(), newEdge: null, guard: null,
+    verdict: `validTree = <span class="v">?</span>`,
+    narration: `<b>Input:</b> n = ${N}, edges = ${JSON.stringify(ex.edges)}. <b>Goal:</b> check whether this graph is a valid tree.`,
+  });
+
+  // Step 2: guard check
+  steps.push({
+    line: 20, phase: 'guard',
+    parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+    edgeScan: null, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+    nodesActive: new Set(), newEdge: null, guard: 'active',
+    verdict: `validTree = <span class="v">?</span>`,
+    narration: `<b>Edge-count guard:</b> A tree on n nodes has exactly n-1 edges. Check: edges.length (${ex.edges.length}) == n-1 (${N - 1})?`,
+  });
+
+  if (ex.edges.length !== N - 1) {
+    steps.push({
+      line: 20, phase: 'done',
+      parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+      edgeScan: null, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+      nodesActive: new Set(), newEdge: null, guard: 'fail',
+      verdict: `validTree = <span class="bad">false</span>`,
+      narration: `<b>Guard fails</b> — ${ex.edges.length} ≠ ${N - 1}. Return <b>false</b>. Not a tree.`,
+    });
+    return;
+  }
+
+  steps.push({
+    line: 20, phase: 'guard',
+    parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+    edgeScan: null, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+    nodesActive: new Set(), newEdge: null, guard: 'pass',
+    verdict: `validTree = <span class="v">?</span>`,
+    narration: `<b>Guard passes</b> — edge count matches. Build UF and check for cycles via union.`,
+  });
+
+  // Init UF
+  steps.push({
+    line: 21, phase: 'init',
+    parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+    edgeScan: null, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+    nodesActive: new Set(), newEdge: null, guard: 'pass',
+    verdict: `validTree = <span class="v">?</span>`,
+    narration: `<b>Init UnionFind(${N}).</b> parent = [${parent.join(', ')}]. Each node is its own root.`,
+  });
+
+  // find (with path compression, operating on parent[])
+  function find(x) {
+    if (x !== parent[x]) { parent[x] = find(parent[x]); }
+    return parent[x];
+  }
+
+  // Walk edges
+  let foundCycle = false;
+  for (let ei = 0; ei < ex.edges.length; ei++) {
+    const [u, v] = ex.edges[ei];
+
+    steps.push({
+      line: 23, phase: 'scan',
+      parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+      edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+      nodesActive: new Set([u, v]), newEdge: null, guard: 'pass',
+      verdict: `validTree = <span class="v">?</span>`,
+      narration: `Scan edges[${ei}] = [${u}, ${v}] → call <code>union(${u}, ${v})</code>.`,
+    });
+
+    const rU = find(u);
+    steps.push({
+      line: 13, phase: 'scan',
+      parent: parent.slice(), active: new Set([rU]), justChanged: new Set(), rootSet: rootsOf(parent),
+      edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+      nodesActive: new Set([u, rU]), newEdge: null, guard: 'pass',
+      verdict: `validTree = <span class="v">?</span>`,
+      narration: `<code>find(${u})</code> → ${rU} (root of ${u}'s set).`,
+    });
+
+    const rV = find(v);
+    steps.push({
+      line: 13, phase: 'scan',
+      parent: parent.slice(), active: new Set([rU, rV]), justChanged: new Set(), rootSet: rootsOf(parent),
+      edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+      nodesActive: new Set([v, rV]), newEdge: null, guard: 'pass',
+      verdict: `validTree = <span class="v">?</span>`,
+      narration: `<code>find(${v})</code> → ${rV} (root of ${v}'s set).`,
+    });
+
+    if (rU === rV) {
+      // cycle!
+      foundCycle = true;
+      steps.push({
+        line: 14, phase: 'scan',
+        parent: parent.slice(), active: new Set([rU]), justChanged: new Set(), rootSet: rootsOf(parent),
+        edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: ei, cycleNodes: new Set([u, v, rU]),
+        nodesActive: new Set(), newEdge: null, guard: 'pass',
+        verdict: `validTree = <span class="v">?</span>`,
+        narration: `<b>rU == rV</b> (both roots are ${rU}). ${u} and ${v} are already in the same set — this edge closes a CYCLE. <code>union</code> returns <b>false</b>.`,
+      });
+      steps.push({
+        line: 23, phase: 'done',
+        parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+        edgeScan: null, edgesDone: new Set(edgeDone), cycleIdx: ei, cycleNodes: new Set([u, v, rU]),
+        nodesActive: new Set(), newEdge: null, guard: 'pass',
+        verdict: `validTree = <span class="bad">false</span>`,
+        narration: `Driver sees <code>!uf.union(...)</code> → <b>return false</b>. Not a tree.`,
+      });
+      return;
+    }
+
+    // attach
+    parent[rU] = rV;
+    edgeDone.add(ei);
+    steps.push({
+      line: 15, phase: 'scan',
+      parent: parent.slice(),
+      active: new Set([rU, rV]),
+      justChanged: new Set([rU]),
+      rootSet: rootsOf(parent),
+      edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+      nodesActive: new Set([rU, rV]),
+      newEdge: { child: rU, parent: rV }, guard: 'pass',
+      verdict: `validTree = <span class="v">?</span>`,
+      narration: `parent[${rU}] = ${rV}. Merged the two sets. <code>union</code> returns <b>true</b>.`,
+    });
+  }
+
+  // Final step
+  steps.push({
+    line: 25, phase: 'done',
+    parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+    edgeScan: null, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+    nodesActive: new Set(), newEdge: null, guard: 'pass',
+    verdict: `validTree = <span class="ok">true</span>`,
+    narration: `All ${ex.edges.length} unions succeeded, and edge-count matched → exactly 1 component, no cycle. <b>Valid tree</b> — return <b>true</b>.`,
+  });
+}
+
+function renderStep() {
+  const s = steps[cur];
+  setActiveLine(s.line);
+  setPhase(s.phase);
+  renderArr('parentGrid', s.parent, { active: s.active, justChanged: s.justChanged, roots: s.rootSet });
+  paintEdgesList(s.edgeScan, s.edgesDone, s.cycleIdx);
+  paintNodes(s.nodesActive, s.rootSet, s.parent, s.cycleNodes);
+  paintParentEdges(s.parent, s.newEdge);
+  paintGuard(s.guard);
+  renderVerdict(s.verdict);
+  setNarration(s.narration);
+  document.getElementById('stepCounter').textContent = `step ${cur+1} / ${steps.length}`;
+  document.getElementById('btnPrev').disabled = cur === 0;
+  document.getElementById('btnNext').disabled = cur === steps.length - 1;
+}
+
+// ============================================================
+// Player + example switcher
+// ============================================================
+let playing = false, timer = null;
+function play() {
+  if (cur >= steps.length - 1) { return; }
+  playing = true;
+  document.getElementById('btnPlay').textContent = '⏸ Pause';
+  timer = setInterval(() => {
+    if (cur >= steps.length - 1) { pause(); return; }
+    cur++; renderStep();
+  }, 1100);
+}
+function pause() {
+  playing = false;
+  if (timer) { clearInterval(timer); timer = null; }
+  document.getElementById('btnPlay').textContent = '▶ Play';
+}
+
+function switchExample(key) {
+  pause();
+  currentExample = key;
+  document.getElementById('exA').classList.toggle('sel', key === 'A');
+  document.getElementById('exB').classList.toggle('sel', key === 'B');
+  renderInput();
+  renderEdgesList();
+  renderGraphSkeleton();
+  buildSteps();
+  cur = 0;
+  renderStep();
+}
+
+document.getElementById('btnPrev').onclick = () => { pause(); if (cur > 0) { cur--; renderStep(); } };
+document.getElementById('btnNext').onclick = () => { pause(); if (cur < steps.length - 1) { cur++; renderStep(); } };
+document.getElementById('btnPlay').onclick = () => { if (playing) { pause(); } else { play(); } };
+document.getElementById('btnReset').onclick = () => { pause(); cur = 0; renderStep(); };
+document.getElementById('exA').onclick = () => switchExample('A');
+document.getElementById('exB').onclick = () => switchExample('B');
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'p') { pause(); if (cur > 0) { cur--; renderStep(); } }
+  else if (e.key === 'ArrowRight' || e.key === 'n') { pause(); if (cur < steps.length - 1) { cur++; renderStep(); } }
+  else if (e.key === ' ') { e.preventDefault(); if (playing) { pause(); } else { play(); } }
+  else if (e.key === 'r') { pause(); cur = 0; renderStep(); }
+});
+
+// Initial render
+renderInput();
+renderEdgesList();
+renderGraphSkeleton();
+buildSteps();
+renderStep();
+</script>
+</body>
+</html>
