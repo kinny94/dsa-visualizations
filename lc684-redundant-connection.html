@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LC 684 · Redundant Connection · Union-Find (return first cycle-closing edge)</title>
+<style>
+  :root {
+    --bg: #0d1117; --bg-elev: #161b22; --bg-code: #0a0e14;
+    --fg: #e6edf3; --fg-dim: #8b949e; --fg-muted: #6e7681;
+    --accent: #58a6ff; --accent-2: #d2a8ff;
+    --green: #3fb950; --red: #f85149; --orange: #ffa657;
+    --yellow: #d29922; --purple: #bc8cff; --cyan: #39d0d8; --pink: #ff7b72;
+    --border: #30363d; --border-soft: #21262d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; line-height: 1.4; height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; padding: 0.6rem 0.9rem; gap: 0.5rem; }
+  header.topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header.topbar h1 { font-size: 1.05rem; margin: 0; color: var(--accent-2); }
+  header.topbar .sub { color: var(--fg-dim); font-size: 0.78rem; }
+  header.topbar .sub code { background: var(--bg-code); padding: 1px 6px; border-radius: 3px; color: var(--orange); font-size: 0.78rem; }
+  .legend { display: flex; gap: 0.7rem; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); }
+  .legend .chip { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .legend .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .sw-scan { background: rgba(210,153,34,0.3); border-color: var(--yellow); }
+  .legend .sw-done { background: rgba(63,185,80,0.18); border-color: #2a5c35; }
+  .legend .sw-cycle { background: rgba(248,81,73,0.25); border-color: var(--red); }
+  .legend .sw-active { background: rgba(88,166,255,0.3); border-color: var(--accent); }
+  .legend .sw-root { background: rgba(188,140,255,0.25); border-color: var(--purple); }
+
+  main.stage { display: grid; grid-template-columns: minmax(340px, 0.95fr) minmax(460px, 1.4fr) minmax(290px, 1.0fr); gap: 0.6rem; min-height: 0; }
+  @media (max-width: 1100px) { main.stage { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; } main.stage .col-code { grid-column: 1 / span 2; } }
+
+  .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 0.55rem 0.7rem; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .panel h2 { margin: 0 0 0.35rem; font-size: 0.72rem; color: var(--accent-2); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  .panel.code-panel { overflow: hidden; }
+  pre.code { background: var(--bg-code); padding: 0.55rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-soft); font-size: 0.56rem; line-height: 1.55; overflow: auto; margin: 0; flex: 1; min-height: 0; font-family: "SF Mono", Menlo, Consolas, monospace; }
+  pre.code .k { color: var(--accent); }
+  pre.code .f { color: var(--purple); }
+  pre.code .c { color: var(--fg-muted); font-style: italic; }
+  pre.code .s { color: var(--orange); }
+  pre.code .n { color: var(--green); }
+  pre.code .t { color: var(--cyan); }
+  pre.code .line { display: block; padding: 0 0.4rem; margin: 0 -0.4rem; border-left: 3px solid transparent; border-radius: 3px; transition: background 0.18s, border-color 0.18s; }
+  pre.code .line.active { background: rgba(210,153,34,0.17); border-left-color: var(--yellow); box-shadow: inset 0 0 0 1px rgba(210,153,34,0.25); }
+
+  .stage-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .edges-pane, .graph-pane { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.4rem 0.55rem; }
+  .edges-pane h3, .graph-pane h3 { margin: 0 0 0.35rem; font-size: 0.65rem; color: var(--fg-dim); font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
+
+  .edges-list { display: flex; gap: 0.4rem; flex-wrap: wrap; font-family: "SF Mono", monospace; font-size: 0.78rem; }
+  .edge-tok { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 5px; padding: 0.3rem 0.55rem; color: var(--fg-muted); transition: background 0.2s, border-color 0.2s, color 0.2s; }
+  .edge-tok.scan { background: rgba(210,153,34,0.22); border-color: var(--yellow); color: var(--yellow); font-weight: 700; }
+  .edge-tok.done { background: rgba(63,185,80,0.12); border-color: #2a5c35; color: var(--green); }
+  .edge-tok.cycle { background: rgba(248,81,73,0.22); border-color: var(--red); color: var(--red); font-weight: 700; }
+  .edge-tok.unreached { background: var(--bg); border-color: var(--border-soft); color: var(--fg-muted); opacity: 0.4; }
+
+  svg.graph { width: 100%; height: 320px; display: block; }
+  .node-bg { fill: var(--bg-elev); stroke: var(--border); stroke-width: 1.5; transition: fill 0.2s, stroke 0.2s; }
+  .node-bg.active { fill: rgba(88,166,255,0.25); stroke: var(--accent); stroke-width: 2.6; }
+  .node-bg.root { fill: rgba(188,140,255,0.22); stroke: var(--purple); stroke-width: 2.6; }
+  .node-bg.merged { fill: rgba(63,185,80,0.18); stroke: var(--green); stroke-width: 2; }
+  .node-bg.cycle { fill: rgba(248,81,73,0.25); stroke: var(--red); stroke-width: 2.8; }
+  .node-label { fill: var(--fg); font-family: "SF Mono", monospace; font-size: 15px; text-anchor: middle; font-weight: 700; }
+  .node-sub { fill: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 9px; text-anchor: middle; }
+  .input-edge { stroke: var(--border-soft); stroke-width: 1.2; stroke-dasharray: 4 3; fill: none; opacity: 0.55; }
+  .input-edge.scan { stroke: var(--yellow); stroke-width: 2.2; stroke-dasharray: 5 3; opacity: 1; }
+  .input-edge.cycle { stroke: var(--red); stroke-width: 2.5; stroke-dasharray: 5 3; opacity: 1; }
+  .input-edge.done { stroke: #2a5c35; stroke-width: 1.4; stroke-dasharray: 4 3; opacity: 0.85; }
+  .parent-link { stroke: var(--purple); stroke-width: 1.8; fill: none; opacity: 0; transition: opacity 0.2s, stroke 0.2s; }
+  .parent-link.exists { opacity: 1; }
+  .parent-link.new { stroke: var(--cyan); stroke-width: 2.8; opacity: 1; }
+  .parent-arrow { fill: var(--purple); opacity: 0; }
+  .parent-arrow.exists { opacity: 1; }
+  .parent-arrow.new { fill: var(--cyan); opacity: 1; }
+
+  .state-area { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.2rem 0.1rem; }
+  .state-row { background: var(--bg-code); border: 1px solid var(--border-soft); border-radius: 6px; padding: 0.42rem 0.55rem; }
+  .state-row h3 { margin: 0 0 0.3rem; font-size: 0.65rem; color: var(--fg-dim); font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
+
+  .arr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 0.25rem; font-family: "SF Mono", monospace; font-size: 0.68rem; }
+  .arr-cell { display: flex; flex-direction: column; align-items: center; background: var(--bg); border: 1px solid var(--border-soft); border-radius: 4px; padding: 0.22rem 0.1rem; transition: background 0.2s, border-color 0.2s; }
+  .arr-cell .idx { color: var(--fg-muted); font-size: 0.62rem; }
+  .arr-cell .val { color: var(--fg); font-weight: 700; font-size: 0.78rem; }
+  .arr-cell.active { background: rgba(88,166,255,0.18); border-color: var(--accent); }
+  .arr-cell.just-changed { background: rgba(210,153,34,0.18); border-color: var(--yellow); }
+  .arr-cell.root { background: rgba(188,140,255,0.16); border-color: var(--purple); }
+  .arr-cell.root .val { color: var(--purple); }
+  .arr-cell.sentinel { opacity: 0.4; }
+
+  .phase-chips { display: flex; gap: 0.4rem; margin-bottom: 0.35rem; font-family: "SF Mono", monospace; font-size: 0.66rem; flex-wrap: wrap; }
+  .phase-chip { padding: 0.2rem 0.5rem; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--fg-muted); }
+  .phase-chip.active { border-color: var(--accent); background: rgba(88,166,255,0.14); color: var(--accent); font-weight: 700; }
+
+  .result-display { font-family: "SF Mono", monospace; font-size: 0.85rem; color: var(--fg); text-align: center; padding: 0.4rem; border: 1px dashed var(--border); border-radius: 5px; background: var(--bg); }
+  .result-display .v { color: var(--orange); font-weight: 700; }
+  .result-display .final { color: var(--red); font-weight: 700; font-size: 1.05rem; }
+
+  .narration { font-family: "SF Mono", monospace; font-size: 0.72rem; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.7rem; color: var(--fg); min-height: 2.2rem; }
+  .narration .label { color: var(--orange); font-weight: 700; margin-right: 0.4rem; }
+
+  footer.controls { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+  footer.controls button { background: var(--bg-elev); border: 1px solid var(--border); color: var(--fg); padding: 0.32rem 0.75rem; border-radius: 4px; cursor: pointer; font-family: inherit; font-size: 0.78rem; transition: background 0.15s, border-color 0.15s; }
+  footer.controls button:hover:not(:disabled) { background: #1f2630; border-color: var(--accent); }
+  footer.controls button:disabled { opacity: 0.4; cursor: not-allowed; }
+  footer.controls .step-counter { color: var(--fg-dim); font-family: "SF Mono", monospace; font-size: 0.78rem; margin-left: auto; }
+  footer.controls .hint { color: var(--fg-muted); font-size: 0.72rem; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>LC 684 · Redundant Connection</h1>
+      <div class="sub">Union-Find · return first cycle-closing edge · <code>edges = [[1,2],[2,3],[3,4],[1,4],[1,5]]</code> → <span style="color:var(--red)">[1, 4]</span></div>
+    </div>
+    <div class="legend">
+      <span class="chip"><span class="swatch sw-scan"></span>scanning edge</span>
+      <span class="chip"><span class="swatch sw-done"></span>merged</span>
+      <span class="chip"><span class="swatch sw-cycle"></span>redundant edge</span>
+      <span class="chip"><span class="swatch sw-active"></span>active in find</span>
+      <span class="chip"><span class="swatch sw-root"></span>root</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="panel code-panel col-code">
+      <h2>Java — Union-Find with boolean union</h2>
+      <pre class="code" id="code"></pre>
+    </section>
+
+    <section class="panel">
+      <h2>Edges + graph (nodes are 1-indexed)</h2>
+      <div class="stage-area">
+        <div class="edges-pane">
+          <h3>edges[]</h3>
+          <div class="edges-list" id="edgesList"></div>
+        </div>
+        <div class="graph-pane">
+          <h3>Graph · parent pointers (solid) · input edges (dashed)</h3>
+          <svg class="graph" id="graphSvg" viewBox="0 0 520 320" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <marker id="arrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" class="parent-arrow exists"/>
+              </marker>
+              <marker id="arrN" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" class="parent-arrow new"/>
+              </marker>
+            </defs>
+            <g id="inputEdgeLayer"></g>
+            <g id="edgeLayer"></g>
+            <g id="nodeLayer"></g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Union-Find state</h2>
+      <div class="state-area">
+        <div class="phase-chips" id="phaseChips">
+          <span class="phase-chip" data-phase="init">init UF (size n+1)</span>
+          <span class="phase-chip" data-phase="scan">scan edges</span>
+          <span class="phase-chip" data-phase="done">done · found redundant</span>
+        </div>
+        <div class="state-row">
+          <h3>parent[] (index 0 unused since nodes are 1-indexed)</h3>
+          <div class="arr-grid" id="parentGrid"></div>
+        </div>
+        <div class="state-row">
+          <h3>result</h3>
+          <div class="result-display" id="resultDisplay">answer = <span class="v">?</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="narration" id="narration"><span class="label">▶</span><span id="narrationText">Press → to begin.</span></div>
+
+  <footer class="controls">
+    <button id="btnPrev">⟨ Prev</button>
+    <button id="btnPlay">▶ Play</button>
+    <button id="btnNext">Next ⟩</button>
+    <button id="btnReset">↺ Reset</button>
+    <span class="hint">keys · ← prev · → next · space play · r reset</span>
+    <span class="step-counter" id="stepCounter">step 0 / 0</span>
+  </footer>
+</div>
+
+<script>
+// ============================================================
+// Code + line definitions
+// ============================================================
+const codeLines = [
+  /*  1 */ '<span class="k">class</span> <span class="f">Solution</span> {',
+  /*  2 */ '  <span class="k">class</span> <span class="f">UnionFind</span> {',
+  /*  3 */ '    <span class="t">int</span>[] parent;',
+  /*  4 */ '    <span class="f">UnionFind</span>(<span class="t">int</span> n) {',
+  /*  5 */ '      parent = <span class="k">new</span> <span class="t">int</span>[n + <span class="n">1</span>];  <span class="c">// nodes are 1..n</span>',
+  /*  6 */ '      <span class="k">for</span> (<span class="t">int</span> i = <span class="n">0</span>; i &lt;= n; i++) parent[i] = i;',
+  /*  7 */ '    }',
+  /*  8 */ '    <span class="t">int</span> <span class="f">find</span>(<span class="t">int</span> x) {',
+  /*  9 */ '      <span class="k">if</span> (x != parent[x]) parent[x] = <span class="f">find</span>(parent[x]);',
+  /* 10 */ '      <span class="k">return</span> parent[x];',
+  /* 11 */ '    }',
+  /* 12 */ '    <span class="t">boolean</span> <span class="f">union</span>(<span class="t">int</span> x, <span class="t">int</span> y) {',
+  /* 13 */ '      <span class="t">int</span> rX = <span class="f">find</span>(x), rY = <span class="f">find</span>(y);',
+  /* 14 */ '      <span class="k">if</span> (rX == rY) <span class="k">return</span> <span class="k">false</span>;  <span class="c">// cycle-closing edge</span>',
+  /* 15 */ '      parent[rX] = rY;',
+  /* 16 */ '      <span class="k">return</span> <span class="k">true</span>;',
+  /* 17 */ '    }',
+  /* 18 */ '  }',
+  /* 19 */ '  <span class="t">int</span>[] <span class="f">findRedundantConnection</span>(<span class="t">int</span>[][] edges) {',
+  /* 20 */ '    <span class="t">int</span> n = edges.length;  <span class="c">// exactly n nodes, n edges</span>',
+  /* 21 */ '    UnionFind uf = <span class="k">new</span> <span class="f">UnionFind</span>(n);',
+  /* 22 */ '    <span class="k">for</span> (<span class="t">int</span>[] e : edges) {',
+  /* 23 */ '      <span class="k">if</span> (!uf.<span class="f">union</span>(e[<span class="n">0</span>], e[<span class="n">1</span>])) <span class="k">return</span> e;',
+  /* 24 */ '    }',
+  /* 25 */ '    <span class="k">return</span> <span class="k">new</span> <span class="t">int</span>[]{};  <span class="c">// unreachable given problem guarantees</span>',
+  /* 26 */ '  }',
+  /* 27 */ '}',
+];
+
+const codeEl = document.getElementById('code');
+codeEl.innerHTML = codeLines.map((ln, i) => `<span class="line" data-ln="${i+1}">${String(i+1).padStart(2,' ')}  ${ln}</span>`).join('');
+
+// ============================================================
+// Input + layout
+// ============================================================
+const edges = [[1,2],[2,3],[3,4],[1,4],[1,5]];
+const N = edges.length;  // 5 — nodes are 1..5
+
+// Node positions in 520x320 viewBox
+const nodePos = {
+  1: { x: 260, y:  60 },
+  2: { x: 430, y: 140 },
+  3: { x: 350, y: 270 },
+  4: { x: 150, y: 260 },
+  5: { x:  80, y: 100 },
+};
+
+// ============================================================
+// Render skeletons
+// ============================================================
+function renderEdgesList() {
+  const el = document.getElementById('edgesList');
+  el.innerHTML = edges.map((e, i) =>
+    `<div class="edge-tok" data-ei="${i}">[${e[0]}, ${e[1]}]</div>`
+  ).join('');
+}
+
+function renderGraphSkeleton() {
+  const inp = document.getElementById('inputEdgeLayer');
+  inp.innerHTML = '';
+  for (let i = 0; i < edges.length; i++) {
+    const a = nodePos[edges[i][0]], b = nodePos[edges[i][1]];
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
+    line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
+    line.setAttribute('class', 'input-edge');
+    line.setAttribute('data-ei', i);
+    inp.appendChild(line);
+  }
+  const nl = document.getElementById('nodeLayer');
+  nl.innerHTML = '';
+  for (let i = 1; i <= N; i++) {
+    const p = nodePos[i];
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('data-node', i);
+    g.innerHTML = `
+      <circle class="node-bg" cx="${p.x}" cy="${p.y}" r="22"/>
+      <text class="node-label" x="${p.x}" y="${p.y + 5}">${i}</text>
+    `;
+    nl.appendChild(g);
+  }
+}
+
+renderEdgesList();
+renderGraphSkeleton();
+
+// ============================================================
+// State rendering
+// ============================================================
+function renderArr(gridId, arr, opts = {}) {
+  const grid = document.getElementById(gridId);
+  const { active = new Set(), justChanged = new Set(), roots = new Set() } = opts;
+  grid.innerHTML = arr.map((v, i) => {
+    const cls = ['arr-cell'];
+    if (i === 0) { cls.push('sentinel'); }
+    if (roots.has(i) && i !== 0) { cls.push('root'); }
+    if (justChanged.has(i)) { cls.push('just-changed'); }
+    if (active.has(i)) { cls.push('active'); }
+    return `<div class="${cls.join(' ')}"><div class="idx">${i}</div><div class="val">${v}</div></div>`;
+  }).join('');
+}
+
+function renderResult(text) {
+  document.getElementById('resultDisplay').innerHTML = text;
+}
+
+function setPhase(phase) {
+  document.querySelectorAll('.phase-chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.phase === phase);
+  });
+}
+
+function setActiveLine(lineNum) {
+  document.querySelectorAll('.line').forEach(l => {
+    l.classList.toggle('active', parseInt(l.dataset.ln) === lineNum);
+  });
+  if (lineNum) {
+    const el = document.querySelector(`.line[data-ln="${lineNum}"]`);
+    if (el && el.scrollIntoView) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  }
+}
+
+function paintEdgesList(scanIdx, doneSet, cycleIdx, unreachedFrom) {
+  const toks = document.querySelectorAll('.edge-tok');
+  toks.forEach((t, i) => {
+    t.classList.remove('scan', 'done', 'cycle', 'unreached');
+    if (i === cycleIdx) { t.classList.add('cycle'); }
+    else if (i === scanIdx) { t.classList.add('scan'); }
+    else if (doneSet.has(i)) { t.classList.add('done'); }
+    else if (unreachedFrom != null && i >= unreachedFrom) { t.classList.add('unreached'); }
+  });
+  document.querySelectorAll('.input-edge').forEach((l, i) => {
+    l.classList.remove('scan', 'cycle', 'done');
+    if (i === cycleIdx) { l.classList.add('cycle'); }
+    else if (i === scanIdx) { l.classList.add('scan'); }
+    else if (doneSet.has(i)) { l.classList.add('done'); }
+  });
+}
+
+function paintNodes(activeNodes, rootSet, parent, cycleNodes) {
+  for (let i = 1; i <= N; i++) {
+    const circle = document.querySelector(`g[data-node="${i}"] .node-bg`);
+    circle.className.baseVal = 'node-bg';
+    if (cycleNodes && cycleNodes.has(i)) { circle.classList.add('cycle'); }
+    else if (activeNodes.has(i)) { circle.classList.add('active'); }
+    else if (rootSet.has(i)) { circle.classList.add('root'); }
+    else if (parent[i] !== i) { circle.classList.add('merged'); }
+  }
+}
+
+function paintParentEdges(parent, newEdge) {
+  const layer = document.getElementById('edgeLayer');
+  layer.innerHTML = '';
+  for (let i = 1; i <= N; i++) {
+    if (parent[i] === i) { continue; }
+    const from = nodePos[i], to = nodePos[parent[i]];
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const x1 = from.x + ux * 22;
+    const y1 = from.y + uy * 22;
+    const x2 = to.x - ux * 22;
+    const y2 = to.y - uy * 22;
+    const isNew = newEdge && newEdge.child === i && newEdge.parent === parent[i];
+    const cls = isNew ? 'parent-link new' : 'parent-link exists';
+    const mkr = isNew ? 'url(#arrN)' : 'url(#arrP)';
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+    line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+    line.setAttribute('class', cls);
+    line.setAttribute('marker-end', mkr);
+    layer.appendChild(line);
+  }
+}
+
+function setNarration(text) {
+  document.getElementById('narrationText').innerHTML = text;
+}
+
+// ============================================================
+// Build steps
+// ============================================================
+const steps = [];
+
+function rootsOf(parent) {
+  const s = new Set();
+  for (let i = 1; i < parent.length; i++) { if (parent[i] === i) { s.add(i); } }
+  return s;
+}
+
+// Init UF (size N+1 because nodes are 1-indexed)
+let parent = Array.from({length: N + 1}, (_, i) => i);
+let edgeDone = new Set();
+
+steps.push({
+  line: 21, phase: 'init',
+  parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+  edgeScan: null, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+  nodesActive: new Set(), newEdge: null,
+  result: `answer = <span class="v">?</span>`,
+  narration: `<b>Init UnionFind(${N}).</b> parent = [0,1,2,3,4,5]. Node labels are 1..5; index 0 is unused. Every node is its own root.`,
+});
+
+function find(x) {
+  if (x !== parent[x]) { parent[x] = find(parent[x]); }
+  return parent[x];
+}
+
+// Walk edges
+for (let ei = 0; ei < edges.length; ei++) {
+  const [u, v] = edges[ei];
+
+  steps.push({
+    line: 23, phase: 'scan',
+    parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+    edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+    nodesActive: new Set([u, v]), newEdge: null,
+    result: `answer = <span class="v">?</span>`,
+    narration: `Scan edges[${ei}] = [${u}, ${v}] → call <code>union(${u}, ${v})</code>.`,
+  });
+
+  const rU = find(u);
+  steps.push({
+    line: 13, phase: 'scan',
+    parent: parent.slice(), active: new Set([rU]), justChanged: new Set(), rootSet: rootsOf(parent),
+    edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+    nodesActive: new Set([u, rU]), newEdge: null,
+    result: `answer = <span class="v">?</span>`,
+    narration: `<code>find(${u})</code> → ${rU}.`,
+  });
+
+  const rV = find(v);
+  steps.push({
+    line: 13, phase: 'scan',
+    parent: parent.slice(), active: new Set([rU, rV]), justChanged: new Set(), rootSet: rootsOf(parent),
+    edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+    nodesActive: new Set([v, rV]), newEdge: null,
+    result: `answer = <span class="v">?</span>`,
+    narration: `<code>find(${v})</code> → ${rV}.`,
+  });
+
+  if (rU === rV) {
+    // cycle detected → return this edge
+    steps.push({
+      line: 14, phase: 'scan',
+      parent: parent.slice(), active: new Set([rU]), justChanged: new Set(), rootSet: rootsOf(parent),
+      edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: ei, cycleNodes: new Set([u, v, rU]),
+      nodesActive: new Set(), newEdge: null,
+      result: `answer = <span class="v">?</span>`,
+      narration: `<b>rU == rV</b> (both roots are ${rU}). ${u} and ${v} are already connected — this edge closes a cycle. <code>union</code> returns <b>false</b>.`,
+    });
+    steps.push({
+      line: 23, phase: 'done',
+      parent: parent.slice(), active: new Set(), justChanged: new Set(), rootSet: rootsOf(parent),
+      edgeScan: null, edgesDone: new Set(edgeDone), cycleIdx: ei,
+      cycleNodes: new Set([u, v, rU]),
+      nodesActive: new Set(), newEdge: null,
+      result: `answer = <span class="final">[${u}, ${v}]</span>`,
+      narration: `<code>!uf.union(...)</code> → return this edge <b>[${u}, ${v}]</b>. Remaining edges are never inspected.`,
+    });
+    break;
+  }
+
+  // attach
+  parent[rU] = rV;
+  edgeDone.add(ei);
+  steps.push({
+    line: 15, phase: 'scan',
+    parent: parent.slice(),
+    active: new Set([rU, rV]),
+    justChanged: new Set([rU]),
+    rootSet: rootsOf(parent),
+    edgeScan: ei, edgesDone: new Set(edgeDone), cycleIdx: null, cycleNodes: null,
+    nodesActive: new Set([rU, rV]),
+    newEdge: { child: rU, parent: rV },
+    result: `answer = <span class="v">?</span>`,
+    narration: `parent[${rU}] = ${rV}. Merged. <code>union</code> returns <b>true</b>.`,
+  });
+}
+
+// ============================================================
+// Player
+// ============================================================
+let cur = 0;
+function renderStep() {
+  const s = steps[cur];
+  setActiveLine(s.line);
+  setPhase(s.phase);
+  renderArr('parentGrid', s.parent, { active: s.active, justChanged: s.justChanged, roots: s.rootSet });
+  // Figure out the first unreached edge to gray out
+  let unreachedFrom = null;
+  if (s.phase === 'done') {
+    unreachedFrom = s.cycleIdx + 1;
+  }
+  paintEdgesList(s.edgeScan, s.edgesDone, s.cycleIdx, unreachedFrom);
+  paintNodes(s.nodesActive, s.rootSet, s.parent, s.cycleNodes);
+  paintParentEdges(s.parent, s.newEdge);
+  renderResult(s.result);
+  setNarration(s.narration);
+  document.getElementById('stepCounter').textContent = `step ${cur+1} / ${steps.length}`;
+  document.getElementById('btnPrev').disabled = cur === 0;
+  document.getElementById('btnNext').disabled = cur === steps.length - 1;
+}
+
+let playing = false, timer = null;
+function play() {
+  if (cur >= steps.length - 1) { return; }
+  playing = true;
+  document.getElementById('btnPlay').textContent = '⏸ Pause';
+  timer = setInterval(() => {
+    if (cur >= steps.length - 1) { pause(); return; }
+    cur++; renderStep();
+  }, 1100);
+}
+function pause() {
+  playing = false;
+  if (timer) { clearInterval(timer); timer = null; }
+  document.getElementById('btnPlay').textContent = '▶ Play';
+}
+
+document.getElementById('btnPrev').onclick = () => { pause(); if (cur > 0) { cur--; renderStep(); } };
+document.getElementById('btnNext').onclick = () => { pause(); if (cur < steps.length - 1) { cur++; renderStep(); } };
+document.getElementById('btnPlay').onclick = () => { if (playing) { pause(); } else { play(); } };
+document.getElementById('btnReset').onclick = () => { pause(); cur = 0; renderStep(); };
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'p') { pause(); if (cur > 0) { cur--; renderStep(); } }
+  else if (e.key === 'ArrowRight' || e.key === 'n') { pause(); if (cur < steps.length - 1) { cur++; renderStep(); } }
+  else if (e.key === ' ') { e.preventDefault(); if (playing) { pause(); } else { play(); } }
+  else if (e.key === 'r') { pause(); cur = 0; renderStep(); }
+});
+
+renderStep();
+</script>
+</body>
+</html>
